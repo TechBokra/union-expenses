@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useAttachments, useCategories } from '../hooks';
+import { useAttachments, useCategories, useContractors } from '../hooks';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
 import { useSession } from '../store/session';
 import type { Transaction, TxStatus, TxType } from '../types';
@@ -16,6 +16,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const { list, idOf } = useCategories();
   const { buildingId, userId } = useSession();
   const existing = useAttachments(initial?.id ?? '');
+  const contractors = useContractors();
   const [form, setForm] = useState<TxInput>(
     initial ?? {
       buildingId,
@@ -104,6 +105,19 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             رقم الشقة (اختياري)
             <input value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
           </label>
+          {contractors.length > 0 && (
+            <label>
+              المقاول المسؤول (اختياري)
+              <select value={form.contractorId ?? ''} onChange={(e) => patch({ contractorId: e.target.value || undefined })}>
+                <option value="">بدون</option>
+                {contractors.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="span2">
             المرفقات (فاتورة أو صورة، حتى 5 ميجابايت للملف)
             <input

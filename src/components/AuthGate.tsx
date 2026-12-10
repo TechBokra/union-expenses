@@ -9,6 +9,10 @@ import type { Role } from '../types';
  * Supabase mode only: requires sign-in, loads the user's profile (role + building),
  * and sends a user with no building to onboarding. Local mode renders children directly.
  */
+let reloadProfile: () => void = () => {};
+/** Re-reads the signed-in user's buildings (after creating one). */
+export const refreshMemberships = () => reloadProfile();
+
 export function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
   const [profile, setProfileState] = useState<'loading' | 'none' | 'ready'>('loading');
@@ -22,13 +26,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   async function loadProfile(s: Session) {
-    const { data, error } = await supabase!.from('profiles').select('role, building_id, name').eq('id', s.user.id).maybeSingle();
-    if (error || !data?.building_id) return setProfileState('none');
-    setProfile({ userId: s.user.id, role: data.role as Role, buildingId: data.building_id, name: data.name || s.user.email || '' });
+    const [{ data: prof }, { data: mems, error }] = await Promise.all([
+      supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
+      supabase!.from('memberships').select('building_id, role, buildings(name)').eq('user_id', s.user.id),
+    ]);
+    if (error || !mems?.length) return setProfileState('none');
+    setProfile({
+      userId: s.user.id,
+      name: prof?.name || s.user.email || '',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '' })),
+    });
     setProfileState('ready');
     invalidate();
   }
 
+  reloadProfile = () => session && loadProfile(session);
   useEffect(() => {
     if (session) loadProfile(session);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -86,28 +99,31 @@ function Login() {
   );
 }
 
-function Onboarding({ onDone }: { onDone: () => void }) {
+export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
   const [form, setForm] = useState({ name: '', address: '', units: 12, contact: '' });
   const [msg, setMsg] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const { error } = await supabase!.rpc('create_building', {
+    const { data, error } = await supabase!.rpc('create_building', {
       p_name: form.name,
       p_address: form.address,
       p_unit_count: form.units,
       p_admin_contact: form.contact,
     });
-    if (error) setMsg(error.message);
-    else onDone();
+    if (error) return setMsg(error.message);
+    useSession.setState({ buildingId: data as string }); // make the new building active
+    onDone();
   }
   return (
     <div className="auth">
       <form className="panel" onSubmit={submit}>
-        <h1>مرحباً</h1>
-        <p className="muted">
-          حسابك غير مرتبط بمبنى بعد. إذا كنت ساكناً، اطلب من مدير الاتحاد إضافتك ببريدك الإلكتروني ثم أعد تحميل الصفحة. إذا كنت مدير
-          الاتحاد، أنشئ المبنى الآن:
-        </p>
+        <h1>{onCancel ? 'مبنى جديد' : 'مرحباً'}</h1>
+        {!onCancel && (
+          <p className="muted">
+            حسابك غير مرتبط بمبنى بعد. إذا كنت ساكناً، اطلب من مدير الاتحاد إضافتك ببريدك الإلكتروني ثم أعد تحميل الصفحة. إذا كنت مدير
+            الاتحاد، أنشئ المبنى الآن:
+          </p>
+        )}
         <label>
           اسم المبنى
           <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -126,9 +142,15 @@ function Onboarding({ onDone }: { onDone: () => void }) {
         </label>
         {msg && <p className="error">{msg}</p>}
         <button className="primary">إنشاء المبنى وأكون مديره</button>
-        <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
-          تسجيل الخروج
-        </button>
+        {onCancel ? (
+          <button type="button" onClick={onCancel}>
+            إلغاء
+          </button>
+        ) : (
+          <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+            تسجيل الخروج
+          </button>
+        )}
       </form>
     </div>
   );

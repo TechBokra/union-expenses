@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../data';
 import { supabase } from '../data/supabase';
 import { useBuilding } from '../hooks';
+import { BuildingSwitcher } from './BuildingSwitcher';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
@@ -25,6 +26,7 @@ export function Layout() {
           <strong>اتحاد الشاغلين</strong>
           <small>{building?.name ?? '...'}</small>
         </div>
+        {api.mode === 'supabase' && <BuildingSwitcher />}
         <nav>
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>

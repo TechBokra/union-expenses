@@ -27,6 +27,7 @@ export interface Transaction {
   amount: number; // EGP
   status: TxStatus;
   unitNumber?: string;
+  contractorId?: string; // contractor this job is assigned to (they only see their own)
   createdBy: string;
   createdAt: string;
 }

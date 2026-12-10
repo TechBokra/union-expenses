@@ -1,0 +1,48 @@
+import { useState } from 'react';
+import { invalidate } from '../data';
+import { useFilters } from '../store/filters';
+import { useSession } from '../store/session';
+import { ROLE_LABEL } from '../types';
+import { Onboarding, refreshMemberships } from './AuthGate';
+
+/** Supabase mode: pick the active building, or add a new one. */
+export function BuildingSwitcher() {
+  const { buildings, buildingId, switchBuilding } = useSession();
+  const clear = useFilters((s) => s.clear);
+  const [adding, setAdding] = useState(false);
+  return (
+    <div className="switcher">
+      <label>
+        المبنى
+        <select
+          value={buildingId}
+          onChange={(e) => {
+            switchBuilding(e.target.value);
+            clear();
+            invalidate();
+          }}
+        >
+          {buildings.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name} ({ROLE_LABEL[b.role]})
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="link" onClick={() => setAdding(true)}>
+        + مبنى جديد
+      </button>
+      {adding && (
+        <div className="modal">
+          <Onboarding
+            onCancel={() => setAdding(false)}
+            onDone={() => {
+              setAdding(false);
+              refreshMemberships();
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

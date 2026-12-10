@@ -1,4 +1,5 @@
 import { api, useQuery } from './data';
+import { supabase } from './data/supabase';
 import { useSession } from './store/session';
 
 export function useBuilding() {
@@ -26,6 +27,25 @@ export function useUnits() {
     const s = saved.find((u) => u.unitNumber === unitNumber);
     return { unitNumber, areaM2: s?.areaM2 ?? 0, monthlyFee: s?.monthlyFee ?? 0, buildingId: building?.id ?? '' };
   });
+}
+
+/** Contractors of the active building (Supabase mode only). */
+export function useContractors() {
+  const buildingId = useSession((s) => s.buildingId);
+  return useQuery(
+    async () => {
+      if (!supabase) return [];
+      const { data } = await supabase
+        .from('memberships')
+        .select('user_id, profiles(name)')
+        .eq('building_id', buildingId)
+        .eq('role', 'Contractor');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (data ?? []).map((m: any) => ({ id: m.user_id as string, name: (m.profiles?.name as string) || 'مقاول' }));
+    },
+    [buildingId],
+    [] as { id: string; name: string }[],
+  );
 }
 
 export function useTransactions(filters = {}) {

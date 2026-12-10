@@ -9,19 +9,23 @@ import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
 
 interface Member {
-  id: string;
-  name: string;
+  user_id: string;
   role: Role;
   unit_number: string | null;
+  profiles: { name: string } | null;
 }
 
 function Members() {
-  const buildingId = useSession((s) => s.buildingId);
+  const { buildingId, userId } = useSession();
   const [v, setV] = useState(0);
   const members = useQuery(
     async () => {
-      const { data } = await supabase!.from('profiles').select('id, name, role, unit_number').eq('building_id', buildingId).order('role');
-      return (data ?? []) as Member[];
+      const { data } = await supabase!
+        .from('memberships')
+        .select('user_id, role, unit_number, profiles(name)')
+        .eq('building_id', buildingId)
+        .order('role');
+      return (data ?? []) as unknown as Member[];
     },
     [buildingId, v],
     [],
@@ -31,7 +35,12 @@ function Members() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setMsg('');
-    const { error } = await supabase!.rpc('assign_member', { p_email: form.email, p_role: form.role, p_unit: form.unit });
+    const { error } = await supabase!.rpc('assign_member', {
+      p_building: buildingId,
+      p_email: form.email,
+      p_role: form.role,
+      p_unit: form.unit,
+    });
     if (error) setMsg(error.message);
     else {
       setMsg('تمت الإضافة');
@@ -39,10 +48,16 @@ function Members() {
       setV(v + 1);
     }
   }
+  async function remove(m: Member) {
+    if (!confirm(`إزالة ${m.profiles?.name || 'العضو'} من المبنى؟`)) return;
+    const { error } = await supabase!.from('memberships').delete().eq('building_id', buildingId).eq('user_id', m.user_id);
+    if (error) setMsg(error.message);
+    setV(v + 1);
+  }
   return (
     <div className="panel inline">
       <h3>الأعضاء</h3>
-      <p className="muted">يسجّل الساكن حساباً أولاً من صفحة الدخول، ثم تضيفه هنا ببريده.</p>
+      <p className="muted">يسجّل الساكن أو المقاول حساباً أولاً من صفحة الدخول، ثم تضيفه هنا ببريده. لتغيير دور عضو أضفه مرة أخرى بالدور الجديد.</p>
       <form className="grid4" onSubmit={submit}>
         <label>
           البريد الإلكتروني
@@ -71,14 +86,22 @@ function Members() {
             <th>الاسم</th>
             <th>الدور</th>
             <th>الشقة</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
           {members.map((m) => (
-            <tr key={m.id}>
-              <td>{m.name || '—'}</td>
+            <tr key={m.user_id}>
+              <td>{m.profiles?.name || '—'}</td>
               <td>{ROLE_LABEL[m.role]}</td>
               <td>{m.unit_number ?? '—'}</td>
+              <td>
+                {m.user_id !== userId && (
+                  <button className="link danger" onClick={() => remove(m)}>
+                    إزالة
+                  </button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
