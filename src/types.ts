@@ -1,6 +1,8 @@
 export type Role = 'UnionAdmin' | 'Resident' | 'Contractor';
 export type TxType = 'expense' | 'income';
 export type TxStatus = 'Paid' | 'Unpaid';
+export type OccupantType = 'resident' | 'owner' | 'tenant';
+export const OCCUPANT_LABEL: Record<OccupantType, string> = { resident: 'مقيم', owner: 'صاحب العقار', tenant: 'مستأجر' };
 export type CategoryKey = 'internal_residents' | 'building_obligations';
 
 export interface Building {
@@ -9,6 +11,7 @@ export interface Building {
   address: string;
   unitCount: number;
   adminContact: string;
+  photoPath?: string;
 }
 
 export interface ExpenseCategory {
@@ -67,7 +70,7 @@ export interface Announcement {
 
 export const ROLE_LABEL: Record<Role, string> = {
   UnionAdmin: 'مدير الاتحاد',
-  Resident: 'مقيم',
+  Resident: 'عضو',
   Contractor: 'مقاول',
 };
 export const STATUS_LABEL: Record<TxStatus, string> = { Paid: 'مدفوع', Unpaid: 'غير مدفوع' };

@@ -36,6 +36,7 @@ const toBuilding = (r: any): Building => ({
   address: r.address,
   unitCount: r.unit_count,
   adminContact: r.admin_contact,
+  photoPath: r.photo_path ?? undefined,
 });
 const toAtt = (r: any): Attachment => ({
   id: r.id,
@@ -75,7 +76,7 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
   return {
     mode: 'supabase',
     async getBuilding(id) {
-      const r = check(await sb.from('buildings').select('*').eq('id', id).maybeSingle());
+      const r = check(await sb.from('buildings').select('id, name, address, unit_count, admin_contact, photo_path').eq('id', id).maybeSingle());
       return r ? toBuilding(r) : undefined;
     },
     async updateBuilding(b) {
@@ -142,6 +143,17 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
     },
     async deleteAnnouncement(id) {
       check(await sb.from('announcements').delete().eq('id', id));
+    },
+    async buildingPhotoUrl(path) {
+      const res = await sb.storage.from(BUCKET).createSignedUrl(path, 3600);
+      return res.data?.signedUrl;
+    },
+    async uploadBuildingPhoto(buildingId, file) {
+      if (!file.type.startsWith('image/')) throw new Error('اختر صورة');
+      if (file.size > 5 * 1024 * 1024) throw new Error('الصورة أكبر من 5 ميجابايت');
+      const path = `${buildingId}/_photo/${crypto.randomUUID()}`;
+      check(await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type }));
+      check(await sb.from('buildings').update({ photo_path: path }).eq('id', buildingId));
     },
     async listUnits(buildingId) {
       return rows(await sb.from('units').select('*').eq('building_id', buildingId)).map(

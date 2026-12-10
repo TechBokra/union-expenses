@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, mutate } from '../data';
-import { useUnits } from '../hooks';
+import { useOccupants, useUnits } from '../hooks';
+import { OCCUPANT_LABEL } from '../types';
 import { money } from '../services/export';
 import { useIsAdmin } from '../store/session';
 
@@ -8,6 +9,7 @@ import { useIsAdmin } from '../store/session';
 export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> }) {
   const units = useUnits();
   const isAdmin = useIsAdmin();
+  const occupants = useOccupants();
   const [draft, setDraft] = useState(units);
   const [rate, setRate] = useState(0);
   const [msg, setMsg] = useState('');
@@ -45,6 +47,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
             <th>الشقة</th>
             <th>المساحة (م²)</th>
             <th>الاشتراك الشهري (ج.م)</th>
+            <th>السكان</th>
             <th>هذا الشهر</th>
           </tr>
         </thead>
@@ -65,6 +68,12 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
                 ) : (
                   money(u.monthlyFee)
                 )}
+              </td>
+              <td>
+                {occupants
+                  .filter((o) => o.unit === u.unitNumber)
+                  .map((o) => `${o.name}${o.type ? ` (${OCCUPANT_LABEL[o.type]})` : ''}`)
+                  .join('، ') || <span className="muted">—</span>}
               </td>
               <td>
                 <span className={`tag ${paidUnits.has(u.unitNumber) ? 'Paid' : 'Unpaid'}`}>{paidUnits.has(u.unitNumber) ? 'دفعت' : 'لم تدفع'}</span>

@@ -1,6 +1,7 @@
 import { api, useQuery } from './data';
 import { supabase } from './data/supabase';
 import { useSession } from './store/session';
+import type { OccupantType } from './types';
 
 export function useBuilding() {
   const id = useSession((s) => s.buildingId);
@@ -51,4 +52,58 @@ export function useContractors() {
 export function useTransactions(filters = {}) {
   const buildingId = useSession((s) => s.buildingId);
   return useQuery(() => api.listTransactions(buildingId, filters), [buildingId, JSON.stringify(filters)], []);
+}
+
+/** Signed URL of the active building's photo (Supabase mode). */
+export function useBuildingPhoto() {
+  const building = useBuilding();
+  const path = building?.photoPath;
+  return useQuery(() => (path && api.buildingPhotoUrl ? api.buildingPhotoUrl(path) : Promise.resolve(undefined)), [path], undefined as string | undefined);
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  created_at: string;
+  unit_number: string | null;
+}
+
+/** In-app notifications for the active building + how many arrived since the user last opened them. */
+export function useNotifications() {
+  const buildingId = useSession((s) => s.buildingId);
+  const userId = useSession((s) => s.userId);
+  return useQuery(
+    async () => {
+      if (!supabase) return { list: [] as AppNotification[], seenAt: '', unread: 0 };
+      const [{ data: list }, { data: mem }] = await Promise.all([
+        supabase.from('notifications').select('id, title, body, created_at, unit_number').eq('building_id', buildingId).order('created_at', { ascending: false }).limit(50),
+        supabase.from('memberships').select('notifications_seen_at').eq('building_id', buildingId).eq('user_id', userId).maybeSingle(),
+      ]);
+      const seenAt = (mem?.notifications_seen_at as string) ?? '';
+      const items = (list ?? []) as AppNotification[];
+      return { list: items, seenAt, unread: items.filter((n) => n.created_at > seenAt).length };
+    },
+    [buildingId, userId],
+    { list: [] as AppNotification[], seenAt: '', unread: 0 },
+  );
+}
+
+/** Members linked to units with their occupant type (Supabase mode, admins see everyone). */
+export function useOccupants() {
+  const buildingId = useSession((s) => s.buildingId);
+  return useQuery(
+    async () => {
+      if (!supabase) return [];
+      const { data } = await supabase
+        .from('memberships')
+        .select('unit_number, occupant_type, profiles(name)')
+        .eq('building_id', buildingId)
+        .not('unit_number', 'is', null);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (data ?? []).map((m: any) => ({ unit: m.unit_number as string, type: m.occupant_type as OccupantType | null, name: (m.profiles?.name as string) || '—' }));
+    },
+    [buildingId],
+    [] as { unit: string; type: OccupantType | null; name: string }[],
+  );
 }

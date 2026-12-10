@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
-import type { Role } from '../types';
+import type { OccupantType, Role } from '../types';
+import { OCCUPANT_LABEL } from '../types';
 
 /**
  * Supabase mode only: requires sign-in, loads the user's profile (role + building),
@@ -28,14 +29,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   async function loadProfile(s: Session) {
     const [{ data: prof }, { data: mems, error }] = await Promise.all([
       supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
-      supabase!.from('memberships').select('building_id, role, buildings(name)').eq('user_id', s.user.id),
+      supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, buildings(name)').eq('user_id', s.user.id),
     ]);
     if (error || !mems?.length) return setProfileState('none');
     setProfile({
       userId: s.user.id,
       name: prof?.name || s.user.email || '',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '' })),
+      buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined })),
     });
     setProfileState('ready');
     invalidate();
@@ -100,48 +101,98 @@ function Login() {
 }
 
 export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+  const [tab, setTab] = useState<'join' | 'create'>('join');
+  const [join, setJoin] = useState({ code: '', unit: '', occupant: 'resident' as OccupantType });
   const [form, setForm] = useState({ name: '', address: '', units: 12, contact: '' });
   const [msg, setMsg] = useState('');
-  async function submit(e: FormEvent) {
+  const [busy, setBusy] = useState(false);
+
+  async function done(id: unknown, error: { message: string } | null) {
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    useSession.setState({ buildingId: id as string }); // make it the active building
+    onDone();
+  }
+  async function submitJoin(e: FormEvent) {
     e.preventDefault();
+    setBusy(true);
+    const { data, error } = await supabase!.rpc('join_building', { p_code: join.code, p_unit: join.unit, p_occupant: join.occupant });
+    done(data, error);
+  }
+  async function submitCreate(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
     const { data, error } = await supabase!.rpc('create_building', {
       p_name: form.name,
       p_address: form.address,
       p_unit_count: form.units,
       p_admin_contact: form.contact,
     });
-    if (error) return setMsg(error.message);
-    useSession.setState({ buildingId: data as string }); // make the new building active
-    onDone();
+    done(data, error);
   }
+
   return (
     <div className="auth">
-      <form className="panel" onSubmit={submit}>
-        <h1>{onCancel ? 'مبنى جديد' : 'مرحباً'}</h1>
-        {!onCancel && (
-          <p className="muted">
-            حسابك غير مرتبط بمبنى بعد. إذا كنت ساكناً، اطلب من مدير الاتحاد إضافتك ببريدك الإلكتروني ثم أعد تحميل الصفحة. إذا كنت مدير
-            الاتحاد، أنشئ المبنى الآن:
-          </p>
+      <div className="panel">
+        <h1>{onCancel ? 'إضافة عمارة' : 'أهلاً بيك'}</h1>
+        <div className="tabs">
+          <button className={tab === 'join' ? 'active' : ''} onClick={() => setTab('join')}>
+            انضم لعمارتك بالكود
+          </button>
+          <button className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>
+            أنشئ عمارة جديدة (للإدارة)
+          </button>
+        </div>
+        {tab === 'join' ? (
+          <form onSubmit={submitJoin} className="stack">
+            <p className="muted">اطلب كود العمارة من مدير الاتحاد.</p>
+            <label>
+              كود العمارة
+              <input required dir="ltr" maxLength={6} value={join.code} onChange={(e) => setJoin({ ...join, code: e.target.value.toUpperCase() })} />
+            </label>
+            <label>
+              رقم الشقة
+              <input required value={join.unit} onChange={(e) => setJoin({ ...join, unit: e.target.value })} />
+            </label>
+            <label>
+              صفتك في الشقة
+              <select value={join.occupant} onChange={(e) => setJoin({ ...join, occupant: e.target.value as OccupantType })}>
+                {(Object.keys(OCCUPANT_LABEL) as OccupantType[]).map((k) => (
+                  <option key={k} value={k}>
+                    {OCCUPANT_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {msg && <p className="error">{msg}</p>}
+            <button className="primary" disabled={busy}>
+              انضمام وحفظ العمارة
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={submitCreate} className="stack">
+            <label>
+              اسم العمارة
+              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </label>
+            <label>
+              العنوان
+              <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </label>
+            <label>
+              عدد الشقق
+              <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
+            </label>
+            <label>
+              رقم التواصل
+              <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+            </label>
+            {msg && <p className="error">{msg}</p>}
+            <button className="primary" disabled={busy}>
+              إنشاء العمارة وأكون مديرها
+            </button>
+          </form>
         )}
-        <label>
-          اسم المبنى
-          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        </label>
-        <label>
-          العنوان
-          <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-        </label>
-        <label>
-          عدد الوحدات
-          <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
-        </label>
-        <label>
-          مسؤول التواصل
-          <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
-        </label>
-        {msg && <p className="error">{msg}</p>}
-        <button className="primary">إنشاء المبنى وأكون مديره</button>
         {onCancel ? (
           <button type="button" onClick={onCancel}>
             إلغاء
@@ -151,7 +202,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
             تسجيل الخروج
           </button>
         )}
-      </form>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { BuildingPhoto } from '../components/BuildingPhoto';
 import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useCategories, useTransactions } from '../hooks';
@@ -51,6 +52,7 @@ export function BuildingPage() {
       <header className="page-head">
         <h1>{building.name}</h1>
       </header>
+      <BuildingPhoto />
       <div className="panel inline">
         <div className="grid2">
           {field('name', 'اسم المبنى')}

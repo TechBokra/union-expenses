@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Role } from '../types';
+import type { OccupantType, Role } from '../types';
 import { SEED_BUILDING_ID } from '../seed';
 
 /**
@@ -11,6 +11,8 @@ export interface BuildingRef {
   id: string;
   name: string;
   role: Role;
+  unitNumber?: string;
+  occupantType?: OccupantType;
 }
 
 interface SessionState {

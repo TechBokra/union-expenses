@@ -1,42 +1,53 @@
 import { NavLink, Outlet } from 'react-router-dom';
-
+import { api } from '../data';
 import { supabase } from '../data/supabase';
-import { api, api as dataApi, useQuery } from '../data';
-import { useBuilding } from '../hooks';
-import { BuildingSwitcher } from './BuildingSwitcher';
+import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
+import { BuildingSwitcher } from './BuildingSwitcher';
 
-const links = [
-  { to: '/', label: 'لوحة المعلومات', end: true },
-  { to: '/building', label: 'المبنى' },
+const ADMIN_LINKS = [
+  { to: '/', label: 'لوحة الإدارة', end: true },
+  { to: '/building', label: 'العمارة والشقق' },
   { to: '/transactions', label: 'المعاملات' },
   { to: '/payments', label: 'المدفوعات' },
   { to: '/reports', label: 'التقارير' },
-  { to: '/settings', label: 'الإعدادات' },
+  { to: '/notifications', label: 'الإشعارات' },
+  { to: '/settings', label: 'الأعضاء والكود' },
 ];
+const MEMBER_LINKS = [
+  { to: '/', label: 'الرئيسية', end: true },
+  { to: '/transactions', label: 'مصروفات العمارة' },
+  { to: '/reports', label: 'التقارير' },
+  { to: '/notifications', label: 'الإشعارات' },
+];
+const CONTRACTOR_LINKS = [
+  { to: '/', label: 'أعمالي', end: true },
+  { to: '/notifications', label: 'الإشعارات' },
+];
+
+export const linksFor = (role: Role) => (role === 'UnionAdmin' ? ADMIN_LINKS : role === 'Contractor' ? CONTRACTOR_LINKS : MEMBER_LINKS);
 
 export function Layout() {
   const building = useBuilding();
-  const { role, setRole, name, buildingId } = useSession();
-  // in-app notification: announcements newer than the last time the dashboard was opened
-  const anns = useQuery(() => dataApi.listAnnouncements(buildingId), [buildingId], []);
-  const seen = localStorage.getItem(`ann-seen-${buildingId}`) ?? '';
-  const unseen = anns.filter((a) => a.date > seen).length;
+  const photo = useBuildingPhoto();
+  const { role, setRole, name } = useSession();
+  const { unread } = useNotifications();
   return (
     <div className="shell">
       <aside className="sidebar no-print">
         <div className="brand">
-          <strong>اتحاد الشاغلين</strong>
-          <small>{building?.name ?? '...'}</small>
+          {photo && <img className="brand-photo" src={photo} alt="" />}
+          <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
+          <small>{role === 'UnionAdmin' ? 'شاشة الإدارة' : 'شاشة الساكن'}</small>
         </div>
         {api.mode === 'supabase' && <BuildingSwitcher />}
         <nav>
-          {links.map((l) => (
+          {linksFor(role).map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
               {l.label}
-              {l.to === '/' && unseen > 0 && <span className="new-badge">{unseen} جديد</span>}
+              {l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>}
             </NavLink>
           ))}
         </nav>

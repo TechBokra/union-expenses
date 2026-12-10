@@ -30,7 +30,7 @@ export function BuildingSwitcher() {
         </select>
       </label>
       <button className="link" onClick={() => setAdding(true)}>
-        + مبنى جديد
+        + انضم أو أضف عمارة
       </button>
       {adding && (
         <div className="modal">
