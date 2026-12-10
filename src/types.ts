@@ -1,0 +1,65 @@
+export type Role = 'UnionAdmin' | 'Resident' | 'Contractor';
+export type TxType = 'expense' | 'income';
+export type TxStatus = 'Paid' | 'Unpaid';
+export type CategoryKey = 'internal_residents' | 'building_obligations';
+
+export interface Building {
+  id: string;
+  name: string;
+  address: string;
+  unitCount: number;
+  adminContact: string;
+}
+
+export interface ExpenseCategory {
+  id: string;
+  key: CategoryKey;
+  name: string;
+}
+
+export interface Transaction {
+  id: string;
+  buildingId: string;
+  categoryId: string;
+  type: TxType;
+  date: string; // ISO yyyy-mm-dd
+  description: string;
+  amount: number; // EGP
+  status: TxStatus;
+  unitNumber?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface Attachment {
+  id: string;
+  transactionId: string;
+  type: 'invoice' | 'photo';
+  fileName: string;
+  mime: string;
+  blob?: Blob; // phase 1: stored in IndexedDB
+  storagePath?: string; // phase 2: Supabase Storage
+}
+
+export interface User {
+  id: string;
+  name: string;
+  role: Role;
+  buildingId: string;
+}
+
+export interface Announcement {
+  id: string;
+  buildingId: string;
+  title: string;
+  body: string;
+  date: string;
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  UnionAdmin: 'مدير الاتحاد',
+  Resident: 'مقيم',
+  Contractor: 'مقاول',
+};
+export const STATUS_LABEL: Record<TxStatus, string> = { Paid: 'مدفوع', Unpaid: 'غير مدفوع' };
+export const TYPE_LABEL: Record<TxType, string> = { expense: 'مصروف', income: 'إيراد' };
