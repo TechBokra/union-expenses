@@ -1,108 +1,104 @@
 import type { Session } from '@supabase/supabase-js';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
-import type { OccupantType, Role } from '../types';
-import { OCCUPANT_LABEL } from '../types';
+import type { Role } from '../types';
 
 /**
- * Supabase mode only: requires sign-in, loads the user's profile (role + building),
- * and sends a user with no building to onboarding. Local mode renders children directly.
+ * Supabase auth state shared by the whole app.
+ * status: loading → out (signed out) | none (signed in, no building) | ready.
+ * Local mode is always "ready".
  */
-let reloadProfile: () => void = () => {};
-/** Re-reads the signed-in user's buildings (after creating one). */
-export const refreshMemberships = () => reloadProfile();
+type Status = 'loading' | 'out' | 'none' | 'ready';
+export const useAuth = create<{ status: Status; session: Session | null }>(() => ({
+  status: supabase ? 'loading' : 'ready',
+  session: null,
+}));
 
-export function AuthGate({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(supabase ? undefined : null);
-  const [profile, setProfileState] = useState<'loading' | 'none' | 'ready'>('loading');
-  const setProfile = useSession((s) => s.setProfile);
+/** Something to do right after the first sign-in (e.g. when email confirmation delayed it). */
+type Pending = { type: 'invite'; code: string } | { type: 'building'; name: string; units: number; contact: string };
+const PENDING_KEY = 'pending-onboarding';
+export const setPending = (p: Pending) => localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+function takePending(): Pending | null {
+  const raw = localStorage.getItem(PENDING_KEY);
+  localStorage.removeItem(PENDING_KEY);
+  try {
+    return raw ? (JSON.parse(raw) as Pending) : null;
+  } catch {
+    return null;
+  }
+}
 
+export async function runPending(p: Pending) {
+  const { data, error } =
+    p.type === 'invite'
+      ? await supabase!.rpc('redeem_invite', { p_code: p.code })
+      : await supabase!.rpc('create_building', { p_name: p.name, p_address: '', p_unit_count: p.units, p_admin_contact: p.contact });
+  if (error) throw new Error(error.message);
+  useSession.setState({ buildingId: data as string });
+}
+
+async function loadProfile(s: Session) {
+  const [{ data: prof }, { data: mems, error }] = await Promise.all([
+    supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
+    supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, buildings(name)').eq('user_id', s.user.id),
+  ]);
+  if (error || !mems?.length) {
+    const p = takePending();
+    if (p) {
+      try {
+        await runPending(p);
+        return loadProfile(s);
+      } catch {
+        /* fall through to onboarding */
+      }
+    }
+    return useAuth.setState({ status: 'none', session: s });
+  }
+  useSession.getState().setProfile({
+    userId: s.user.id,
+    name: prof?.name || s.user.email || '',
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined })),
+  });
+  useAuth.setState({ status: 'ready', session: s });
+  invalidate();
+}
+
+/** Re-reads the signed-in user's buildings (after joining or creating one). */
+export const refreshMemberships = () => {
+  const s = useAuth.getState().session;
+  if (s) return loadProfile(s);
+};
+
+/** Mount once: keeps useAuth in sync with Supabase. */
+export function AuthSync() {
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    let last: string | undefined;
+    const apply = (s: Session | null) => {
+      if (!s) {
+        last = undefined;
+        return useAuth.setState({ status: 'out', session: null });
+      }
+      if (s.user.id === last) return useAuth.setState({ session: s });
+      last = s.user.id;
+      useAuth.setState({ status: 'loading', session: s });
+      loadProfile(s);
+    };
+    supabase.auth.getSession().then(({ data }) => apply(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s));
     return () => data.subscription.unsubscribe();
   }, []);
-
-  async function loadProfile(s: Session) {
-    const [{ data: prof }, { data: mems, error }] = await Promise.all([
-      supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
-      supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, buildings(name)').eq('user_id', s.user.id),
-    ]);
-    if (error || !mems?.length) return setProfileState('none');
-    setProfile({
-      userId: s.user.id,
-      name: prof?.name || s.user.email || '',
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined })),
-    });
-    setProfileState('ready');
-    invalidate();
-  }
-
-  reloadProfile = () => session && loadProfile(session);
-  useEffect(() => {
-    if (session) loadProfile(session);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.user.id]);
-
-  if (!supabase) return <>{children}</>;
-  if (session === undefined) return <p className="center">جارٍ التحميل...</p>;
-  if (!session) return <Login />;
-  if (profile === 'loading') return <p className="center">جارٍ تحميل الحساب...</p>;
-  if (profile === 'none') return <Onboarding onDone={() => loadProfile(session)} />;
-  return <>{children}</>;
+  return null;
 }
 
-function Login() {
-  const [mode, setMode] = useState<'in' | 'up'>('in');
-  const [form, setForm] = useState({ email: '', password: '', name: '' });
-  const [msg, setMsg] = useState('');
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setMsg('');
-    const { email, password, name } = form;
-    const res =
-      mode === 'in'
-        ? await supabase!.auth.signInWithPassword({ email, password })
-        : await supabase!.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: window.location.origin } });
-    if (res.error) setMsg(res.error.message);
-    else if (mode === 'up' && !res.data.session) setMsg('تم إنشاء الحساب. افتح الرابط المرسل إلى بريدك لتفعيله ثم سجّل الدخول.');
-  }
-  return (
-    <div className="auth">
-      <form className="panel" onSubmit={submit}>
-        <h1>اتحاد الشاغلين</h1>
-        <p className="muted">{mode === 'in' ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}</p>
-        {mode === 'up' && (
-          <label>
-            الاسم
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </label>
-        )}
-        <label>
-          البريد الإلكتروني
-          <input type="email" dir="ltr" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        </label>
-        <label>
-          كلمة المرور
-          <input type="password" dir="ltr" minLength={6} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        </label>
-        {msg && <p className="error">{msg}</p>}
-        <button className="primary">{mode === 'in' ? 'دخول' : 'إنشاء الحساب'}</button>
-        <button type="button" className="link" onClick={() => setMode(mode === 'in' ? 'up' : 'in')}>
-          {mode === 'in' ? 'ليس لديك حساب؟ أنشئ حساباً' : 'لديك حساب؟ سجّل الدخول'}
-        </button>
-      </form>
-    </div>
-  );
-}
-
+/** Signed in but no building yet: redeem an invite code, or (admins) create a building. */
 export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
-  const [tab, setTab] = useState<'join' | 'create'>('join');
-  const [join, setJoin] = useState({ code: '', unit: '', occupant: 'resident' as OccupantType });
+  const [tab, setTab] = useState<'invite' | 'create'>('invite');
+  const [code, setCode] = useState('');
   const [form, setForm] = useState({ name: '', address: '', units: 12, contact: '' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,13 +106,13 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
   async function done(id: unknown, error: { message: string } | null) {
     setBusy(false);
     if (error) return setMsg(error.message);
-    useSession.setState({ buildingId: id as string }); // make it the active building
+    useSession.setState({ buildingId: id as string });
     onDone();
   }
-  async function submitJoin(e: FormEvent) {
+  async function submitInvite(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { data, error } = await supabase!.rpc('join_building', { p_code: join.code, p_unit: join.unit, p_occupant: join.occupant });
+    const { data, error } = await supabase!.rpc('redeem_invite', { p_code: code });
     done(data, error);
   }
   async function submitCreate(e: FormEvent) {
@@ -134,39 +130,26 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
   return (
     <div className="auth">
       <div className="panel">
+        <img src="/logo.svg" alt="" className="auth-logo" />
         <h1>{onCancel ? 'إضافة عمارة' : 'أهلاً بيك'}</h1>
         <div className="tabs">
-          <button className={tab === 'join' ? 'active' : ''} onClick={() => setTab('join')}>
-            انضم لعمارتك بالكود
+          <button className={tab === 'invite' ? 'active' : ''} onClick={() => setTab('invite')}>
+            عندي كود دعوة
           </button>
           <button className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>
             أنشئ عمارة جديدة (للإدارة)
           </button>
         </div>
-        {tab === 'join' ? (
-          <form onSubmit={submitJoin} className="stack">
-            <p className="muted">اطلب كود العمارة من مدير الاتحاد.</p>
+        {tab === 'invite' ? (
+          <form onSubmit={submitInvite} className="stack">
+            <p className="muted">كود الدعوة شخصي ويُستخدم مرة واحدة، وبيديهولك مدير اتحاد العمارة.</p>
             <label>
-              كود العمارة
-              <input required dir="ltr" maxLength={6} value={join.code} onChange={(e) => setJoin({ ...join, code: e.target.value.toUpperCase() })} />
-            </label>
-            <label>
-              رقم الشقة
-              <input required value={join.unit} onChange={(e) => setJoin({ ...join, unit: e.target.value })} />
-            </label>
-            <label>
-              صفتك في الشقة
-              <select value={join.occupant} onChange={(e) => setJoin({ ...join, occupant: e.target.value as OccupantType })}>
-                {(Object.keys(OCCUPANT_LABEL) as OccupantType[]).map((k) => (
-                  <option key={k} value={k}>
-                    {OCCUPANT_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+              كود الدعوة
+              <input required dir="ltr" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
             </label>
             {msg && <p className="error">{msg}</p>}
             <button className="primary" disabled={busy}>
-              انضمام وحفظ العمارة
+              تأكيد الكود
             </button>
           </form>
         ) : (

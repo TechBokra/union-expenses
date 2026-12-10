@@ -31,24 +31,7 @@ function Members() {
     [buildingId, v],
     [],
   );
-  const [form, setForm] = useState({ email: '', role: 'Resident' as Role, unit: '' });
   const [msg, setMsg] = useState('');
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setMsg('');
-    const { error } = await supabase!.rpc('assign_member', {
-      p_building: buildingId,
-      p_email: form.email,
-      p_role: form.role,
-      p_unit: form.unit,
-    });
-    if (error) setMsg(error.message);
-    else {
-      setMsg('تمت الإضافة');
-      setForm({ email: '', role: 'Resident', unit: '' });
-      setV(v + 1);
-    }
-  }
   async function changeRole(m: Member, role: Role) {
     setMsg('');
     const { error } = await supabase!.from('memberships').update({ role }).eq('building_id', buildingId).eq('user_id', m.user_id);
@@ -64,29 +47,8 @@ function Members() {
   return (
     <div className="panel inline">
       <h3>الأعضاء</h3>
-      <p className="muted">الأسهل: ابعت كود العمارة للسكان وهم ينضموا بنفسهم. أو أضف شخص عنده حساب ببريده. لكل عمارة مديرين اثنين بحد أقصى.</p>
-      <form className="grid4" onSubmit={submit}>
-        <label>
-          البريد الإلكتروني
-          <input type="email" dir="ltr" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        </label>
-        <label>
-          الدور
-          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          رقم الشقة
-          <input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-        </label>
-        <button className="primary">إضافة عضو</button>
-      </form>
-      {msg && <p className={msg === 'تمت الإضافة' ? 'ok' : 'error'}>{msg}</p>}
+      <p className="muted">لكل عمارة مديرين اثنين بالكتير. تقدر تغيّر دور أي عضو من هنا.</p>
+      {msg && <p className="error">{msg}</p>}
       <table>
         <thead>
           <tr>
@@ -131,50 +93,151 @@ function Members() {
   );
 }
 
-function JoinCode() {
+interface Invite {
+  code: string;
+  name: string;
+  unit_number: string | null;
+  occupant_type: OccupantType | null;
+  role: Role;
+  used_at: string | null;
+}
+
+function Invites() {
   const buildingId = useSession((s) => s.buildingId);
-  const name = useSession((s) => s.buildings.find((b) => b.id === s.buildingId)?.name ?? '');
+  const buildingName = useSession((s) => s.buildings.find((b) => b.id === s.buildingId)?.name ?? '');
   const [v, setV] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const code = useQuery(
+  const [form, setForm] = useState({ name: '', unit: '', occupant: 'resident' as OccupantType, role: 'Resident' as Role });
+  const [msg, setMsg] = useState('');
+  const [copied, setCopied] = useState('');
+  const invites = useQuery(
     async () => {
-      const { data } = await supabase!.rpc('building_join_code', { p_building: buildingId });
-      return (data as string) ?? '';
+      const { data } = await supabase!
+        .from('invites')
+        .select('code, name, unit_number, occupant_type, role, used_at')
+        .eq('building_id', buildingId)
+        .order('created_at', { ascending: false });
+      return (data ?? []) as Invite[];
     },
     [buildingId, v],
-    '',
+    [],
   );
-  const link = `${location.origin}/`;
-  const text = `انضم لعمارة «${name}» على تطبيق اتحاد الشاغلين: ${link}\nسجّل حساب ثم اختار «انضم لعمارتك بالكود» واكتب الكود: ${code}`;
+  const link = (code: string) => `${location.origin}/login?code=${code}`;
+  const share = (i: Invite) =>
+    `أهلاً ${i.name}، ده كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط واعمل حسابك (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setMsg('');
+    const needsUnit = form.role !== 'Contractor';
+    const { error } = await supabase!.from('invites').insert({
+      building_id: buildingId,
+      name: form.name.trim(),
+      unit_number: needsUnit ? form.unit.trim() || null : null,
+      occupant_type: needsUnit && form.role === 'Resident' ? form.occupant : null,
+      role: form.role,
+    });
+    if (error) return setMsg(error.message);
+    setForm({ ...form, name: '', unit: '' });
+    setV(v + 1);
+  }
+  async function remove(code: string) {
+    if (!confirm('إلغاء الكود ده؟')) return;
+    await supabase!.from('invites').delete().eq('code', code);
+    setV(v + 1);
+  }
+
   return (
     <div className="panel inline">
-      <h3>كود الانضمام للعمارة</h3>
-      <p className="muted">ابعت الكود ده للسكان بس. أي حد معاه الكود يقدر ينضم كعضو، فلو اتسرّب غيّره.</p>
-      <div className="code-box" dir="ltr">{code || '...'}</div>
-      <div className="actions">
-        <button
-          onClick={async () => {
-            await navigator.clipboard?.writeText(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          {copied ? 'اتنسخ ✓' : 'نسخ الكود'}
-        </button>
-        <a className="button" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-          مشاركة على واتساب
-        </a>
-        <button
-          className="danger"
-          onClick={async () => {
-            if (!confirm('الكود القديم هيبطل يشتغل. متابعة؟')) return;
-            await supabase!.rpc('regenerate_join_code', { p_building: buildingId });
-            setV(v + 1);
-          }}
-        >
-          تغيير الكود
-        </button>
-      </div>
+      <h3>تسجيل ساكن جديد (كود دعوة)</h3>
+      <p className="muted">
+        التسجيل عن طريق الإدارة بس. اكتب بيانات الساكن، وهيطلع له كود شخصي يُستخدم مرة واحدة. ابعته له على واتساب، وهو يفتح صفحة دخول السكان
+        ويعمل حسابه بالكود.
+      </p>
+      <form className="grid4" onSubmit={submit}>
+        <label>
+          اسم الساكن
+          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
+        <label>
+          الدور
+          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {form.role !== 'Contractor' && (
+          <label>
+            رقم الشقة
+            <input required={form.role === 'Resident'} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+          </label>
+        )}
+        {form.role === 'Resident' && (
+          <label>
+            الصفة
+            <select value={form.occupant} onChange={(e) => setForm({ ...form, occupant: e.target.value as OccupantType })}>
+              {(Object.keys(OCCUPANT_LABEL) as OccupantType[]).map((k) => (
+                <option key={k} value={k}>
+                  {OCCUPANT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button className="primary">إنشاء كود</button>
+      </form>
+      {msg && <p className="error">{msg}</p>}
+      {invites.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم</th>
+              <th>الشقة</th>
+              <th>الصفة / الدور</th>
+              <th>الكود</th>
+              <th>الحالة</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {invites.map((i) => (
+              <tr key={i.code}>
+                <td>{i.name || '—'}</td>
+                <td>{i.unit_number ?? '—'}</td>
+                <td>{i.occupant_type ? OCCUPANT_LABEL[i.occupant_type] : ROLE_LABEL[i.role]}</td>
+                <td dir="ltr" className="mono">
+                  {i.code}
+                </td>
+                <td>{i.used_at ? <span className="tag Paid">اتستخدم</span> : <span className="tag Unpaid">مستني</span>}</td>
+                <td className="actions">
+                  {!i.used_at && (
+                    <>
+                      <button
+                        className="link"
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(share(i));
+                          setCopied(i.code);
+                          setTimeout(() => setCopied(''), 1500);
+                        }}
+                      >
+                        {copied === i.code ? 'اتنسخ ✓' : 'نسخ'}
+                      </button>
+                      <a href={`https://wa.me/?text=${encodeURIComponent(share(i))}`} target="_blank" rel="noreferrer">
+                        واتساب
+                      </a>
+                      <button className="link danger" onClick={() => remove(i.code)}>
+                        إلغاء
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -190,7 +253,7 @@ export function Settings() {
       <AdminOnly>
         {api.mode === 'supabase' ? (
           <>
-            <JoinCode />
+            <Invites />
             <Members />
           </>
         ) : (

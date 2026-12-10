@@ -46,7 +46,7 @@ export function Reports() {
       `المصروفات: ${money(s.expense)}`,
       `الرصيد: ${money(s.balance)}`,
       `مصروفات غير مدفوعة: ${money(s.unpaid)}`,
-      `التفاصيل: ${location.origin}/#/reports`,
+      `التفاصيل: ${location.origin}/reports`,
     ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   }

@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../data';
 import { supabase } from '../data/supabase';
 import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
@@ -34,11 +34,12 @@ export function Layout() {
   const photo = useBuildingPhoto();
   const { role, setRole, name } = useSession();
   const { unread } = useNotifications();
+  const navigate = useNavigate();
   return (
     <div className="shell">
       <aside className="sidebar no-print">
         <div className="brand">
-          {photo && <img className="brand-photo" src={photo} alt="" />}
+          {photo ? <img className="brand-photo" src={photo} alt="" /> : <img className="brand-logo" src="/logo.svg" alt="" />}
           <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
           <small>{role === 'UnionAdmin' ? 'شاشة الإدارة' : 'شاشة الساكن'}</small>
         </div>
@@ -66,7 +67,7 @@ export function Layout() {
           <div className="role">
             <span>{name}</span>
             <small>{ROLE_LABEL[role]}</small>
-            <button className="link" onClick={() => supabase!.auth.signOut()}>
+            <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
               تسجيل الخروج
             </button>
           </div>
