@@ -53,7 +53,7 @@ function Login() {
     const res =
       mode === 'in'
         ? await supabase!.auth.signInWithPassword({ email, password })
-        : await supabase!.auth.signUp({ email, password, options: { data: { name } } });
+        : await supabase!.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: window.location.origin } });
     if (res.error) setMsg(res.error.message);
     else if (mode === 'up' && !res.data.session) setMsg('تم إنشاء الحساب. افتح الرابط المرسل إلى بريدك لتفعيله ثم سجّل الدخول.');
   }
