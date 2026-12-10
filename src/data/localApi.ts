@@ -51,4 +51,13 @@ export const localApi: Api = {
   listAnnouncements: (buildingId) => db.announcements.where('buildingId').equals(buildingId).reverse().sortBy('date'),
   addAnnouncement: async (a) => void (await db.announcements.add({ ...a, id: crypto.randomUUID() })),
   deleteAnnouncement: (id) => db.announcements.delete(id),
+  listUnits: (buildingId) => db.units.where('buildingId').equals(buildingId).toArray(),
+  async saveUnits(units) {
+    await db.transaction('rw', db.units, async () => {
+      for (const u of units) {
+        const cur = await db.units.where('[buildingId+unitNumber]').equals([u.buildingId, u.unitNumber]).first();
+        await db.units.put({ ...u, id: cur?.id ?? crypto.randomUUID() });
+      }
+    });
+  },
 };

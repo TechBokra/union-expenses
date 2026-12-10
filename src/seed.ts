@@ -14,7 +14,7 @@ const ym = (offset: number) => {
 export async function seedIfEmpty() {
   if ((await db.buildings.count()) > 0) return;
   const now = new Date().toISOString();
-  await db.transaction('rw', [db.buildings, db.categories, db.users, db.transactions, db.announcements], async () => {
+  await db.transaction('rw', [db.buildings, db.categories, db.users, db.transactions, db.announcements, db.units], async () => {
     await db.buildings.add({
       id: SEED_BUILDING_ID,
       name: 'عمارة النموذج',
@@ -39,6 +39,13 @@ export async function seedIfEmpty() {
       { ...base, id: crypto.randomUUID(), categoryId: CAT_INTERNAL, type: 'income', date: `${ym(0)}-01`, description: 'اشتراك شقة 1', amount: 300, status: 'Paid', unitNumber: '1' },
       { ...base, id: crypto.randomUUID(), categoryId: CAT_INTERNAL, type: 'income', date: `${ym(0)}-02`, description: 'اشتراك شقة 2', amount: 300, status: 'Paid', unitNumber: '2' },
     ]);
+    // demo areas: 100–150 m², fee 3 EGP per m²
+    await db.units.bulkAdd(
+      Array.from({ length: 12 }, (_, i) => {
+        const areaM2 = [100, 120, 150][i % 3];
+        return { id: crypto.randomUUID(), buildingId: SEED_BUILDING_ID, unitNumber: String(i + 1), areaM2, monthlyFee: areaM2 * 3 };
+      }),
+    );
     await db.announcements.add({
       id: crypto.randomUUID(),
       buildingId: SEED_BUILDING_ID,

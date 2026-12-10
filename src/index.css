@@ -89,7 +89,8 @@ td.num { white-space: nowrap; }
 .units { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .unit { width: 44px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .unit.paid { background: #dcf3e3; border-color: #9fd8b0; color: var(--good); font-weight: 600; }
-.units-table { max-width: 520px; }
+.units-table { max-width: 760px; }
+td input { min-width: 80px; }
 
 .announcement { background: #eef4ff; border: 1px solid #c9dafc; border-radius: 10px; padding: 0.75rem; margin-bottom: 0.5rem; }
 .announcement p { margin: 0.25rem 0; }

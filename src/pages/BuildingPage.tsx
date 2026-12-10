@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useCategories, useTransactions } from '../hooks';
 import { money } from '../services/export';
@@ -86,14 +87,7 @@ export function BuildingPage() {
       <h3>
         الشقق هذا الشهر ({month}): دفعت {paidUnits.size} من {building.unitCount}
       </h3>
-      <div className="units">
-        {Array.from({ length: building.unitCount }, (_, i) => String(i + 1)).map((u) => (
-          <span key={u} className={`unit ${paidUnits.has(u) ? 'paid' : ''}`} title={paidUnits.has(u) ? 'مدفوع' : 'لم يدفع'}>
-            {u}
-          </span>
-        ))}
-      </div>
-      <p className="muted">الأخضر يعني أن الشقة لها إيراد مدفوع مسجّل هذا الشهر. سجّل الدفعات من صفحة المدفوعات.</p>
+      <UnitsEditor paidUnits={paidUnits} />
     </section>
   );
 }

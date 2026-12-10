@@ -178,3 +178,10 @@ revoke execute on function public.create_building(text, text, int, text) from an
 revoke execute on function public.assign_member(text, public.user_role, text) from anon, public;
 grant execute on function public.create_building(text, text, int, text) to authenticated;
 grant execute on function public.assign_member(text, public.user_role, text) to authenticated;
+revoke execute on function public.my_building() from anon, public;
+revoke execute on function public.my_role() from anon, public;
+revoke execute on function public.is_admin_of(uuid) from anon, public;
+revoke execute on function public.handle_new_user() from anon, authenticated, public;
+grant execute on function public.my_building() to authenticated;
+grant execute on function public.my_role() to authenticated;
+grant execute on function public.is_admin_of(uuid) to authenticated;

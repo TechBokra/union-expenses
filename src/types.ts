@@ -41,6 +41,14 @@ export interface Attachment {
   storagePath?: string; // phase 2: Supabase Storage
 }
 
+export interface Unit {
+  id: string;
+  buildingId: string;
+  unitNumber: string;
+  areaM2: number;
+  monthlyFee: number; // EGP
+}
+
 export interface User {
   id: string;
   name: string;

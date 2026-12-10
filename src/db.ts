@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, User } from './types';
+import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit, User } from './types';
 
 export class AppDB extends Dexie {
   buildings!: Table<Building, string>;
@@ -8,6 +8,7 @@ export class AppDB extends Dexie {
   attachments!: Table<Attachment, string>;
   users!: Table<User, string>;
   announcements!: Table<Announcement, string>;
+  units!: Table<Unit, string>;
 
   constructor() {
     super('union-expenses');
@@ -19,6 +20,7 @@ export class AppDB extends Dexie {
       users: 'id, role, buildingId',
       announcements: 'id, buildingId, date',
     });
+    this.version(2).stores({ units: 'id, buildingId, &[buildingId+unitNumber]' });
   }
 }
 

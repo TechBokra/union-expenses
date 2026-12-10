@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Announcement, Attachment, Building, ExpenseCategory, Transaction } from '../types';
+import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit } from '../types';
 import { applyFilters, attachmentType, validateTx, type Api, type TxInput } from './api';
 
 const BUCKET = 'attachments';
@@ -140,6 +140,20 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
     },
     async deleteAnnouncement(id) {
       check(await sb.from('announcements').delete().eq('id', id));
+    },
+    async listUnits(buildingId) {
+      return rows(await sb.from('units').select('*').eq('building_id', buildingId)).map(
+        (r: any): Unit => ({ id: r.id, buildingId: r.building_id, unitNumber: r.unit_number, areaM2: Number(r.area_m2), monthlyFee: Number(r.monthly_fee) }),
+      );
+    },
+    async saveUnits(units) {
+      if (!units.length) return;
+      check(
+        await sb.from('units').upsert(
+          units.map((u) => ({ building_id: u.buildingId, unit_number: u.unitNumber, area_m2: u.areaM2, monthly_fee: u.monthlyFee })),
+          { onConflict: 'building_id,unit_number' },
+        ),
+      );
     },
   };
 }

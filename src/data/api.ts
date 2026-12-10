@@ -1,5 +1,5 @@
 import type { Filters } from '../store/filters';
-import type { Announcement, Attachment, Building, ExpenseCategory, Transaction } from '../types';
+import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit } from '../types';
 
 export type TxInput = Omit<Transaction, 'id' | 'createdAt'>;
 
@@ -20,6 +20,8 @@ export interface Api {
   listAnnouncements(buildingId: string): Promise<Announcement[]>;
   addAnnouncement(a: Omit<Announcement, 'id'>): Promise<void>;
   deleteAnnouncement(id: string): Promise<void>;
+  listUnits(buildingId: string): Promise<Unit[]>;
+  saveUnits(units: Omit<Unit, 'id'>[]): Promise<void>;
 }
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
