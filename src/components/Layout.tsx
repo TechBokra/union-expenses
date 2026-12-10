@@ -1,4 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { api } from '../data';
+import { supabase } from '../data/supabase';
 import { useBuilding } from '../hooks';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
@@ -15,7 +17,7 @@ const links = [
 
 export function Layout() {
   const building = useBuilding();
-  const { role, setRole } = useSession();
+  const { role, setRole, name } = useSession();
   return (
     <div className="shell">
       <aside className="sidebar no-print">
@@ -30,16 +32,26 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <label className="role">
-          الدور (تجريبي)
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            {(['UnionAdmin', 'Resident'] as Role[]).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {api.mode === 'local' ? (
+          <label className="role">
+            الدور (وضع تجريبي محلي)
+            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              {(['UnionAdmin', 'Resident'] as Role[]).map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABEL[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="role">
+            <span>{name}</span>
+            <small>{ROLE_LABEL[role]}</small>
+            <button className="link" onClick={() => supabase!.auth.signOut()}>
+              تسجيل الخروج
+            </button>
+          </div>
+        )}
         <footer>
           <small>إصدار مجاني من TechBokra</small>
         </footer>

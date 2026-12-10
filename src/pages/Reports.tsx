@@ -1,19 +1,16 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { FilterBar } from '../components/FilterBar';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxTable } from '../components/TxTable';
-import { useBuilding, useCategories } from '../hooks';
+import { useBuilding, useCategories, useTransactions } from '../hooks';
 import { exportCsv, exportPdf, money } from '../services/export';
-import { byMonthAndCategory, filterTransactions, summarize } from '../services/reports';
+import { byMonthAndCategory, summarize } from '../services/reports';
 import { useFilters } from '../store/filters';
-import { useSession } from '../store/session';
 
 export function Reports() {
-  const buildingId = useSession((s) => s.buildingId);
   const building = useBuilding();
   const filters = useFilters((s) => s.filters);
   const { list, name } = useCategories();
-  const rows = useLiveQuery(() => filterTransactions(buildingId, filters), [buildingId, filters]) ?? [];
+  const rows = useTransactions(filters);
   const months = byMonthAndCategory(rows);
   const period = `${filters.from ?? 'البداية'} إلى ${filters.to ?? 'اليوم'}`;
 

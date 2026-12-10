@@ -1,33 +1,22 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
 import { TxTable } from '../components/TxTable';
-import { db } from '../db';
-import { useBuilding, useCategories } from '../hooks';
+import { useBuilding, useCategories, useTransactions } from '../hooks';
 import { addPayment } from '../services/transactions';
 import { useSession } from '../store/session';
 
 export function Payments() {
   const building = useBuilding();
-  const { list } = useCategories();
+  const { list, idOf } = useCategories();
   const { buildingId, userId } = useSession();
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [form, setForm] = useState({ unitNumber: '1', amount: 300, categoryId: '' });
   const [receipt, setReceipt] = useState<File | undefined>();
   const [msg, setMsg] = useState('');
-  const incomes =
-    useLiveQuery(
-      () =>
-        db.transactions
-          .where('[buildingId+date]')
-          .between([buildingId, `${month}-01`], [buildingId, `${month}-31`], true, true)
-          .filter((t) => t.type === 'income')
-          .toArray(),
-      [buildingId, month],
-    ) ?? [];
+  const incomes = useTransactions({ from: `${month}-01`, to: `${month}-31`, type: 'income' });
   const paid = new Map<string, number>();
   for (const t of incomes) if (t.unitNumber && t.status === 'Paid') paid.set(t.unitNumber, (paid.get(t.unitNumber) ?? 0) + t.amount);
-  const defaultCat = list.find((c) => c.key === 'internal_residents')?.id ?? list[0]?.id ?? '';
+  const defaultCat = idOf('internal_residents');
   const units = Array.from({ length: building?.unitCount ?? 0 }, (_, i) => String(i + 1));
 
   async function submit(e: FormEvent) {
@@ -114,7 +103,7 @@ export function Payments() {
       </table>
 
       <h3>إيرادات الشهر</h3>
-      <TxTable rows={incomes.sort((a, b) => b.date.localeCompare(a.date))} />
+      <TxTable rows={incomes} />
     </section>
   );
 }

@@ -13,13 +13,13 @@ interface Props {
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
-  const { list } = useCategories();
+  const { list, idOf } = useCategories();
   const { buildingId, userId } = useSession();
   const existing = useAttachments(initial?.id ?? '');
   const [form, setForm] = useState<TxInput>(
     initial ?? {
       buildingId,
-      categoryId: defaultType === 'income' ? 'cat-internal' : 'cat-building',
+      categoryId: '',
       type: defaultType,
       date: todayIso(),
       description: '',
@@ -42,7 +42,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
         const { id: _id, createdAt: _c, ...rest } = form as Transaction;
         await updateTransaction(initial.id, rest, files);
       } else {
-        await addTransaction(form, files);
+        await addTransaction({ ...form, categoryId: form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations') }, files);
       }
       onClose();
     } catch (err) {
@@ -85,7 +85,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
           </label>
           <label>
             الفئة
-            <select value={form.categoryId} onChange={(e) => patch({ categoryId: e.target.value })}>
+            <select value={form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations')} onChange={(e) => patch({ categoryId: e.target.value })}>
               {list.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -119,7 +119,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             {existing.map((a) => (
               <li key={a.id}>
                 {a.fileName}
-                <button type="button" className="link danger" onClick={() => deleteAttachment(a.id)}>
+                <button type="button" className="link danger" onClick={() => deleteAttachment(a)}>
                   حذف
                 </button>
               </li>

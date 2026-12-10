@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
-import { db } from '../db';
-import { useBuilding, useCategories } from '../hooks';
+import { api, mutate } from '../data';
+import { useBuilding, useCategories, useTransactions } from '../hooks';
 import { money } from '../services/export';
 import { summarize } from '../services/reports';
 import { useFilters } from '../store/filters';
@@ -18,8 +17,7 @@ export function BuildingPage() {
   const [draft, setDraft] = useState<Building | undefined>();
   const [saved, setSaved] = useState(false);
   useEffect(() => setDraft(building), [building]);
-  const rows =
-    useLiveQuery(() => (building ? db.transactions.where('buildingId').equals(building.id).toArray() : []), [building?.id]) ?? [];
+  const rows = useTransactions();
   const month = new Date().toISOString().slice(0, 7);
   const paidUnits = new Set(
     rows.filter((t) => t.type === 'income' && t.status === 'Paid' && t.date.startsWith(month) && t.unitNumber).map((t) => t.unitNumber),
@@ -29,7 +27,8 @@ export function BuildingPage() {
 
   async function save() {
     if (!draft) return;
-    await db.buildings.put({ ...draft, unitCount: Math.max(1, Math.floor(draft.unitCount)) });
+    const b = { ...draft, unitCount: Math.max(1, Math.floor(draft.unitCount)) };
+    await mutate(() => api.updateBuilding(b));
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }

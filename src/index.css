@@ -112,3 +112,9 @@ td.num { white-space: nowrap; }
   .two-col, .two-col:has(> .panel) { grid-template-columns: 1fr; }
   table { display: block; overflow-x: auto; }
 }
+
+.center { text-align: center; padding: 3rem; }
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.auth .panel { width: min(420px, 100%); display: flex; flex-direction: column; gap: 0.75rem; }
+.sidebar .role { display: flex; flex-direction: column; gap: 0.2rem; }
+.sidebar .role .link { color: #9ec1ff; padding: 0; text-align: start; }

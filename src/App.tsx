@@ -1,4 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
+import { AuthGate } from './components/AuthGate';
 import { Layout } from './components/Layout';
 import { BuildingPage } from './pages/BuildingPage';
 import { Dashboard } from './pages/Dashboard';
@@ -9,6 +10,7 @@ import { Transactions } from './pages/Transactions';
 
 export default function App() {
   return (
+    <AuthGate>
     <HashRouter>
       <Routes>
         <Route element={<Layout />}>
@@ -21,5 +23,6 @@ export default function App() {
         </Route>
       </Routes>
     </HashRouter>
+    </AuthGate>
   );
 }

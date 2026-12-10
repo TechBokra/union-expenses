@@ -1,19 +1,18 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
-import { db } from '../db';
+import { api, mutate, useQuery } from '../data';
+import { useTransactions } from '../hooks';
 import { summarize } from '../services/reports';
 import { useSession } from '../store/session';
 
 export function Dashboard() {
   const buildingId = useSession((s) => s.buildingId);
-  const all = useLiveQuery(() => db.transactions.where('buildingId').equals(buildingId).toArray(), [buildingId]) ?? [];
-  const announcements =
-    useLiveQuery(() => db.announcements.where('buildingId').equals(buildingId).reverse().sortBy('date'), [buildingId]) ?? [];
+  const all = useTransactions();
+  const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
   const month = new Date().toISOString().slice(0, 7);
   const thisMonth = all.filter((t) => t.date.startsWith(month));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
@@ -22,7 +21,7 @@ export function Dashboard() {
 
   async function postAnnouncement() {
     if (!ann.title.trim()) return;
-    await db.announcements.add({ id: crypto.randomUUID(), buildingId, ...ann, date: new Date().toISOString().slice(0, 10) });
+    await mutate(() => api.addAnnouncement({ buildingId, ...ann, date: new Date().toISOString().slice(0, 10) }));
     setAnn({ title: '', body: '' });
   }
 
@@ -68,7 +67,7 @@ export function Dashboard() {
               <small className="muted"> · {a.date}</small>
               <p>{a.body}</p>
               <AdminOnly>
-                <button className="link danger" onClick={() => db.announcements.delete(a.id)}>
+                <button className="link danger" onClick={() => mutate(() => api.deleteAnnouncement(a.id))}>
                   حذف
                 </button>
               </AdminOnly>

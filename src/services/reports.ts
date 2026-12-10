@@ -1,23 +1,4 @@
-import { db } from '../db';
-import type { Filters } from '../store/filters';
 import type { Transaction } from '../types';
-
-export async function filterTransactions(buildingId: string, f: Filters) {
-  const rows = await db.transactions
-    .where('[buildingId+date]')
-    .between([buildingId, f.from || '0000-00-00'], [buildingId, f.to || '9999-12-31'], true, true)
-    .toArray();
-  const q = f.q?.trim();
-  return rows
-    .filter(
-      (t) =>
-        (!f.categoryId || t.categoryId === f.categoryId) &&
-        (!f.status || t.status === f.status) &&
-        (!f.type || t.type === f.type) &&
-        (!q || t.description.includes(q) || t.unitNumber === q),
-    )
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-}
 
 export interface Summary {
   income: number;
@@ -34,7 +15,7 @@ export function summarize(rows: Transaction[]): Summary {
   return { income, expense, balance: income - expense, unpaid };
 }
 
-/** Totals per category and month: { '2026-12': { catId: { income, expense } } } */
+/** Totals per month and category, oldest month first. */
 export function byMonthAndCategory(rows: Transaction[]) {
   const out = new Map<string, Map<string, { income: number; expense: number }>>();
   for (const t of rows) {

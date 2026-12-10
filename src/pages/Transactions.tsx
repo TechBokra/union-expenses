@@ -1,17 +1,14 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { AdminOnly } from '../components/Can';
 import { FilterBar } from '../components/FilterBar';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
-import { filterTransactions } from '../services/reports';
+import { useTransactions } from '../hooks';
 import { useFilters } from '../store/filters';
-import { useSession } from '../store/session';
 
 export function Transactions() {
-  const buildingId = useSession((s) => s.buildingId);
   const filters = useFilters((s) => s.filters);
-  const rows = useLiveQuery(() => filterTransactions(buildingId, filters), [buildingId, filters]) ?? [];
+  const rows = useTransactions(filters);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   return (
     <section>
