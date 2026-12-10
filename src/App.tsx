@@ -12,6 +12,7 @@ import { Payments } from './pages/Payments';
 import { Policy } from './pages/Policy';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { SharedReport } from './pages/SharedReport';
 import { Transactions } from './pages/Transactions';
 import { useSession } from './store/session';
 
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="how-it-works" element={<Landing />} />
         <Route path="about" element={<Landing />} />
         <Route path="policy" element={<Policy />} />
+        <Route path="r/:token" element={<SharedReport />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
         <Route element={<Protected />}>

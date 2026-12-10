@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
 import { FilterBar } from '../components/FilterBar';
+import { ShareLinks } from '../components/ShareLinks';
+import { api } from '../data';
+import { useIsAdmin } from '../store/session';
 import { MonthlyChart } from '../components/MonthlyChart';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxTable } from '../components/TxTable';
@@ -11,6 +14,7 @@ import { useFilters } from '../store/filters';
 
 export function Reports() {
   const building = useBuilding();
+  const isAdmin = useIsAdmin();
   const filters = useFilters((s) => s.filters);
   const { list, name } = useCategories();
   const rows = useTransactions(filters);
@@ -76,6 +80,7 @@ export function Reports() {
         </div>
       </header>
       <FilterBar />
+      {isAdmin && api.mode === 'supabase' && <ShareLinks />}
 
       <div ref={reportRef} className="report-body">
         <div className="print-only">

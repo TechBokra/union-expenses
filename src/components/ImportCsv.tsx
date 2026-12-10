@@ -18,7 +18,14 @@ function toIsoDate(s: string) {
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
 }
 
-/** Imports transactions from a CSV (same columns as the CSV export; Excel: "Save as CSV UTF-8"). */
+/** Excel cells come typed: dates as Date, amounts as numbers. */
+function cellText(v: unknown): string {
+  if (v == null) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v);
+}
+
+/** Imports transactions from .xlsx or CSV (same columns as the CSV export). */
 export function ImportCsv({ onClose }: { onClose: () => void }) {
   const { buildingId, userId } = useSession();
   const { idOf } = useCategories();
@@ -27,39 +34,55 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  function parse(file: File) {
-    Papa.parse<Record<string, string>>(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: ({ data }) => {
-        const ok: TxInput[] = [];
-        let skipped = 0;
-        for (const r of data) {
-          const date = toIsoDate(pick(r, 'التاريخ', 'date'));
-          const description = pick(r, 'الوصف', 'description', 'البيان');
-          const amount = Number(normDigits(pick(r, 'المبلغ', 'amount')));
-          if (!date || !description || !(amount > 0)) {
-            skipped++;
-            continue;
-          }
-          const type = /إيراد|ايراد|income/i.test(pick(r, 'النوع', 'type')) ? 'income' : 'expense';
-          const cat = pick(r, 'الفئة', 'category');
-          ok.push({
-            buildingId,
-            categoryId: idOf(/داخلي|internal/i.test(cat) ? 'internal_residents' : 'building_obligations'),
-            type,
-            date,
-            description,
-            amount,
-            status: /غير|unpaid/i.test(pick(r, 'الحالة', 'status')) ? 'Unpaid' : /مدفوع|paid/i.test(pick(r, 'الحالة', 'status')) ? 'Paid' : type === 'income' ? 'Paid' : 'Unpaid',
-            unitNumber: normDigits(pick(r, 'الشقة', 'unit')) || undefined,
-            createdBy: userId,
-          });
-        }
-        setRows(ok);
-        setBad(skipped);
-      },
-    });
+  function load(data: Record<string, string>[]) {
+    const ok: TxInput[] = [];
+    let skipped = 0;
+    for (const r of data) {
+      const date = toIsoDate(pick(r, 'التاريخ', 'date'));
+      const description = pick(r, 'الوصف', 'description', 'البيان');
+      const amount = Number(normDigits(pick(r, 'المبلغ', 'amount')));
+      if (!date || !description || !(amount > 0)) {
+        skipped++;
+        continue;
+      }
+      const type = /إيراد|ايراد|income/i.test(pick(r, 'النوع', 'type')) ? 'income' : 'expense';
+      const cat = pick(r, 'الفئة', 'category');
+      ok.push({
+        buildingId,
+        categoryId: idOf(/داخلي|internal/i.test(cat) ? 'internal_residents' : 'building_obligations'),
+        type,
+        date,
+        description,
+        amount,
+        status: /غير|unpaid/i.test(pick(r, 'الحالة', 'status')) ? 'Unpaid' : /مدفوع|paid/i.test(pick(r, 'الحالة', 'status')) ? 'Paid' : type === 'income' ? 'Paid' : 'Unpaid',
+        unitNumber: normDigits(pick(r, 'الشقة', 'unit')) || undefined,
+        createdBy: userId,
+      });
+    }
+    setRows(ok);
+    setBad(skipped);
+  }
+
+  async function parse(file: File) {
+    setMsg('');
+    setRows([]);
+    if (/\.xlsx$/i.test(file.name)) {
+      try {
+        const { readSheet } = await import('read-excel-file/browser');
+        const sheet = await readSheet(file);
+        const [head, ...body] = sheet;
+        const keys = (head ?? []).map((h) => String(h ?? '').trim());
+        load(
+          body.map((row) =>
+            Object.fromEntries(keys.map((k, i) => [k, cellText(row[i])])),
+          ),
+        );
+      } catch (e) {
+        setMsg(`تعذّر قراءة ملف Excel: ${(e as Error).message}`);
+      }
+      return;
+    }
+    Papa.parse<Record<string, string>>(file, { header: true, skipEmptyLines: true, complete: ({ data }) => load(data) });
   }
 
   async function run() {
@@ -86,9 +109,9 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <h2>استيراد معاملات من ملف</h2>
         <p className="muted">
-          ملف CSV بنفس أعمدة التصدير: التاريخ، الوصف، النوع، الفئة، الشقة، المبلغ، الحالة. من Excel: «حفظ باسم» ثم اختر CSV UTF-8.
+          ملف Excel ‎(.xlsx)‎ أو CSV، أول صف فيه أسماء الأعمدة: التاريخ، الوصف، النوع، الفئة، الشقة، المبلغ، الحالة. الصفوف الناقصة بتتجاهل.
         </p>
-        <input type="file" accept=".csv,text/csv" onChange={(e) => e.target.files?.[0] && parse(e.target.files[0])} />
+        <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && parse(e.target.files[0])} />
         {rows.length > 0 && (
           <p>
             جاهز لاستيراد <strong>{rows.length}</strong> معاملة{bad ? ` (تم تجاهل ${bad} سطر ناقص)` : ''}.

@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { MonthlyChart } from '../components/MonthlyChart';
+import { SummaryCards } from '../components/SummaryCards';
+import { supabase } from '../data/supabase';
+import { money } from '../services/export';
+import { byMonthAndCategory, summarize } from '../services/reports';
+import type { Transaction } from '../types';
+import { STATUS_LABEL, TYPE_LABEL } from '../types';
+
+const CAT_NAME: Record<string, string> = {
+  internal_residents: 'مصروفات داخلية للسكان',
+  building_obligations: 'مصروفات عامة والتزامات المبنى',
+};
+
+interface Shared {
+  building: { name: string; address: string };
+  from: string | null;
+  to: string | null;
+  created_at: string;
+  rows: { date: string; description: string; type: Transaction['type']; category: string; amount: number; status: Transaction['status']; unit: string | null }[];
+}
+
+/** Public, read-only report opened from a share link (no login). */
+export function SharedReport() {
+  const { token = '' } = useParams();
+  const [data, setData] = useState<Shared | null | undefined>(undefined);
+  useEffect(() => {
+    if (!supabase) return setData(null);
+    supabase.rpc('shared_report', { p_token: token }).then(({ data }) => setData((data as Shared) ?? null));
+  }, [token]);
+
+  if (data === undefined) return <p className="center">جارٍ تحميل التقرير...</p>;
+  if (data === null)
+    return (
+      <div className="auth">
+        <div className="panel">
+          <img src="/logo.svg" alt="" className="auth-logo" />
+          <h2>الرابط ده مش شغال</h2>
+          <p className="muted">ممكن تكون الإدارة لغته. اطلب رابط جديد من إدارة العمارة.</p>
+          <Link to="/">الصفحة الرئيسية</Link>
+        </div>
+      </div>
+    );
+
+  const rows: Transaction[] = data.rows.map((r, i) => ({
+    id: String(i),
+    buildingId: '',
+    categoryId: r.category,
+    type: r.type,
+    date: r.date,
+    description: r.description,
+    amount: Number(r.amount),
+    status: r.status,
+    unitNumber: r.unit ?? undefined,
+    createdBy: '',
+    createdAt: '',
+  }));
+  const s = summarize(rows);
+  const months = byMonthAndCategory(rows);
+  const chart = months.map(([month, cats]) => ({
+    month,
+    income: [...cats.values()].reduce((a, v) => a + v.income, 0),
+    expense: [...cats.values()].reduce((a, v) => a + v.expense, 0),
+  }));
+  const period = `${data.from ?? 'البداية'} إلى ${data.to ?? 'اليوم'}`;
+
+  return (
+    <div className="shared">
+      <header className="shared-head">
+        <Link to="/" className="pub-brand">
+          <img src="/logo.svg" alt="" />
+          <span>اتحاد الشاغلين</span>
+        </Link>
+        <button className="no-print" onClick={() => window.print()}>
+          طباعة / حفظ PDF
+        </button>
+      </header>
+      <main className="shared-body report">
+        <h1>تقرير مصروفات {data.building.name}</h1>
+        <p className="muted">
+          {data.building.address && <>{data.building.address} · </>}الفترة: {period} · تقرير للعرض فقط
+        </p>
+        <SummaryCards s={s} />
+        <h3>الإيرادات والمصروفات حسب الشهر</h3>
+        {chart.length ? <MonthlyChart data={chart} /> : <p className="muted">لا توجد بيانات في هذه الفترة.</p>}
+        <h3>تفاصيل المعاملات ({rows.length})</h3>
+        {rows.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>التاريخ</th>
+                <th>الوصف</th>
+                <th>النوع</th>
+                <th>الفئة</th>
+                <th>الشقة</th>
+                <th>المبلغ</th>
+                <th>الحالة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.date}</td>
+                  <td>{t.description}</td>
+                  <td>
+                    <span className={`tag ${t.type}`}>{TYPE_LABEL[t.type]}</span>
+                  </td>
+                  <td>{CAT_NAME[t.categoryId] ?? t.categoryId}</td>
+                  <td>{t.unitNumber ?? '—'}</td>
+                  <td className="num">{money(t.amount)}</td>
+                  <td>
+                    <span className={`tag ${t.status}`}>{STATUS_LABEL[t.status]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="muted small">صادر من تطبيق اتحاد الشاغلين · TechBokra</p>
+      </main>
+    </div>
+  );
+}

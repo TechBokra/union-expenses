@@ -8,23 +8,23 @@ import { ROLE_LABEL } from '../types';
 import { BuildingSwitcher } from './BuildingSwitcher';
 
 const ADMIN_LINKS = [
-  { to: '/', label: 'لوحة الإدارة', end: true },
-  { to: '/building', label: 'العمارة والشقق' },
-  { to: '/transactions', label: 'المعاملات' },
-  { to: '/payments', label: 'المدفوعات' },
-  { to: '/reports', label: 'التقارير' },
-  { to: '/notifications', label: 'الإشعارات' },
-  { to: '/settings', label: 'الأعضاء والكود' },
+  { to: '/', label: 'لوحة الإدارة', icon: '🏠', end: true },
+  { to: '/building', label: 'العمارة والشقق', icon: '🏢' },
+  { to: '/transactions', label: 'المعاملات', icon: '🧾' },
+  { to: '/payments', label: 'المدفوعات', icon: '💵' },
+  { to: '/reports', label: 'التقارير', icon: '📊' },
+  { to: '/notifications', label: 'الإشعارات', icon: '🔔' },
+  { to: '/settings', label: 'الأعضاء والكود', icon: '👥' },
 ];
 const MEMBER_LINKS = [
-  { to: '/', label: 'الرئيسية', end: true },
-  { to: '/transactions', label: 'مصروفات العمارة' },
-  { to: '/reports', label: 'التقارير' },
-  { to: '/notifications', label: 'الإشعارات' },
+  { to: '/', label: 'الرئيسية', icon: '🏠', end: true },
+  { to: '/transactions', label: 'مصروفات العمارة', icon: '🧾' },
+  { to: '/reports', label: 'التقارير', icon: '📊' },
+  { to: '/notifications', label: 'الإشعارات', icon: '🔔' },
 ];
 const CONTRACTOR_LINKS = [
-  { to: '/', label: 'أعمالي', end: true },
-  { to: '/notifications', label: 'الإشعارات' },
+  { to: '/', label: 'أعمالي', icon: '🛠️', end: true },
+  { to: '/notifications', label: 'الإشعارات', icon: '🔔' },
 ];
 
 export const linksFor = (role: Role) => (role === 'UnionAdmin' ? ADMIN_LINKS : role === 'Contractor' ? CONTRACTOR_LINKS : MEMBER_LINKS);
@@ -47,7 +47,8 @@ export function Layout() {
         <nav>
           {linksFor(role).map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
-              {l.label}
+              <span className="nav-icon">{l.icon}</span>
+              <span className="nav-label">{l.label}</span>
               {l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>}
             </NavLink>
           ))}
