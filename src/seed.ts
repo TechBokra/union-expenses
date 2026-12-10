@@ -1,4 +1,5 @@
 import { db } from './db';
+import { saveUnitMetaMap } from './services/arrears';
 
 export const SEED_BUILDING_ID = 'b-1';
 export const CAT_INTERNAL = 'cat-internal';
@@ -37,14 +38,26 @@ export async function seedIfEmpty() {
       { ...base, id: crypto.randomUUID(), categoryId: CAT_BUILDING, type: 'expense', date: `${ym(0)}-05`, description: 'صيانة المصعد', amount: 1200, status: 'Unpaid' },
       { ...base, id: crypto.randomUUID(), categoryId: CAT_INTERNAL, type: 'expense', date: `${ym(1)}-28`, description: 'أجر البواب', amount: 2500, status: 'Paid' },
       { ...base, id: crypto.randomUUID(), categoryId: CAT_INTERNAL, type: 'income', date: `${ym(0)}-01`, description: 'اشتراك شقة 1', amount: 300, status: 'Paid', unitNumber: '1' },
+      { ...base, id: crypto.randomUUID(), categoryId: CAT_BUILDING, type: 'income', date: `${ym(0)}-01`, description: 'مساهمة صيانة شقة 1', amount: 150, status: 'Paid', unitNumber: '1' },
       { ...base, id: crypto.randomUUID(), categoryId: CAT_INTERNAL, type: 'income', date: `${ym(0)}-02`, description: 'اشتراك شقة 2', amount: 300, status: 'Paid', unitNumber: '2' },
     ]);
-    // demo areas: 100–150 m², fee 3 EGP per m²
-    await db.units.bulkAdd(
-      Array.from({ length: 12 }, (_, i) => {
-        const areaM2 = [100, 120, 150][i % 3];
-        return { id: crypto.randomUUID(), buildingId: SEED_BUILDING_ID, unitNumber: String(i + 1), areaM2, monthlyFee: areaM2 * 3 };
-      }),
+    // demo areas: 100–150 m², residency fee 3 EGP/m², owner building fund 1.5 EGP/m²
+    const unitsList = Array.from({ length: 12 }, (_, i) => {
+      const areaM2 = [100, 120, 150][i % 3];
+      return { id: crypto.randomUUID(), buildingId: SEED_BUILDING_ID, unitNumber: String(i + 1), areaM2, monthlyFee: areaM2 * 3 };
+    });
+    await db.units.bulkAdd(unitsList);
+    saveUnitMetaMap(
+      SEED_BUILDING_ID,
+      Object.fromEntries(
+        unitsList.map((u, i) => [
+          u.unitNumber,
+          {
+            ownerFee: u.areaM2 * 1.5,
+            occupancy: i % 4 === 2 ? 'rented' : i === 11 ? 'vacant' : 'owner_occupied',
+          },
+        ]),
+      ),
     );
     await db.announcements.add({
       id: crypto.randomUUID(),

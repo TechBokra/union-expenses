@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useAttachments, useCategories, useContractors } from '../hooks';
+import { useAttachments, useCategories, useContractors, useUnits } from '../hooks';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
 import { useSession } from '../store/session';
 import type { Transaction, TxStatus, TxType } from '../types';
@@ -17,6 +17,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const { buildingId, userId } = useSession();
   const existing = useAttachments(initial?.id ?? '');
   const contractors = useContractors();
+  const units = useUnits();
   const [form, setForm] = useState<TxInput>(
     initial ?? {
       buildingId,
@@ -103,7 +104,12 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
           </label>
           <label>
             رقم الشقة (اختياري)
-            <input value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
+            <input list="tx-units-list" value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
+            <datalist id="tx-units-list">
+              {units.map((u) => (
+                <option key={u.unitNumber} value={u.unitNumber} />
+              ))}
+            </datalist>
           </label>
           {contractors.length > 0 && (
             <label>

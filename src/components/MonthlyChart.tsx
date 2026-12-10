@@ -11,12 +11,12 @@ export function MonthlyChart({ data }: { data: Point[] }) {
   if (!data.length) return null;
   const W = 720,
     H = 240,
-    padTop = 16,
-    padBottom = 36,
-    padSide = 56;
+    padTop = 18,
+    padBottom = 38,
+    padSide = 64;
   const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense]));
   const step = (W - padSide - 16) / data.length;
-  const bw = Math.min(28, step / 3);
+  const bw = Math.min(26, step / 3);
   const y = (v: number) => padTop + (H - padTop - padBottom) * (1 - v / max);
   // months ordered oldest → newest from right to left, matching Arabic reading direction
   const x = (i: number) => W - padSide - step * (i + 0.5);
@@ -26,28 +26,33 @@ export function MonthlyChart({ data }: { data: Point[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="الإيرادات والمصروفات حسب الشهر">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} stroke="#e2e5eb" />
-            <text x={W - padSide + 12} y={y(t) + 4} fontSize="11" fill="#6b7385">
+            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} stroke="#e2e8f0" strokeDasharray={t === 0 ? undefined : '3 3'} />
+            <text x={W - padSide + 14} y={y(t) + 4} fontSize="11" fill="#64748b" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {Math.round(t).toLocaleString('ar-EG')}
             </text>
           </g>
         ))}
         {data.map((d, i) => (
           <g key={d.month}>
-            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={H - padBottom - y(d.income)} rx="3" fill="#1f6feb">
+            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={Math.max(2, H - padBottom - y(d.income))} rx="3" fill="#1e40af">
               <title>{`إيرادات ${d.month}: ${money(d.income)}`}</title>
             </rect>
-            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={H - padBottom - y(d.expense)} rx="3" fill="#e8833a">
+            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={Math.max(2, H - padBottom - y(d.expense))} rx="3" fill="#d97706">
               <title>{`مصروفات ${d.month}: ${money(d.expense)}`}</title>
             </rect>
-            <text x={x(i)} y={H - padBottom + 18} fontSize="12" textAnchor="middle" fill="#1d2433">
+            <text x={x(i)} y={H - padBottom + 20} fontSize="12" textAnchor="middle" fill="#334155" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {d.month}
             </text>
           </g>
         ))}
       </svg>
       <figcaption>
-        <span className="key income" /> الإيرادات <span className="key expense" /> المصروفات
+        <span className="chart-legend">
+          <span className="key income" /> الإيرادات
+        </span>
+        <span className="chart-legend">
+          <span className="key expense" /> المصروفات
+        </span>
       </figcaption>
     </figure>
   );

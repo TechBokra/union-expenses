@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { useNotifications } from '../hooks';
@@ -18,17 +19,31 @@ export function Notifications() {
   return (
     <section>
       <header className="page-head">
-        <h1>الإشعارات</h1>
+        <div>
+          <h1>الإشعارات</h1>
+          <p className="page-head-sub">تنبيهات المصروفات وإعلانات اتحاد الشاغلين</p>
+        </div>
       </header>
-      {!supabase && <p className="muted">الإشعارات متاحة في النسخة المتصلة بالإنترنت.</p>}
+      {!supabase && (
+        <div className="empty-state">
+          <p>الإشعارات الفورية متاحة عند ربط النسخة المتصلة بالإنترنت (Supabase). يمكنك متابعة إعلانات العمارة من الصفحة الرئيسية.</p>
+          <Link to="/" className="btn-ghost">
+            الانتقال للرئيسية
+          </Link>
+        </div>
+      )}
       {list.map((n) => (
         <article key={n.id} className={`notif ${firstSeen.current && n.created_at > firstSeen.current ? 'unread' : ''}`}>
           <strong>{n.title}</strong>
-          <small className="muted"> · {new Date(n.created_at).toLocaleString('ar-EG')}</small>
+          <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
           {n.body && <p>{n.body}</p>}
         </article>
       ))}
-      {supabase && !list.length && <p className="muted">لا توجد إشعارات بعد.</p>}
+      {supabase && !list.length && (
+        <div className="empty-state">
+          <p>لا توجد إشعارات مسجّلة حتى الآن.</p>
+        </div>
+      )}
     </section>
   );
 }

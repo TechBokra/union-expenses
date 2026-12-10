@@ -1,7 +1,8 @@
 import { api, useQuery } from './data';
 import { supabase } from './data/supabase';
+import { getUnitMetaMap } from './services/arrears';
 import { useSession } from './store/session';
-import type { OccupantType } from './types';
+import type { OccupantType, UnitOccupancy } from './types';
 
 export function useBuilding() {
   const id = useSession((s) => s.buildingId);
@@ -19,14 +20,32 @@ export function useAttachments(transactionId: string) {
   return useQuery(() => (transactionId ? api.listAttachments(transactionId) : Promise.resolve([])), [transactionId], []);
 }
 
-/** One row per unit 1..unitCount, filled from saved area/fee (0 when not set yet). */
-export function useUnits() {
+export interface ExtendedUnit {
+  unitNumber: string;
+  areaM2: number;
+  monthlyFee: number;
+  ownerFee: number;
+  occupancy: UnitOccupancy;
+  buildingId: string;
+}
+
+/** One row per unit 1..unitCount, filled from saved area/fee and occupancy/owner-fee metadata. */
+export function useUnits(): ExtendedUnit[] {
   const building = useBuilding();
   const saved = useQuery(() => (building ? api.listUnits(building.id) : Promise.resolve([])), [building?.id], []);
+  const metaMap = building ? getUnitMetaMap(building.id) : {};
   return Array.from({ length: building?.unitCount ?? 0 }, (_, i) => {
     const unitNumber = String(i + 1);
     const s = saved.find((u) => u.unitNumber === unitNumber);
-    return { unitNumber, areaM2: s?.areaM2 ?? 0, monthlyFee: s?.monthlyFee ?? 0, buildingId: building?.id ?? '' };
+    const m = metaMap[unitNumber];
+    return {
+      unitNumber,
+      areaM2: s?.areaM2 ?? 0,
+      monthlyFee: s?.monthlyFee ?? 0,
+      ownerFee: m?.ownerFee ?? 0,
+      occupancy: m?.occupancy ?? 'owner_occupied',
+      buildingId: building?.id ?? '',
+    };
   });
 }
 

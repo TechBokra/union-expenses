@@ -1,4 +1,4 @@
-import type { Transaction } from '../types';
+import type { ExpenseCategory, Transaction } from '../types';
 
 export interface Summary {
   income: number;
@@ -7,12 +7,27 @@ export interface Summary {
   unpaid: number;
 }
 
+export interface FundSplit {
+  residency: Summary;
+  building: Summary;
+}
+
 export function summarize(rows: Transaction[]): Summary {
   const sum = (xs: Transaction[]) => xs.reduce((s, t) => s + t.amount, 0);
   const income = sum(rows.filter((t) => t.type === 'income'));
   const expense = sum(rows.filter((t) => t.type === 'expense'));
   const unpaid = sum(rows.filter((t) => t.type === 'expense' && t.status === 'Unpaid'));
   return { income, expense, balance: income - expense, unpaid };
+}
+
+/** Splits building ledger into two independent funds: daily residency operations vs owners' capital/building obligations. */
+export function summarizeByFund(rows: Transaction[], categories: ExpenseCategory[]): FundSplit {
+  const residencyIds = new Set(categories.filter((c) => c.key === 'internal_residents').map((c) => c.id));
+  const buildingIds = new Set(categories.filter((c) => c.key === 'building_obligations').map((c) => c.id));
+  return {
+    residency: summarize(rows.filter((t) => residencyIds.has(t.categoryId))),
+    building: summarize(rows.filter((t) => buildingIds.has(t.categoryId))),
+  };
 }
 
 /** Totals per month and category, oldest month first. */

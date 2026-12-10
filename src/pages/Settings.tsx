@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
-import { api, useQuery } from '../data';
+import { api, invalidate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
-import { exportJsonBackup } from '../services/export';
 import { resetData } from '../seed';
+import { exportJsonBackup, importJsonBackup } from '../services/export';
 import { useIsAdmin, useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
 import { OCCUPANT_LABEL, ROLE_LABEL } from '../types';
@@ -46,49 +46,51 @@ function Members() {
   }
   return (
     <div className="panel inline">
-      <h3>الأعضاء</h3>
-      <p className="muted">لكل عمارة مديرين اثنين بالكتير. تقدر تغيّر دور أي عضو من هنا.</p>
+      <h3 style={{ marginTop: 0 }}>الأعضاء</h3>
+      <p className="muted">لكل عمارة مديران اثنان كحد أقصى. يمكنك تعديل دور أي عضو من هنا.</p>
       {msg && <p className="error">{msg}</p>}
-      <table>
-        <thead>
-          <tr>
-            <th>الاسم</th>
-            <th>الشقة</th>
-            <th>الصفة</th>
-            <th>الدور</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {members.map((m) => (
-            <tr key={m.user_id}>
-              <td>{m.profiles?.name || '—'}</td>
-              <td>{m.unit_number ?? '—'}</td>
-              <td>{m.occupant_type ? OCCUPANT_LABEL[m.occupant_type] : '—'}</td>
-              <td>
-                {m.user_id === userId ? (
-                  ROLE_LABEL[m.role]
-                ) : (
-                  <select value={m.role} onChange={(e) => changeRole(m, e.target.value as Role)}>
-                    {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
-                      <option key={r} value={r}>
-                        {ROLE_LABEL[r]}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </td>
-              <td>
-                {m.user_id !== userId && (
-                  <button className="link danger" onClick={() => remove(m)}>
-                    إزالة
-                  </button>
-                )}
-              </td>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم</th>
+              <th className="num">الشقة</th>
+              <th>الصفة</th>
+              <th>الدور</th>
+              <th></th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <tr key={m.user_id}>
+                <td>{m.profiles?.name || '—'}</td>
+                <td className="num">{m.unit_number ?? '—'}</td>
+                <td>{m.occupant_type ? OCCUPANT_LABEL[m.occupant_type] : '—'}</td>
+                <td>
+                  {m.user_id === userId ? (
+                    ROLE_LABEL[m.role]
+                  ) : (
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as Role)}>
+                      {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABEL[r]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
+                <td>
+                  {m.user_id !== userId && (
+                    <button className="link danger" onClick={() => remove(m)}>
+                      إزالة
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -123,7 +125,7 @@ function Invites() {
   );
   const link = (code: string) => `${location.origin}/login?code=${code}`;
   const share = (i: Invite) =>
-    `أهلاً ${i.name}، ده كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط واعمل حسابك (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
+    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -141,17 +143,16 @@ function Invites() {
     setV(v + 1);
   }
   async function remove(code: string) {
-    if (!confirm('إلغاء الكود ده؟')) return;
+    if (!confirm('إلغاء هذا الكود؟')) return;
     await supabase!.from('invites').delete().eq('code', code);
     setV(v + 1);
   }
 
   return (
     <div className="panel inline">
-      <h3>تسجيل ساكن جديد (كود دعوة)</h3>
+      <h3 style={{ marginTop: 0 }}>تسجيل ساكن جديد (كود دعوة)</h3>
       <p className="muted">
-        التسجيل عن طريق الإدارة بس. اكتب بيانات الساكن، وهيطلع له كود شخصي يُستخدم مرة واحدة. ابعته له على واتساب، وهو يفتح صفحة دخول السكان
-        ويعمل حسابه بالكود.
+        التسجيل يتم عن طريق الإدارة فقط. اكتب بيانات الساكن ليصدر له كود شخصي يُستخدم مرة واحدة ويمكن إرساله عبر واتساب.
       </p>
       <form className="grid4" onSubmit={submit}>
         <label>
@@ -190,53 +191,55 @@ function Invites() {
       </form>
       {msg && <p className="error">{msg}</p>}
       {invites.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>الاسم</th>
-              <th>الشقة</th>
-              <th>الصفة / الدور</th>
-              <th>الكود</th>
-              <th>الحالة</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {invites.map((i) => (
-              <tr key={i.code}>
-                <td>{i.name || '—'}</td>
-                <td>{i.unit_number ?? '—'}</td>
-                <td>{i.occupant_type ? OCCUPANT_LABEL[i.occupant_type] : ROLE_LABEL[i.role]}</td>
-                <td dir="ltr" className="mono">
-                  {i.code}
-                </td>
-                <td>{i.used_at ? <span className="tag Paid">اتستخدم</span> : <span className="tag Unpaid">مستني</span>}</td>
-                <td className="actions">
-                  {!i.used_at && (
-                    <>
-                      <button
-                        className="link"
-                        onClick={async () => {
-                          await navigator.clipboard?.writeText(share(i));
-                          setCopied(i.code);
-                          setTimeout(() => setCopied(''), 1500);
-                        }}
-                      >
-                        {copied === i.code ? 'اتنسخ ✓' : 'نسخ'}
-                      </button>
-                      <a href={`https://wa.me/?text=${encodeURIComponent(share(i))}`} target="_blank" rel="noreferrer">
-                        واتساب
-                      </a>
-                      <button className="link danger" onClick={() => remove(i.code)}>
-                        إلغاء
-                      </button>
-                    </>
-                  )}
-                </td>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الاسم</th>
+                <th className="num">الشقة</th>
+                <th>الصفة / الدور</th>
+                <th>الكود</th>
+                <th>الحالة</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {invites.map((i) => (
+                <tr key={i.code}>
+                  <td>{i.name || '—'}</td>
+                  <td className="num">{i.unit_number ?? '—'}</td>
+                  <td>{i.occupant_type ? OCCUPANT_LABEL[i.occupant_type] : ROLE_LABEL[i.role]}</td>
+                  <td dir="ltr" className="mono">
+                    {i.code}
+                  </td>
+                  <td>{i.used_at ? <span className="tag Paid">تم الاستخدام</span> : <span className="tag Unpaid">بانتظار التفعيل</span>}</td>
+                  <td className="actions">
+                    {!i.used_at && (
+                      <>
+                        <button
+                          className="link"
+                          onClick={async () => {
+                            await navigator.clipboard?.writeText(share(i));
+                            setCopied(i.code);
+                            setTimeout(() => setCopied(''), 1500);
+                          }}
+                        >
+                          {copied === i.code ? 'تم النسخ ✓' : 'نسخ'}
+                        </button>
+                        <a className="wa-btn" href={`https://wa.me/?text=${encodeURIComponent(share(i))}`} target="_blank" rel="noreferrer">
+                          واتساب
+                        </a>
+                        <button className="link danger" onClick={() => remove(i.code)}>
+                          إلغاء
+                        </button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -244,10 +247,31 @@ function Invites() {
 
 export function Settings() {
   const isAdmin = useIsAdmin();
+  const [restoreMsg, setRestoreMsg] = useState('');
+  const [restoreErr, setRestoreErr] = useState('');
+
+  async function onRestoreFile(file?: File) {
+    if (!file) return;
+    setRestoreMsg('');
+    setRestoreErr('');
+    try {
+      const res = await importJsonBackup(file);
+      invalidate();
+      setRestoreMsg(`تمت استعادة ${res.transactions} معاملة و${res.units} شقة بنجاح.`);
+    } catch (err) {
+      setRestoreErr(err instanceof Error ? err.message : 'تعذّر استيراد الملف');
+    }
+  }
+
   return (
     <section>
       <header className="page-head">
-        <h1>الأعضاء والكود</h1>
+        <div>
+          <h1>الأعضاء والكود والنسخ الاحتياطي</h1>
+          <p className="page-head-sub">
+            {api.mode === 'supabase' ? 'إدارة دعوات السكان وأدوار الأعضاء' : 'إدارة النسخ الاحتياطي وإعادة ضبط البيانات المحلية'}
+          </p>
+        </div>
       </header>
       {!isAdmin && <p className="muted">الإعدادات متاحة لمدير الاتحاد فقط.</p>}
       <AdminOnly>
@@ -257,28 +281,69 @@ export function Settings() {
             <Members />
           </>
         ) : (
-          <>
-            <div className="panel inline">
-              <h3>نسخة احتياطية</h3>
-              <p className="muted">البيانات محفوظة في هذا المتصفح فقط (الوضع المحلي). نزّل نسخة JSON بانتظام.</p>
-              <button onClick={exportJsonBackup}>تنزيل نسخة JSON</button>
+          <div className="two-col even">
+            <div className="panel">
+              <h3 style={{ marginTop: 0 }}>النسخة الاحتياطية (JSON)</h3>
+              <p className="muted">
+                البيانات محفوظة في متصفحك بالوضع المحلي. يمكنك تنزيل نسخة كاملة أو استعادة نسخة سابقة في أي وقت.
+              </p>
+              <div className="actions" style={{ marginTop: '1rem' }}>
+                <button type="button" className="primary" onClick={exportJsonBackup}>
+                  تنزيل نسخة JSON
+                </button>
+                <label style={{ width: 'auto', margin: 0 }}>
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      onRestoreFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      minHeight: 40,
+                      padding: '0.45rem 1rem',
+                      border: '1px solid var(--line-strong)',
+                      borderRadius: 'var(--radius-md)',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: '0.9rem',
+                      color: 'var(--ink)',
+                      background: 'var(--panel)',
+                    }}
+                  >
+                    استعادة نسخة JSON
+                  </span>
+                </label>
+              </div>
+              {restoreMsg && <p className="ok" style={{ marginTop: '0.75rem' }}>{restoreMsg}</p>}
+              {restoreErr && <p className="error" style={{ marginTop: '0.75rem' }}>{restoreErr}</p>}
             </div>
-            <div className="panel inline">
-              <h3>إعادة ضبط البيانات</h3>
-              <p className="muted">يحذف كل المعاملات والمرفقات ويعيد البيانات التجريبية.</p>
-              <button
-                className="danger"
-                onClick={async () => {
-                  if (confirm('سيتم حذف كل البيانات في هذا المتصفح. متابعة؟')) {
-                    await resetData();
-                    location.reload();
-                  }
-                }}
-              >
-                إعادة ضبط
-              </button>
+            <div className="panel">
+              <h3 style={{ marginTop: 0 }}>إعادة ضبط البيانات التجريبية</h3>
+              <p className="muted">يحذف كل المعاملات والمرفقات المسجلة في هذا المتصفح ويعيد بيانات العمارة الافتراضية.</p>
+              <div className="actions" style={{ marginTop: '1rem' }}>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={async () => {
+                    if (confirm('سيتم حذف كل البيانات في هذا المتصفح. متابعة؟')) {
+                      await resetData();
+                      location.reload();
+                    }
+                  }}
+                >
+                  إعادة ضبط البيانات
+                </button>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </AdminOnly>
     </section>

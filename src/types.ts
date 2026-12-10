@@ -3,6 +3,12 @@ export type TxType = 'expense' | 'income';
 export type TxStatus = 'Paid' | 'Unpaid';
 export type OccupantType = 'resident' | 'owner' | 'tenant';
 export const OCCUPANT_LABEL: Record<OccupantType, string> = { resident: 'مقيم', owner: 'صاحب العقار', tenant: 'مستأجر' };
+export type UnitOccupancy = 'owner_occupied' | 'rented' | 'vacant';
+export const UNIT_OCCUPANCY_LABEL: Record<UnitOccupancy, string> = {
+  owner_occupied: 'المالك مقيم',
+  rented: 'مؤجرة لمستأجر',
+  vacant: 'مغلقة',
+};
 export type CategoryKey = 'internal_residents' | 'building_obligations';
 
 export interface Building {
@@ -50,7 +56,7 @@ export interface Unit {
   buildingId: string;
   unitNumber: string;
   areaM2: number;
-  monthlyFee: number; // EGP
+  monthlyFee: number; // EGP - residency/operating fee
 }
 
 export interface User {

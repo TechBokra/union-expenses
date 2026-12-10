@@ -145,7 +145,7 @@ export function ResidentLogin() {
         {msg && <p className="error">{msg}</p>}
       </form>
       <p className="muted small">
-        باستخدامك التطبيق إنت موافق على <Link to="/policy">سياسة الاستخدام</Link>.
+        باستخدامك التطبيق فأنت موافق على <Link to="/policy">سياسة الاستخدام</Link> · <Link to="/admin">دخول الإدارة</Link>
       </p>
     </Shell>
   );
@@ -171,7 +171,7 @@ export function AdminLogin() {
         const { data } = await supabase!.from('memberships').select('role').eq('role', 'UnionAdmin').limit(1);
         if (!data?.length) {
           await supabase!.auth.signOut();
-          setMsg('الحساب ده مش حساب إدارة. السكان بيدخلوا من صفحة دخول السكان.');
+          setMsg('هذا الحساب ليس حساب إدارة. السكان يدخلون من صفحة دخول السكان.');
         }
       }
     } else {
@@ -184,7 +184,7 @@ export function AdminLogin() {
       if (error) {
         localStorage.removeItem('pending-onboarding');
         setMsg(error.message);
-      } else if (!data.session) setMsg('تم إنشاء الحساب. افتح الرابط اللي وصلك على الإيميل وبعدين سجّل دخول.');
+      } else if (!data.session) setMsg('تم إنشاء الحساب. افتح الرابط المرسل إلى بريدك الإلكتروني ثم سجّل الدخول.');
     }
     setBusy(false);
   }
@@ -192,7 +192,7 @@ export function AdminLogin() {
   return (
     <Shell admin>
       <h2>دخول الإدارة</h2>
-      <p className="muted">الصفحة دي لمديري اتحاد الشاغلين بس.</p>
+      <p className="muted">هذه الصفحة مخصصة لمديري اتحاد الشاغلين فقط.</p>
       <div className="tabs">
         <button className={tab === 'in' ? 'active' : ''} onClick={() => setTab('in')}>
           دخول
@@ -237,6 +237,9 @@ export function AdminLogin() {
           {tab === 'in' ? 'دخول الإدارة' : 'إنشاء الحساب والعمارة'}
         </button>
       </form>
+      <p className="muted small">
+        <Link to="/login">دخول السكان</Link> · <Link to="/">الصفحة الرئيسية</Link>
+      </p>
     </Shell>
   );
 }

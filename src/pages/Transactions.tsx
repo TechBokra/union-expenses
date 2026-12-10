@@ -15,7 +15,10 @@ export function Transactions() {
   return (
     <section>
       <header className="page-head">
-        <h1>المعاملات</h1>
+        <div>
+          <h1>المعاملات</h1>
+          <p className="page-head-sub num">{rows.length} معاملة مطابقة</p>
+        </div>
         <AdminOnly>
           <div className="actions">
             <button className="primary" onClick={() => setAdding('expense')}>
@@ -27,7 +30,6 @@ export function Transactions() {
         </AdminOnly>
       </header>
       <FilterBar />
-      <p className="muted">{rows.length} معاملة</p>
       <TxTable rows={rows} />
       {adding && <TxForm defaultType={adding} onClose={() => setAdding(null)} />}
       {importing && <ImportCsv onClose={() => setImporting(false)} />}

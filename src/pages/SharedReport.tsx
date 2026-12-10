@@ -36,8 +36,8 @@ export function SharedReport() {
       <div className="auth">
         <div className="panel">
           <img src="/logo.svg" alt="" className="auth-logo" />
-          <h2>الرابط ده مش شغال</h2>
-          <p className="muted">ممكن تكون الإدارة لغته. اطلب رابط جديد من إدارة العمارة.</p>
+          <h2>الرابط غير متاح</h2>
+          <p className="muted">ربما تم إلغاء رابط التقرير من الإدارة. اطلب رابطاً جديداً من إدارة العمارة.</p>
           <Link to="/">الصفحة الرئيسية</Link>
         </div>
       </div>
@@ -69,8 +69,7 @@ export function SharedReport() {
     <div className="shared">
       <header className="shared-head">
         <Link to="/" className="pub-brand">
-          <img src="/logo.svg" alt="" />
-          <span>اتحاد الشاغلين</span>
+          اتحاد الشاغلين
         </Link>
         <button className="no-print" onClick={() => window.print()}>
           طباعة / حفظ PDF
@@ -86,36 +85,38 @@ export function SharedReport() {
         {chart.length ? <MonthlyChart data={chart} /> : <p className="muted">لا توجد بيانات في هذه الفترة.</p>}
         <h3>تفاصيل المعاملات ({rows.length})</h3>
         {rows.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>التاريخ</th>
-                <th>الوصف</th>
-                <th>النوع</th>
-                <th>الفئة</th>
-                <th>الشقة</th>
-                <th>المبلغ</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.date}</td>
-                  <td>{t.description}</td>
-                  <td>
-                    <span className={`tag ${t.type}`}>{TYPE_LABEL[t.type]}</span>
-                  </td>
-                  <td>{CAT_NAME[t.categoryId] ?? t.categoryId}</td>
-                  <td>{t.unitNumber ?? '—'}</td>
-                  <td className="num">{money(t.amount)}</td>
-                  <td>
-                    <span className={`tag ${t.status}`}>{STATUS_LABEL[t.status]}</span>
-                  </td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الوصف</th>
+                  <th>النوع</th>
+                  <th>الفئة</th>
+                  <th>الشقة</th>
+                  <th className="num">المبلغ</th>
+                  <th>الحالة</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((t) => (
+                  <tr key={t.id}>
+                    <td className="num">{t.date}</td>
+                    <td>{t.description}</td>
+                    <td>
+                      <span className={`tag ${t.type}`}>{TYPE_LABEL[t.type]}</span>
+                    </td>
+                    <td>{CAT_NAME[t.categoryId] ?? t.categoryId}</td>
+                    <td className="num">{t.unitNumber ?? '—'}</td>
+                    <td className="num">{money(t.amount)}</td>
+                    <td>
+                      <span className={`tag ${t.status}`}>{STATUS_LABEL[t.status]}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="muted small">صادر من تطبيق اتحاد الشاغلين · TechBokra</p>
       </main>
