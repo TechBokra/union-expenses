@@ -212,12 +212,11 @@ export function Layout(): ReactNode {
             </button>
           </div>
         )}
-        <footer style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+        <footer>
           <small>مجاني من TechBokra</small>
           <button
             type="button"
-            className="link"
-            style={{ color: '#93c5fd', fontSize: '0.75rem', padding: 0 }}
+            className="link lang-toggle"
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
           >
             {lang === 'ar' ? 'EN' : 'عربي'}
