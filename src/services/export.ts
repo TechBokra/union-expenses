@@ -21,7 +21,7 @@ export function exportCsv(rows: Transaction[], catName: (id: string) => string, 
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 /** PDF via the browser's print dialog ("Save as PDF"): renders Arabic + RTL correctly with no font embedding. */

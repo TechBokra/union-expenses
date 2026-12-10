@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { api } from '../data';
+
 import { supabase } from '../data/supabase';
+import { api, api as dataApi, useQuery } from '../data';
 import { useBuilding } from '../hooks';
 import { BuildingSwitcher } from './BuildingSwitcher';
 import { useSession } from '../store/session';
@@ -18,7 +19,11 @@ const links = [
 
 export function Layout() {
   const building = useBuilding();
-  const { role, setRole, name } = useSession();
+  const { role, setRole, name, buildingId } = useSession();
+  // in-app notification: announcements newer than the last time the dashboard was opened
+  const anns = useQuery(() => dataApi.listAnnouncements(buildingId), [buildingId], []);
+  const seen = localStorage.getItem(`ann-seen-${buildingId}`) ?? '';
+  const unseen = anns.filter((a) => a.date > seen).length;
   return (
     <div className="shell">
       <aside className="sidebar no-print">
@@ -31,6 +36,7 @@ export function Layout() {
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
               {l.label}
+              {l.to === '/' && unseen > 0 && <span className="new-badge">{unseen} جديد</span>}
             </NavLink>
           ))}
         </nav>

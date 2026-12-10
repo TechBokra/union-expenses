@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { SummaryCards } from '../components/SummaryCards';
@@ -16,6 +16,9 @@ export function Dashboard() {
   const month = new Date().toISOString().slice(0, 7);
   const thisMonth = all.filter((t) => t.date.startsWith(month));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  useEffect(() => {
+    if (announcements.length) localStorage.setItem(`ann-seen-${buildingId}`, announcements[0].date);
+  }, [announcements, buildingId]);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   const [ann, setAnn] = useState({ title: '', body: '' });
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AdminOnly } from '../components/Can';
 import { FilterBar } from '../components/FilterBar';
+import { ImportCsv } from '../components/ImportCsv';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
 import { useTransactions } from '../hooks';
@@ -10,6 +11,7 @@ export function Transactions() {
   const filters = useFilters((s) => s.filters);
   const rows = useTransactions(filters);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
+  const [importing, setImporting] = useState(false);
   return (
     <section>
       <header className="page-head">
@@ -20,6 +22,7 @@ export function Transactions() {
               + مصروف
             </button>
             <button onClick={() => setAdding('income')}>+ إيراد</button>
+            <button onClick={() => setImporting(true)}>استيراد من ملف</button>
           </div>
         </AdminOnly>
       </header>
@@ -27,6 +30,7 @@ export function Transactions() {
       <p className="muted">{rows.length} معاملة</p>
       <TxTable rows={rows} />
       {adding && <TxForm defaultType={adding} onClose={() => setAdding(null)} />}
+      {importing && <ImportCsv onClose={() => setImporting(false)} />}
     </section>
   );
 }
