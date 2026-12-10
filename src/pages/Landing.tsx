@@ -26,7 +26,7 @@ export function PublicHeader() {
         <a href="/#features">المميزات</a>
         <a href="/#how">إزاي بيشتغل</a>
         <Link to="/policy">سياسة الاستخدام</Link>
-        <a href="/#about">عن الشركة</a>
+        <a href="/#about">عن تيك بكرة</a>
         <Link to="/login" className="btn-primary">
           دخول السكان
         </Link>
@@ -46,7 +46,9 @@ export function PublicFooter() {
         <Link to="/login">دخول السكان</Link>
         <Link to="/admin">دخول الإدارة</Link>
       </div>
-      <small>© {new Date().getFullYear()} TechBokra</small>
+      <small>
+        © {new Date().getFullYear()} <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>
+      </small>
     </footer>
   );
 }
@@ -101,14 +103,36 @@ export function Landing() {
       </section>
 
       <section id="about" className="pub-section">
-        <h2>عن TechBokra</h2>
-        <p className="pub-lead">
-          TechBokra بتبني أدوات رقمية بسيطة بتحل مشاكل يومية حقيقية. «اتحاد الشاغلين» إصدار مجاني معمول عشان يساعد اتحادات الشاغلين في
-          مصر يديروا فلوس العمارة بشفافية، ويخلّي كل ساكن عارف حقه وواجبه.
-        </p>
-        <p className="pub-lead">
-          اقرأ <Link to="/policy">سياسة الاستخدام والخصوصية</Link> عشان تعرف بنتعامل مع بياناتك إزاي.
-        </p>
+        <h2>عن تيك بكرة (TechBokra)</h2>
+        <div className="about">
+          <img src="https://www.tech-bokra.com/logo.svg" alt="TechBokra" className="about-logo" onError={(e) => (e.currentTarget.style.display = 'none')} />
+          <div>
+            <p className="pub-lead start">
+              تيك بكرة شركة مصرية بتقدم حلول تقنية متكاملة للشركات والمؤسسات: البرمجيات وتطبيقات الويب والموبايل والذكاء الاصطناعي، وأنظمة
+              الأمن المادي وكاميرات المراقبة والتحكم في الدخول، والبنية التحتية والشبكات وأنظمة التيار الخفيف. من التخطيط والتصميم لحد
+              التنفيذ والدعم المستمر.
+            </p>
+            <p className="pub-lead start">
+              «اتحاد الشاغلين» إصدار مجاني من تيك بكرة عشان يساعد اتحادات الشاغلين يديروا فلوس العمارة بشفافية. اقرأ{' '}
+              <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
+            </p>
+          </div>
+        </div>
+        <div className="contact-grid">
+          <a href="https://wa.me/201111606577" target="_blank" rel="noreferrer" className="contact">
+            <span>💬</span>واتساب<b dir="ltr">+20 111 160 6577</b>
+          </a>
+          <a href="tel:+201111606577" className="contact">
+            <span>📞</span>تليفون<b dir="ltr">+20 111 160 6577</b>
+          </a>
+          <a href="mailto:office@tech-bokra.com" className="contact">
+            <span>✉️</span>البريد<b dir="ltr">office@tech-bokra.com</b>
+          </a>
+          <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer" className="contact">
+            <span>🌐</span>الموقع<b dir="ltr">tech-bokra.com</b>
+          </a>
+        </div>
+        <p className="pub-lead small">مكرم عبيد، مدينة نصر، القاهرة · الأحد إلى الخميس من 9 الصبح لـ 6 المسا</p>
       </section>
       <PublicFooter />
     </div>
