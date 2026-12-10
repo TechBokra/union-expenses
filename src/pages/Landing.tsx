@@ -1,4 +1,7 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+
+const SECTION_OF: Record<string, string> = { '/features': 'features', '/how-it-works': 'how', '/about': 'about' };
 
 const FEATURES = [
   { icon: '🧾', title: 'كل مصروف بفاتورته', text: 'سجّل المصروفات والإيرادات مع صورة الفاتورة، وكل ساكن يشوف فلوس العمارة راحت فين.' },
@@ -23,10 +26,10 @@ export function PublicHeader() {
         <span>اتحاد الشاغلين</span>
       </Link>
       <nav>
-        <a href="/#features">المميزات</a>
-        <a href="/#how">إزاي بيشتغل</a>
+        <Link to="/features">المميزات</Link>
+        <Link to="/how-it-works">إزاي بيشتغل</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
-        <a href="/#about">عن تيك بكرة</a>
+        <Link to="/about">عن تيك بكرة</Link>
         <Link to="/login" className="btn-primary">
           دخول السكان
         </Link>
@@ -54,6 +57,12 @@ export function PublicFooter() {
 }
 
 export function Landing() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const id = SECTION_OF[pathname];
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    else window.scrollTo({ top: 0 });
+  }, [pathname]);
   return (
     <div className="pub">
       <PublicHeader />
@@ -69,9 +78,9 @@ export function Landing() {
             <Link to="/login" className="btn-primary big">
               دخول السكان
             </Link>
-            <a href="#how" className="btn-ghost big">
+            <Link to="/how-it-works" className="btn-ghost big">
               بيشتغل إزاي؟
-            </a>
+            </Link>
           </div>
         </div>
         <img src="/hero.svg" alt="عمارة سكنية وحساباتها" />

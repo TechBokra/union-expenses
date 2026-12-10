@@ -41,6 +41,9 @@ export default function App() {
       <AuthSync />
       <Routes>
         <Route path="welcome" element={<Landing />} />
+        <Route path="features" element={<Landing />} />
+        <Route path="how-it-works" element={<Landing />} />
+        <Route path="about" element={<Landing />} />
         <Route path="policy" element={<Policy />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
