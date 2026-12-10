@@ -3,6 +3,8 @@
 تطبيق ويب عربي (RTL) لتتبع مصروفات وإيرادات مبنى واحد لصالح اتحاد الشاغلين. يعمل بالكامل في المتصفح بدون خادم، ويحفظ البيانات والمرفقات في IndexedDB.
 إصدار مجاني من TechBokra.
 
+**رابط التطبيق:** https://union-expenses.vercel.app
+
 وثيقة التصميم (مخطط ER، wireframes، مقتطفات الكود): https://claude.ai/artifact/LnrvHWQHH1c6XxChtE33v5
 
 ## ما الذي يعمل الآن
