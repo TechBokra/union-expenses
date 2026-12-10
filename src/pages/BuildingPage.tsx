@@ -7,24 +7,48 @@ import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { money } from '../services/export';
-import { summarize } from '../services/reports';
+import { summarizeByFund } from '../services/reports';
+import {
+  addSpecialAssessment,
+  appendAuditLog,
+  deleteSpecialAssessment,
+  saveBuildingFinanceConfig,
+  useBuildingOps,
+} from '../services/unionOps';
 import { useFilters } from '../store/filters';
-import { useIsAdmin } from '../store/session';
-import { UNIT_OCCUPANCY_LABEL, type Building } from '../types';
+import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
+import {
+  UNIT_OCCUPANCY_LABEL,
+  UNIT_TYPE_LABEL,
+  type Building,
+  type BuildingFinanceConfig,
+} from '../types';
 
 export function BuildingPage() {
   const building = useBuilding();
   const photo = useBuildingPhoto();
   const isAdmin = useIsAdmin();
+  const canInspect = useCanInspectAll();
+  const { buildingId, name: actorName, role } = useSession();
   const { list } = useCategories();
   const units = useUnits();
+  const ops = useBuildingOps(buildingId);
   const setFilters = useFilters((s) => s.set);
+
   const [draft, setDraft] = useState<Building | undefined>();
+  const [finDraft, setFinDraft] = useState<BuildingFinanceConfig>(ops.financeConfig);
   const [saved, setSaved] = useState(false);
+  const [finSaved, setFinSaved] = useState(false);
+
+  const [splitTitle, setSplitTitle] = useState('');
   const [splitAmount, setSplitAmount] = useState(0);
   const [splitMode, setSplitMode] = useState<'area' | 'equal'>('area');
+  const [splitScope, setSplitScope] = useState<'all' | 'residential_only' | 'commercial_only'>('all');
+  const [splitMsg, setSplitMsg] = useState('');
 
   useEffect(() => setDraft(building), [building]);
+  useEffect(() => setFinDraft(ops.financeConfig), [ops.financeConfig]);
+
   const rows = useTransactions();
   const month = new Date().toISOString().slice(0, 7);
   const paidUnits = new Set(
@@ -37,8 +61,24 @@ export function BuildingPage() {
     if (!draft) return;
     const b = { ...draft, unitCount: Math.max(1, Math.floor(draft.unitCount)) };
     await mutate(() => api.updateBuilding(b));
+    appendAuditLog(buildingId, {
+      actorName: actorName || 'مدير الاتحاد',
+      actorRole: 'مدير الاتحاد',
+      action: 'تحديث بيانات العمارة',
+      target: b.name,
+      details: `${b.unitCount} وحدة · ${b.address}`,
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  }
+
+  function saveFinance() {
+    saveBuildingFinanceConfig(buildingId, finDraft, {
+      name: actorName || 'مدير الاتحاد',
+      role: role === 'UnionAdmin' ? 'مدير الاتحاد' : role,
+    });
+    setFinSaved(true);
+    setTimeout(() => setFinSaved(false), 2000);
   }
 
   const field = (key: keyof Building, label: string, type = 'text') => (
@@ -53,16 +93,52 @@ export function BuildingPage() {
     </label>
   );
 
-  const totalArea = units.reduce((s, u) => s + u.areaM2, 0);
+  const scopedUnits = units.filter((u) => {
+    if (splitScope === 'residential_only') return u.unitType === 'apartment';
+    if (splitScope === 'commercial_only') return u.unitType !== 'apartment';
+    return true;
+  });
+  const totalArea = scopedUnits.reduce((s, u) => s + u.areaM2, 0);
   const effectiveAreaMode = splitMode === 'area' && totalArea > 0;
-  const shareOf = (areaM2: number) =>
-    splitAmount <= 0
-      ? 0
-      : effectiveAreaMode
-        ? Math.round((splitAmount * (areaM2 / totalArea)) * 100) / 100
-        : units.length > 0
-          ? Math.round((splitAmount / units.length) * 100) / 100
-          : 0;
+  const shareOf = (u: (typeof units)[number]) => {
+    if (splitAmount <= 0) return 0;
+    const inScope =
+      splitScope === 'all' ||
+      (splitScope === 'residential_only' && u.unitType === 'apartment') ||
+      (splitScope === 'commercial_only' && u.unitType !== 'apartment');
+    if (!inScope || scopedUnits.length === 0) return 0;
+    return effectiveAreaMode
+      ? Math.round((splitAmount * (u.areaM2 / totalArea)) * 100) / 100
+      : Math.round((splitAmount / scopedUnits.length) * 100) / 100;
+  };
+
+  function commitSpecialAssessment() {
+    if (splitAmount <= 0 || scopedUnits.length === 0) return;
+    const perUnit: Record<string, number> = {};
+    for (const u of scopedUnits) {
+      const amt = shareOf(u);
+      if (amt > 0) perUnit[u.unitNumber] = amt;
+    }
+    addSpecialAssessment(
+      buildingId,
+      {
+        title: splitTitle.trim() || 'التزام صيانة استثنائي للعمارة',
+        date: new Date().toISOString().slice(0, 10),
+        totalAmount: splitAmount,
+        splitMode,
+        targetScope: splitScope,
+        perUnit,
+        createdBy: actorName || 'مدير الاتحاد',
+      },
+      { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
+    );
+    setSplitMsg('تم اعتماد المطالبة وإضافتها إلى مستحقات الملاك وتنبيهات الواتساب');
+    setSplitTitle('');
+    setSplitAmount(0);
+    setTimeout(() => setSplitMsg(''), 3500);
+  }
+
+  const funds = summarizeByFund(rows, list, ops.financeConfig);
 
   return (
     <section>
@@ -70,7 +146,7 @@ export function BuildingPage() {
         <div>
           <h1>{building.name}</h1>
           <p className="page-head-sub">
-            {building.address} · {building.unitCount} وحدة سكنية
+            {building.address} · {building.unitCount} وحدة (شقق ومحلات)
           </p>
         </div>
       </header>
@@ -107,8 +183,8 @@ export function BuildingPage() {
       <h3>الصندوقان المستقلان: الإقامة والتشغيل مقابل التزامات العمارة</h3>
       <div className="two-col even">
         {list.map((c) => {
-          const s = summarize(rows.filter((t) => t.categoryId === c.id));
           const isRes = c.key === 'internal_residents';
+          const s = isRes ? funds.residency : funds.building;
           return (
             <div key={c.id} className="panel inline">
               <div className="section-head" style={{ margin: '0 0 0.35rem' }}>
@@ -120,9 +196,9 @@ export function BuildingPage() {
                   ? 'مصروفات التشغيل اليومي (بواب، نظافة، كهرباء السلم والموتور)'
                   : 'التزامات الأصول والصيانة الكبرى (مصعد، واجهة، سطح، شبكات)'}
               </p>
-              <p>
-                الإيرادات: <strong className="num">{money(s.income)}</strong> · المصروفات:{' '}
-                <strong className="num">{money(s.expense)}</strong>
+              <p className="num">
+                افتتاحي: <strong>{money(s.opening)}</strong> · إيرادات: <strong>{money(s.income)}</strong> · مصروفات:{' '}
+                <strong>{money(s.expense)}</strong>
               </p>
               <p>
                 الرصيد الصافي:{' '}
@@ -137,18 +213,141 @@ export function BuildingPage() {
         })}
       </div>
 
-      <AdminOnly>
+      {canInspect && (
         <div className="panel inline">
           <div className="section-head" style={{ margin: '0 0 0.5rem' }}>
-            <h4 style={{ margin: 0 }}>حاسبة توزيع التزام عمارة استثنائي على الملاك</h4>
-            <span className="muted small">لأعمال الترميم أو الصيانة الكبرى</span>
+            <h4 style={{ margin: 0 }}>الأرصدة الافتتاحية للخزينة وقنوات السداد الرقمية</h4>
+            <span className="muted small">للانتقال السلس من الإكسل والدفاتر</span>
           </div>
-          <div className="filters" style={{ marginBottom: splitAmount > 0 ? '0.9rem' : 0 }}>
+          <div className="grid4">
+            <label>
+              افتتاحي صندوق الإقامة (ج.م)
+              <input
+                type="number"
+                disabled={!isAdmin}
+                value={finDraft.residencyOpeningBalance || ''}
+                placeholder="0"
+                onChange={(e) => setFinDraft({ ...finDraft, residencyOpeningBalance: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              افتتاحي صندوق الملاك (ج.م)
+              <input
+                type="number"
+                disabled={!isAdmin}
+                value={finDraft.buildingOpeningBalance || ''}
+                placeholder="0"
+                onChange={(e) => setFinDraft({ ...finDraft, buildingOpeningBalance: Number(e.target.value) })}
+              />
+            </label>
+            <label>
+              افتتاحي الخزينة النقدية
+              <input
+                type="number"
+                disabled={!isAdmin}
+                value={finDraft.vaultOpening.cash_drawer || ''}
+                placeholder="0"
+                onChange={(e) =>
+                  setFinDraft({
+                    ...finDraft,
+                    vaultOpening: { ...finDraft.vaultOpening, cash_drawer: Number(e.target.value) },
+                  })
+                }
+              />
+            </label>
+            <label>
+              افتتاحي البنك / إنستاباي
+              <input
+                type="number"
+                disabled={!isAdmin}
+                value={finDraft.vaultOpening.bank_instapay || ''}
+                placeholder="0"
+                onChange={(e) =>
+                  setFinDraft({
+                    ...finDraft,
+                    vaultOpening: { ...finDraft.vaultOpening, bank_instapay: Number(e.target.value) },
+                  })
+                }
+              />
+            </label>
+            <label>
+              افتتاحي احتياطي الطوارئ
+              <input
+                type="number"
+                disabled={!isAdmin}
+                value={finDraft.vaultOpening.emergency_reserve || ''}
+                placeholder="0"
+                onChange={(e) =>
+                  setFinDraft({
+                    ...finDraft,
+                    vaultOpening: { ...finDraft.vaultOpening, emergency_reserve: Number(e.target.value) },
+                  })
+                }
+              />
+            </label>
+            <label>
+              عنوان إنستاباي للعمارة
+              <input
+                dir="ltr"
+                disabled={!isAdmin}
+                placeholder="name@instapay"
+                value={finDraft.instapayHandle}
+                onChange={(e) => setFinDraft({ ...finDraft, instapayHandle: e.target.value })}
+              />
+            </label>
+            <label>
+              رقم المحفظة الإلكترونية
+              <input
+                dir="ltr"
+                disabled={!isAdmin}
+                placeholder="010xxxxxxxx"
+                value={finDraft.vodafoneCashNumber}
+                onChange={(e) => setFinDraft({ ...finDraft, vodafoneCashNumber: e.target.value })}
+              />
+            </label>
+            <label>
+              بيانات الحساب البنكي
+              <input
+                disabled={!isAdmin}
+                placeholder="اسم البنك ورقم الحساب / IBAN"
+                value={finDraft.bankAccountInfo}
+                onChange={(e) => setFinDraft({ ...finDraft, bankAccountInfo: e.target.value })}
+              />
+            </label>
+          </div>
+          <AdminOnly>
+            <div className="actions">
+              <button type="button" className="primary" onClick={saveFinance}>
+                حفظ الأرصدة الافتتاحية وقنوات السداد
+              </button>
+              {finSaved && <span className="ok">تم الحفظ وتحديث الميزانية</span>}
+            </div>
+          </AdminOnly>
+        </div>
+      )}
+
+      {canInspect && (
+        <div className="panel inline">
+          <div className="section-head" style={{ margin: '0 0 0.5rem' }}>
+            <h4 style={{ margin: 0 }}>حاسبة واعتماد التزام عمارة استثنائي على الملاك</h4>
+            <span className="muted small">لأعمال الترميم أو عمرة المصعد أو تركيب الكاميرات</span>
+          </div>
+          <div className="grid4" style={{ marginBottom: splitAmount > 0 ? '0.9rem' : 0 }}>
+            <label>
+              بيان الالتزام / العمل
+              <input
+                disabled={!isAdmin}
+                placeholder="مثال: دهان الواجهة / عمرة المصعد"
+                value={splitTitle}
+                onChange={(e) => setSplitTitle(e.target.value)}
+              />
+            </label>
             <label>
               إجمالي التكلفة (ج.م)
               <input
                 type="number"
                 min="0"
+                disabled={!isAdmin}
                 placeholder="مثال: 12000"
                 value={splitAmount || ''}
                 onChange={(e) => setSplitAmount(Number(e.target.value))}
@@ -156,43 +355,111 @@ export function BuildingPage() {
             </label>
             <label>
               طريقة التوزيع
-              <select value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'area' | 'equal')}>
-                <option value="area">حسب مساحة الشقة (م²)</option>
-                <option value="equal">بالتساوي على جميع الشقق</option>
+              <select disabled={!isAdmin} value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'area' | 'equal')}>
+                <option value="area">حسب مساحة الوحدة (م²)</option>
+                <option value="equal">بالتساوي على الوحدات</option>
+              </select>
+            </label>
+            <label>
+              النطاق
+              <select
+                disabled={!isAdmin}
+                value={splitScope}
+                onChange={(e) => setSplitScope(e.target.value as 'all' | 'residential_only' | 'commercial_only')}
+              >
+                <option value="all">جميع الوحدات (شقق ومحلات)</option>
+                <option value="residential_only">الشقق السكنية فقط</option>
+                <option value="commercial_only">المحلات والوحدات الإدارية فقط</option>
               </select>
             </label>
           </div>
+          {splitMsg && <p className="ok">{splitMsg}</p>}
           {splitAmount > 0 && (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>الشقة</th>
-                    <th>حالة الإشغال</th>
-                    <th className="num">المساحة (م²)</th>
-                    <th className="num">النصيب المستحق (على المالك)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {units.map((u) => (
-                    <tr key={u.unitNumber}>
-                      <td className="num">شقة {u.unitNumber}</td>
-                      <td>{UNIT_OCCUPANCY_LABEL[u.occupancy]}</td>
-                      <td className="num">{u.areaM2 || '—'}</td>
-                      <td className="num">
-                        <strong>{money(shareOf(u.areaM2))}</strong>
-                      </td>
+            <>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الوحدة</th>
+                      <th>التصنيف</th>
+                      <th>الإشغال</th>
+                      <th className="num">المساحة (م²)</th>
+                      <th className="num">النصيب المستحق (على المالك)</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {units.map((u) => (
+                      <tr key={u.unitNumber}>
+                        <td className="num">وحدة {u.unitNumber}</td>
+                        <td className="small">{UNIT_TYPE_LABEL[u.unitType]}</td>
+                        <td className="small muted">{UNIT_OCCUPANCY_LABEL[u.occupancy]}</td>
+                        <td className="num">{u.areaM2 || '—'}</td>
+                        <td className="num">
+                          <strong>{money(shareOf(u))}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <AdminOnly>
+                <div className="actions" style={{ marginTop: '0.85rem' }}>
+                  <button type="button" className="primary" onClick={commitSpecialAssessment}>
+                    اعتماد كمطالبة فعلية على الملاك
+                  </button>
+                  <span className="small muted">سيُضاف نصيب كل مالك تلقائياً لمتأخراته وكشف حسابه.</span>
+                </div>
+              </AdminOnly>
+            </>
+          )}
+
+          {ops.specialAssessments.length > 0 && (
+            <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--line)' }}>
+              <h4 style={{ marginTop: 0 }}>المطالبات الاستثنائية المعتمدة ({ops.specialAssessments.length})</h4>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>التاريخ</th>
+                      <th>البيان</th>
+                      <th>الطريقة</th>
+                      <th className="num">الإجمالي</th>
+                      {isAdmin && <th></th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ops.specialAssessments.map((sa) => (
+                      <tr key={sa.id}>
+                        <td className="num">{sa.date}</td>
+                        <td>{sa.title}</td>
+                        <td className="small muted">{sa.splitMode === 'area' ? 'حسب المساحة' : 'بالتساوي'}</td>
+                        <td className="num">{money(sa.totalAmount)}</td>
+                        {isAdmin && (
+                          <td>
+                            <button
+                              type="button"
+                              className="link danger"
+                              onClick={() =>
+                                confirm(`إلغاء المطالبة «${sa.title}»؟`) &&
+                                deleteSpecialAssessment(buildingId, sa.id, { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' })
+                              }
+                            >
+                              إلغاء
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
-      </AdminOnly>
+      )}
 
       <h3>
-        الشقق هذا الشهر ({month}): دفعت {paidUnits.size} من {building.unitCount}
+        الوحدات هذا الشهر ({month}): دفعت {paidUnits.size} من {building.unitCount}
       </h3>
       <UnitsEditor paidUnits={paidUnits} />
     </section>

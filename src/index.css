@@ -622,6 +622,113 @@ td input { min-width: 78px; }
 .contact:hover { border-color: var(--accent); background: var(--accent-soft); }
 .contact b { font-size: 0.9rem; color: var(--accent); font-variant-numeric: tabular-nums; }
 
+/* ---------- Digital QR Receipt, Statement Modal, Proofs & Governance ---------- */
+.modal .panel.modal-wide { width: min(880px, 100%); }
+.receipt-sheet {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.4rem;
+  background: #ffffff;
+}
+.receipt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.receipt-badge {
+  text-align: left;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 0.45rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+}
+.receipt-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.25rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+.receipt-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+.receipt-details > div { display: flex; flex-direction: column; gap: 0.15rem; }
+.receipt-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+.receipt-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+}
+.receipt-total strong { font-size: 1.2rem; }
+
+.proof-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.proof-main { flex: 1; min-width: 0; }
+.proof-thumb {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #ffffff;
+}
+.proof-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.comments-box {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.comment-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  background: var(--bg);
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+}
+.poll-box {
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
 /* ---------- Public Shared Report ---------- */
 .shared { min-height: 100vh; background: var(--bg); }
 .shared-head { display: flex; justify-content: space-between; align-items: center; padding: 0.9rem 5vw; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -685,6 +792,8 @@ td input { min-width: 78px; }
   .pub-head nav { display: none; }
   .about { flex-direction: column; }
   .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receipt-body, .receipt-details { grid-template-columns: 1fr; }
+  .proof-card { flex-direction: column; }
   table { display: block; overflow-x: auto; }
 }
 

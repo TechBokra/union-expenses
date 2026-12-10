@@ -6,6 +6,7 @@ import { BuildingPage } from './pages/BuildingPage';
 import { Dashboard } from './pages/Dashboard';
 import { Landing } from './pages/Landing';
 import { AdminLogin, ResidentLogin } from './pages/Login';
+import { MaintenancePage } from './pages/MaintenancePage';
 import { MyHome } from './pages/MyHome';
 import { Notifications } from './pages/Notifications';
 import { Payments } from './pages/Payments';
@@ -14,16 +15,18 @@ import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { SharedReport } from './pages/SharedReport';
 import { Transactions } from './pages/Transactions';
-import { useSession } from './store/session';
+import { UnitPublicPage } from './pages/UnitPublicPage';
+import { useCanInspectAll, useSession } from './store/session';
 
 function Home() {
   const role = useSession((s) => s.role);
-  return role === 'UnionAdmin' ? <Dashboard /> : role === 'Contractor' ? <Transactions /> : <MyHome />;
+  const isAuditor = useSession((s) => s.isAuditor);
+  return role === 'UnionAdmin' || isAuditor ? <Dashboard /> : role === 'Contractor' ? <Transactions /> : <MyHome />;
 }
-/** Admin-only screens: other roles are sent home. */
-function AdminRoute({ children }: { children: ReactNode }) {
-  const role = useSession((s) => s.role);
-  return role === 'UnionAdmin' ? <>{children}</> : <Navigate to="/" replace />;
+/** Admin + read-only Financial Auditor screens. */
+function InspectRoute({ children }: { children: ReactNode }) {
+  const canInspect = useCanInspectAll();
+  return canInspect ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 /** The signed-in app. Signed-out visitors see the public home page at "/" and the login page elsewhere. */
@@ -47,15 +50,17 @@ export default function App() {
         <Route path="about" element={<Landing />} />
         <Route path="policy" element={<Policy />} />
         <Route path="r/:token" element={<SharedReport />} />
+        <Route path="unit/:buildingId/:unitNumber/:code" element={<UnitPublicPage />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
         <Route element={<Protected />}>
           <Route index element={<Home />} />
-          <Route path="building" element={<AdminRoute><BuildingPage /></AdminRoute>} />
+          <Route path="building" element={<InspectRoute><BuildingPage /></InspectRoute>} />
           <Route path="transactions" element={<Transactions />} />
-          <Route path="payments" element={<AdminRoute><Payments /></AdminRoute>} />
+          <Route path="payments" element={<InspectRoute><Payments /></InspectRoute>} />
+          <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="reports" element={<Reports />} />
-          <Route path="settings" element={<AdminRoute><Settings /></AdminRoute>} />
+          <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
           <Route path="notifications" element={<Notifications />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -3,12 +3,73 @@ export type TxType = 'expense' | 'income';
 export type TxStatus = 'Paid' | 'Unpaid';
 export type OccupantType = 'resident' | 'owner' | 'tenant';
 export const OCCUPANT_LABEL: Record<OccupantType, string> = { resident: 'مقيم', owner: 'صاحب العقار', tenant: 'مستأجر' };
+
 export type UnitOccupancy = 'owner_occupied' | 'rented' | 'vacant';
 export const UNIT_OCCUPANCY_LABEL: Record<UnitOccupancy, string> = {
   owner_occupied: 'المالك مقيم',
   rented: 'مؤجرة لمستأجر',
   vacant: 'مغلقة',
 };
+
+export type UnitType = 'apartment' | 'shop' | 'office';
+export const UNIT_TYPE_LABEL: Record<UnitType, string> = {
+  apartment: 'شقة سكنية',
+  shop: 'محل تجاري',
+  office: 'وحدة إدارية',
+};
+
+export type PaymentMethod = 'cash' | 'instapay' | 'wallet' | 'bank_transfer';
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  cash: 'كاش / نقدي',
+  instapay: 'إنستاباي (InstaPay)',
+  wallet: 'محفظة إلكترونية',
+  bank_transfer: 'تحويل بنكي',
+};
+
+export type VaultType = 'cash_drawer' | 'bank_instapay' | 'emergency_reserve';
+export const VAULT_LABEL: Record<VaultType, string> = {
+  cash_drawer: 'الخزينة النقدية',
+  bank_instapay: 'الحساب البنكي / إنستاباي',
+  emergency_reserve: 'احتياطي الطوارئ والأصول',
+};
+
+export type BoardTitle = 'president' | 'treasurer' | 'board_member' | 'auditor';
+export const BOARD_TITLE_LABEL: Record<BoardTitle, string> = {
+  president: 'رئيس الاتحاد',
+  treasurer: 'أمين الصندوق',
+  board_member: 'عضو مجلس إدارة',
+  auditor: 'مراجع حسابات (للاطلاع)',
+};
+
+export type MaintenanceCategory = 'elevator' | 'plumbing' | 'electricity' | 'cleaning' | 'general';
+export const MAINT_CATEGORY_LABEL: Record<MaintenanceCategory, string> = {
+  elevator: 'مصاعد',
+  plumbing: 'سباكة ومياه',
+  electricity: 'كهرباء وإنارة',
+  cleaning: 'نظافة وحراسة',
+  general: 'أعمال عامة وترميم',
+};
+
+export type MaintenanceStatus = 'new' | 'in_progress' | 'resolved';
+export const MAINT_STATUS_LABEL: Record<MaintenanceStatus, string> = {
+  new: 'جديد',
+  in_progress: 'قيد التنفيذ',
+  resolved: 'تم الإصلاح',
+};
+
+export type MaintenancePriority = 'normal' | 'urgent';
+export const MAINT_PRIORITY_LABEL: Record<MaintenancePriority, string> = {
+  normal: 'عادي',
+  urgent: 'طارئ',
+};
+
+export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+export const PAYMENT_REQ_STATUS_LABEL: Record<PaymentRequestStatus, string> = {
+  pending: 'بانتظار المراجعة',
+  approved: 'معتمد',
+  rejected: 'مرفوض',
+};
+
 export type CategoryKey = 'internal_residents' | 'building_obligations';
 
 export interface Building {
@@ -72,6 +133,131 @@ export interface Announcement {
   title: string;
   body: string;
   date: string;
+}
+
+export interface TxMeta {
+  txId: string;
+  paymentMethod?: PaymentMethod;
+  vault?: VaultType;
+  receiptNumber?: string;
+  referenceCode?: string;
+  paidByName?: string;
+}
+
+export interface BuildingFinanceConfig {
+  residencyOpeningBalance: number;
+  buildingOpeningBalance: number;
+  vaultOpening: Record<VaultType, number>;
+  instapayHandle: string;
+  vodafoneCashNumber: string;
+  bankAccountInfo: string;
+}
+
+export interface PaymentRequest {
+  id: string;
+  buildingId: string;
+  unitNumber: string;
+  fundKey: CategoryKey;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  vault: VaultType;
+  referenceCode: string;
+  month: string;
+  notes: string;
+  submittedBy: string;
+  status: PaymentRequestStatus;
+  receiptNumber?: string;
+  transactionId?: string;
+  rejectionReason?: string;
+  proofDataUrl?: string;
+  proofName?: string;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+export interface SpecialAssessment {
+  id: string;
+  buildingId: string;
+  title: string;
+  date: string;
+  totalAmount: number;
+  splitMode: 'area' | 'equal';
+  targetScope: 'all' | 'residential_only' | 'commercial_only';
+  perUnit: Record<string, number>;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface MaintenanceTicket {
+  id: string;
+  buildingId: string;
+  unitNumber?: string;
+  category: MaintenanceCategory;
+  priority: MaintenancePriority;
+  title: string;
+  description: string;
+  photoDataUrl?: string;
+  status: MaintenanceStatus;
+  contractorName?: string;
+  estimatedCost?: number;
+  expenseTxId?: string;
+  reportedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServiceContact {
+  id: string;
+  buildingId: string;
+  name: string;
+  specialty: string;
+  phone: string;
+  notes?: string;
+  isEmergency?: boolean;
+}
+
+export interface BoardMemberRecord {
+  id: string;
+  buildingId: string;
+  name: string;
+  title: BoardTitle;
+  unitNumber?: string;
+  phone?: string;
+  sinceDate?: string;
+}
+
+export interface MeetingDecision {
+  id: string;
+  buildingId: string;
+  title: string;
+  meetingDate: string;
+  attendeesSummary: string;
+  decisionsText: string;
+  pollQuestion?: string;
+  votes: Record<string, 'yes' | 'no' | 'abstain'>; // keyed by unitNumber or userId
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface AnnouncementComment {
+  id: string;
+  buildingId: string;
+  announcementId: string;
+  authorName: string;
+  unitNumber?: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  buildingId: string;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
 }
 
 export const ROLE_LABEL: Record<Role, string> = {

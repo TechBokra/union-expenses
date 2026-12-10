@@ -1,48 +1,367 @@
-import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { invalidate } from '../data';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AdminOnly } from '../components/Can';
+import { api, invalidate, mutate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
 import { useNotifications } from '../hooks';
-import { useSession } from '../store/session';
+import {
+  addAnnouncementComment,
+  addMeetingDecision,
+  appendAuditLog,
+  castDecisionVote,
+  deleteMeetingDecision,
+  useBuildingOps,
+} from '../services/unionOps';
+import { useIsAdmin, useSession } from '../store/session';
 
 export function Notifications() {
-  const buildingId = useSession((s) => s.buildingId);
+  const { buildingId, buildings, name: userName, userId, role } = useSession();
+  const isAdmin = useIsAdmin();
+  const isContractor = role === 'Contractor';
+  const myUnit = buildings.find((b) => b.id === buildingId)?.unitNumber;
+  const voterKey = myUnit ? `وحدة ${myUnit}` : userId || 'member';
+
   const { list, seenAt } = useNotifications();
+  const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
+  const ops = useBuildingOps(buildingId);
+
+  const [tab, setTab] = useState<'announcements' | 'decisions' | 'alerts'>('announcements');
+  const [annForm, setAnnForm] = useState({ title: '', body: '' });
+  const [commentText, setCommentText] = useState<Record<string, string>>({});
+  const [decisionForm, setDecisionForm] = useState({
+    title: '',
+    meetingDate: new Date().toISOString().slice(0, 10),
+    attendeesSummary: '',
+    decisionsText: '',
+    pollQuestion: '',
+  });
+  const [showDecisionForm, setShowDecisionForm] = useState(false);
+
   const firstSeen = useRef<string | null>(null);
   if (firstSeen.current === null && seenAt) firstSeen.current = seenAt;
 
   useEffect(() => {
-    // mark as read once opened (keep the highlight for this visit)
     supabase?.rpc('mark_notifications_seen', { p_building: buildingId }).then(() => setTimeout(invalidate, 300));
   }, [buildingId]);
+
+  async function postAnnouncement(e: FormEvent) {
+    e.preventDefault();
+    if (!annForm.title.trim()) return;
+    await mutate(() =>
+      api.addAnnouncement({
+        buildingId,
+        title: annForm.title.trim(),
+        body: annForm.body.trim(),
+        date: new Date().toISOString().slice(0, 10),
+      }),
+    );
+    appendAuditLog(buildingId, {
+      actorName: userName || 'مدير الاتحاد',
+      actorRole: 'مدير الاتحاد',
+      action: 'نشر إعلان للعمارة',
+      target: annForm.title.trim(),
+      details: annForm.body.slice(0, 80),
+    });
+    setAnnForm({ title: '', body: '' });
+  }
+
+  function submitDecision(e: FormEvent) {
+    e.preventDefault();
+    if (!decisionForm.title.trim()) return;
+    addMeetingDecision(
+      buildingId,
+      {
+        title: decisionForm.title.trim(),
+        meetingDate: decisionForm.meetingDate,
+        attendeesSummary: decisionForm.attendeesSummary.trim() || 'أعضاء الاتحاد',
+        decisionsText: decisionForm.decisionsText.trim(),
+        pollQuestion: decisionForm.pollQuestion.trim() || undefined,
+        createdBy: userName || 'رئيس الاتحاد',
+      },
+      { name: userName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
+    );
+    setDecisionForm({
+      title: '',
+      meetingDate: new Date().toISOString().slice(0, 10),
+      attendeesSummary: '',
+      decisionsText: '',
+      pollQuestion: '',
+    });
+    setShowDecisionForm(false);
+  }
 
   return (
     <section>
       <header className="page-head">
         <div>
-          <h1>الإشعارات</h1>
-          <p className="page-head-sub">تنبيهات المصروفات وإعلانات اتحاد الشاغلين</p>
+          <h1>التواصل والقرارات والاجتماعات</h1>
+          <p className="page-head-sub">إعلانات العمارة بنقاش منظّم، محاضر الجمعية العمومية والتصويت، والتنبيهات</p>
+        </div>
+        <div className="tabs" role="tablist">
+          <button type="button" className={tab === 'announcements' ? 'active' : ''} onClick={() => setTab('announcements')}>
+            الإعلانات والنقاش ({announcements.length})
+          </button>
+          <button type="button" className={tab === 'decisions' ? 'active' : ''} onClick={() => setTab('decisions')}>
+            المحاضر والتصويت ({ops.meetingDecisions.length})
+          </button>
+          <button type="button" className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
+            الإشعارات الفورية ({list.length})
+          </button>
         </div>
       </header>
-      {!supabase && (
-        <div className="empty-state">
-          <p>الإشعارات الفورية متاحة عند ربط النسخة المتصلة بالإنترنت (Supabase). يمكنك متابعة إعلانات العمارة من الصفحة الرئيسية.</p>
-          <Link to="/" className="btn-ghost">
-            الانتقال للرئيسية
-          </Link>
-        </div>
+
+      {tab === 'announcements' && (
+        <>
+          <AdminOnly>
+            <form className="panel inline" onSubmit={postAnnouncement}>
+              <h3 style={{ marginTop: 0 }}>نشر إعلان رسمي للعمارة</h3>
+              <div className="stack">
+                <input
+                  required
+                  placeholder="عنوان الإعلان"
+                  value={annForm.title}
+                  onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
+                />
+                <textarea
+                  placeholder="التفاصيل للسكان والملاك..."
+                  value={annForm.body}
+                  onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })}
+                />
+                <div className="actions">
+                  <button type="submit" className="primary">
+                    نشر الإعلان
+                  </button>
+                </div>
+              </div>
+            </form>
+          </AdminOnly>
+
+          {announcements.map((a) => {
+            const comments = ops.announcementComments.filter((c) => c.announcementId === a.id);
+            return (
+              <article key={a.id} className="announcement">
+                <div className="section-head" style={{ margin: '0 0 0.25rem' }}>
+                  <div>
+                    <strong>{a.title}</strong>
+                    <span className="muted small"> · {a.date}</span>
+                  </div>
+                  <AdminOnly>
+                    <button
+                      type="button"
+                      className="link danger"
+                      onClick={() => mutate(() => api.deleteAnnouncement(a.id))}
+                    >
+                      حذف
+                    </button>
+                  </AdminOnly>
+                </div>
+                <p>{a.body}</p>
+
+                <div className="comments-box">
+                  {comments.map((c) => (
+                    <div key={c.id} className="comment-item">
+                      <span className="small">
+                        <strong>{c.authorName}</strong>
+                        {c.unitNumber && <span className="muted"> (وحدة {c.unitNumber})</span>}: {c.body}
+                      </span>
+                      <span className="muted" style={{ fontSize: '0.75rem' }}>
+                        {new Date(c.createdAt).toLocaleDateString('ar-EG')}
+                      </span>
+                    </div>
+                  ))}
+                  {!isContractor && (
+                    <div className="actions" style={{ marginTop: '0.5rem' }}>
+                      <input
+                        placeholder="أضف استفساراً أو تعليقاً منظماً..."
+                        value={commentText[a.id] ?? ''}
+                        onChange={(e) => setCommentText((p) => ({ ...p, [a.id]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = (commentText[a.id] ?? '').trim();
+                          if (!txt) return;
+                          addAnnouncementComment(buildingId, {
+                            announcementId: a.id,
+                            authorName: userName || (isAdmin ? 'مدير الاتحاد' : 'عضو'),
+                            unitNumber: myUnit,
+                            body: txt,
+                          });
+                          setCommentText((p) => ({ ...p, [a.id]: '' }));
+                        }}
+                      >
+                        تعليق
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+
+          {!announcements.length && (
+            <div className="empty-state">
+              <p>لا توجد إعلانات منشورة حالياً.</p>
+            </div>
+          )}
+        </>
       )}
-      {list.map((n) => (
-        <article key={n.id} className={`notif ${firstSeen.current && n.created_at > firstSeen.current ? 'unread' : ''}`}>
-          <strong>{n.title}</strong>
-          <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
-          {n.body && <p>{n.body}</p>}
-        </article>
-      ))}
-      {supabase && !list.length && (
-        <div className="empty-state">
-          <p>لا توجد إشعارات مسجّلة حتى الآن.</p>
-        </div>
+
+      {tab === 'decisions' && (
+        <>
+          <AdminOnly>
+            <div className="actions" style={{ marginBottom: '1rem' }}>
+              <button type="button" className="primary" onClick={() => setShowDecisionForm((v) => !v)}>
+                {showDecisionForm ? 'إخفاء النموذج' : '+ توثيق محضر اجتماع / طرح تصويت'}
+              </button>
+            </div>
+            {showDecisionForm && (
+              <form className="panel inline" onSubmit={submitDecision}>
+                <h3 style={{ marginTop: 0 }}>محضر اجتماع الجمعية العمومية / قرار جديد</h3>
+                <div className="grid2">
+                  <label>
+                    عنوان المحضر / القرار
+                    <input
+                      required
+                      placeholder="مثال: اجتماع مناقشة صيانة المصعد"
+                      value={decisionForm.title}
+                      onChange={(e) => setDecisionForm({ ...decisionForm, title: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    تاريخ الاجتماع
+                    <input
+                      type="date"
+                      value={decisionForm.meetingDate}
+                      onChange={(e) => setDecisionForm({ ...decisionForm, meetingDate: e.target.value })}
+                    />
+                  </label>
+                  <label className="span2">
+                    ملخص الحضور
+                    <input
+                      placeholder="مثال: حضور 8 من 12 وحدة"
+                      value={decisionForm.attendeesSummary}
+                      onChange={(e) => setDecisionForm({ ...decisionForm, attendeesSummary: e.target.value })}
+                    />
+                  </label>
+                  <label className="span2">
+                    نصوص القرارات والتوصيات
+                    <textarea
+                      placeholder="اكتب بنود القرارات المتفق عليها..."
+                      value={decisionForm.decisionsText}
+                      onChange={(e) => setDecisionForm({ ...decisionForm, decisionsText: e.target.value })}
+                    />
+                  </label>
+                  <label className="span2">
+                    بند تصويت إلكتروني للأعضاء (اختياري)
+                    <input
+                      placeholder="مثال: هل توافق على تجديد بوابة الجراج؟"
+                      value={decisionForm.pollQuestion}
+                      onChange={(e) => setDecisionForm({ ...decisionForm, pollQuestion: e.target.value })}
+                    />
+                  </label>
+                </div>
+                <div className="actions">
+                  <button type="submit" className="primary">
+                    حفظ ونشر المحضر
+                  </button>
+                </div>
+              </form>
+            )}
+          </AdminOnly>
+
+          {ops.meetingDecisions.length ? (
+            <div className="stack">
+              {ops.meetingDecisions.map((d) => {
+                const voteValues = Object.values(d.votes);
+                const yesCount = voteValues.filter((v) => v === 'yes').length;
+                const noCount = voteValues.filter((v) => v === 'no').length;
+                const absCount = voteValues.filter((v) => v === 'abstain').length;
+                const totalVotes = voteValues.length;
+                const myVote = d.votes[voterKey];
+
+                return (
+                  <article key={d.id} className="panel">
+                    <div className="section-head" style={{ margin: '0 0 0.4rem' }}>
+                      <div>
+                        <h3 style={{ margin: 0 }}>{d.title}</h3>
+                        <p className="small muted" style={{ margin: '0.15rem 0 0' }}>
+                          بتاريخ <span className="num">{d.meetingDate}</span> · {d.attendeesSummary} · بواسطة {d.createdBy}
+                        </p>
+                      </div>
+                      <AdminOnly>
+                        <button
+                          type="button"
+                          className="link danger"
+                          onClick={() => confirm(`حذف محضر «${d.title}»؟`) && deleteMeetingDecision(buildingId, d.id)}
+                        >
+                          حذف
+                        </button>
+                      </AdminOnly>
+                    </div>
+                    {d.decisionsText && (
+                      <p style={{ whiteSpace: 'pre-line', margin: '0.5rem 0', color: 'var(--ink)' }}>{d.decisionsText}</p>
+                    )}
+
+                    {d.pollQuestion && (
+                      <div className="poll-box">
+                        <strong>تصويت الأعضاء: {d.pollQuestion}</strong>
+                        <p className="small muted num" style={{ margin: '0.25rem 0 0.6rem' }}>
+                          الأصوات المسجّلة ({totalVotes}): موافق ({yesCount}) · غير موافق ({noCount}) · ممتنع ({absCount})
+                        </p>
+                        {!isContractor && (
+                          <div className="actions">
+                            {(
+                              [
+                                ['yes', 'موافق'],
+                                ['no', 'غير موافق'],
+                                ['abstain', 'ممتنع'],
+                              ] as const
+                            ).map(([choice, label]) => (
+                              <button
+                                key={choice}
+                                type="button"
+                                className={myVote === choice ? 'primary' : ''}
+                                onClick={() => castDecisionVote(buildingId, d.id, voterKey, choice)}
+                              >
+                                {label} {myVote === choice ? '✓' : ''}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <p>لم تُسجَّل محاضر اجتماعات أو قرارات بعد.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'alerts' && (
+        <>
+          {!supabase && (
+            <div className="empty-state">
+              <p>الإشعارات الفورية متاحة عند ربط النسخة المتصلة بالإنترنت (Supabase). يمكنك استخدام الإعلانات والمحاضر هنا محلياً بشكل كامل.</p>
+            </div>
+          )}
+          {list.map((n) => (
+            <article key={n.id} className={`notif ${firstSeen.current && n.created_at > firstSeen.current ? 'unread' : ''}`}>
+              <strong>{n.title}</strong>
+              <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
+              {n.body && <p>{n.body}</p>}
+            </article>
+          ))}
+          {supabase && !list.length && (
+            <div className="empty-state">
+              <p>لا توجد إشعارات مسجّلة حتى الآن.</p>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

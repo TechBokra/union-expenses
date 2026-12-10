@@ -55,7 +55,7 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
         description,
         amount,
         status: /غير|unpaid/i.test(pick(r, 'الحالة', 'status')) ? 'Unpaid' : /مدفوع|paid/i.test(pick(r, 'الحالة', 'status')) ? 'Paid' : type === 'income' ? 'Paid' : 'Unpaid',
-        unitNumber: normDigits(pick(r, 'الشقة', 'unit')) || undefined,
+        unitNumber: normDigits(pick(r, 'الشقة', 'الوحدة', 'unit')) || undefined,
         createdBy: userId,
       });
     }

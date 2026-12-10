@@ -8,15 +8,18 @@ import { api, mutate, useQuery } from '../data';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
-import { summarize, summarizeByFund } from '../services/reports';
+import { summarize, summarizeByFund, summarizeByVault } from '../services/reports';
+import { appendAuditLog, useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
+import { VAULT_LABEL } from '../types';
 
 export function Dashboard() {
-  const buildingId = useSession((s) => s.buildingId);
+  const { buildingId, name: actorName } = useSession();
   const building = useBuilding();
   const units = useUnits();
   const { list: categories } = useCategories();
   const all = useTransactions();
+  const ops = useBuildingOps(buildingId);
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
   const month = new Date().toISOString().slice(0, 7);
   const thisMonth = all.filter((t) => t.date.startsWith(month));
@@ -26,10 +29,18 @@ export function Dashboard() {
     units,
     transactions: all,
     categories,
+    specialAssessments: ops.specialAssessments,
     targetMonth: month,
     startMonth: getBillingStartMonth(buildingId),
   });
-  const funds = summarizeByFund(all, categories);
+  const funds = summarizeByFund(all, categories, ops.financeConfig);
+  const vaults = summarizeByVault(all, ops.txMeta, ops.financeConfig);
+  const pendingReqs = ops.paymentRequests.filter((r) => r.status === 'pending').length;
+  const openTickets = ops.maintenanceTickets.filter((t) => t.status !== 'resolved').length;
+  const totalSummary = summarize(
+    all,
+    ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance,
+  );
 
   useEffect(() => {
     if (announcements.length) localStorage.setItem(`ann-seen-${buildingId}`, announcements[0].date);
@@ -40,6 +51,13 @@ export function Dashboard() {
   async function postAnnouncement() {
     if (!ann.title.trim()) return;
     await mutate(() => api.addAnnouncement({ buildingId, ...ann, date: new Date().toISOString().slice(0, 10) }));
+    appendAuditLog(buildingId, {
+      actorName: actorName || 'مدير الاتحاد',
+      actorRole: 'مدير الاتحاد',
+      action: 'نشر إعلان من لوحة الإدارة',
+      target: ann.title.trim(),
+      details: ann.body.slice(0, 80),
+    });
     setAnn({ title: '', body: '' });
   }
 
@@ -50,6 +68,18 @@ export function Dashboard() {
           <h1>لوحة الإدارة</h1>
           <p className="page-head-sub">
             {building?.name ?? 'العمارة'} · شهر {month}
+            {pendingReqs > 0 && (
+              <>
+                {' '}
+                · <Link to="/payments" className="warn-text">{pendingReqs} تحويل بانتظار الاعتماد</Link>
+              </>
+            )}
+            {openTickets > 0 && (
+              <>
+                {' '}
+                · <Link to="/maintenance">{openTickets} بلاغ صيانة مفتوح</Link>
+              </>
+            )}
           </p>
         </div>
         <AdminOnly>
@@ -71,9 +101,9 @@ export function Dashboard() {
       <SummaryCards s={summarize(thisMonth)} />
 
       <div className="section-head">
-        <h3>أرصدة الصندوقين المستقلين (منذ {arrears.startMonth})</h3>
+        <h3>أرصدة الصندوقين المستقلين (شاملة الافتتاحي)</h3>
         <Link to="/building" className="small">
-          توزيع وحسابات العمارة ←
+          الأرصدة الافتتاحية وتوزيع العمارة ←
         </Link>
       </div>
       <div className="two-col even" style={{ marginBottom: '0.5rem' }}>
@@ -90,9 +120,10 @@ export function Dashboard() {
             </strong>
           </p>
           <p className="small muted num">
-            إيرادات: {money(funds.residency.income)} · مصروفات: {money(funds.residency.expense)}
+            افتتاحي: {money(funds.residency.opening)} · إيرادات: {money(funds.residency.income)} · مصروفات:{' '}
+            {money(funds.residency.expense)}
             {arrears.totalResidencyArrears > 0 && (
-              <span className="bad-text"> · متأخرات شقق: {money(arrears.totalResidencyArrears)}</span>
+              <span className="bad-text"> · متأخرات وحدات: {money(arrears.totalResidencyArrears)}</span>
             )}
           </p>
         </div>
@@ -109,7 +140,8 @@ export function Dashboard() {
             </strong>
           </p>
           <p className="small muted num">
-            إيرادات: {money(funds.building.income)} · مصروفات: {money(funds.building.expense)}
+            افتتاحي: {money(funds.building.opening)} · إيرادات: {money(funds.building.income)} · مصروفات:{' '}
+            {money(funds.building.expense)}
             {arrears.totalOwnerArrears > 0 && (
               <span className="bad-text"> · متأخرات ملاك: {money(arrears.totalOwnerArrears)}</span>
             )}
@@ -118,18 +150,23 @@ export function Dashboard() {
       </div>
 
       <div className="section-head">
-        <h3>الموقف المالي الإجمالي</h3>
+        <h3>الموقف المالي والسيولة بالأوعية</h3>
         <Link to="/reports" className="small">
-          التقارير التفصيلية ←
+          التقارير السنوية وسجل الأحداث ←
         </Link>
       </div>
       <SummaryCards
         itemsOverride={[
           {
             label: 'الرصيد الكلي للصندوقين',
-            value: money(summarize(all).balance),
-            hint: `إيرادات ${money(summarize(all).income)} · مصروفات ${money(summarize(all).expense)}`,
-            tone: summarize(all).balance < 0 ? 'bad' : 'good',
+            value: money(totalSummary.balance),
+            hint: `خزينة ${money(vaults[0].balance)} · بنكي/إنستاباي ${money(vaults[1].balance)}`,
+            tone: totalSummary.balance < 0 ? 'bad' : 'good',
+          },
+          {
+            label: VAULT_LABEL.emergency_reserve,
+            value: money(vaults[2].balance),
+            hint: 'مخصص الطوارئ والأصول',
           },
           {
             label: 'إجمالي المتأخرات التراكمية',
@@ -137,20 +174,14 @@ export function Dashboard() {
             hint:
               arrears.delinquentUnitsCount > 0
                 ? `إقامة ${money(arrears.totalResidencyArrears)} · ملاك ${money(arrears.totalOwnerArrears)}`
-                : 'كل الشقق مسددة بالكامل',
+                : 'كل الوحدات مسددة بالكامل',
             tone: arrears.totalCumulativeArrears > 0 ? 'bad' : 'good',
           },
           {
             label: 'تحصيل الشهر الحالي',
-            value: `${arrears.paidThisMonthCount} / ${units.length} شقة`,
+            value: `${arrears.paidThisMonthCount} / ${units.length} وحدة`,
             hint: `${money(arrears.collectedThisMonth)} من أصل ${money(arrears.expectedThisMonth)}`,
             tone: arrears.collectionRateThisMonth >= 80 ? 'good' : 'warn',
-          },
-          {
-            label: 'مصروفات غير مدفوعة',
-            value: money(summarize(all).unpaid),
-            hint: 'التزامات معلقة على العمارة',
-            tone: summarize(all).unpaid > 0 ? 'warn' : undefined,
           },
         ]}
       />
@@ -168,6 +199,9 @@ export function Dashboard() {
         <div>
           <div className="section-head">
             <h3>الإعلانات</h3>
+            <Link to="/notifications" className="small">
+              المحاضر والتصويت ←
+            </Link>
           </div>
           <div className="panel">
             <AdminOnly>

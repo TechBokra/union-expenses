@@ -4,9 +4,22 @@ import { api, invalidate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
 import { resetData } from '../seed';
 import { exportJsonBackup, importJsonBackup } from '../services/export';
-import { useIsAdmin, useSession } from '../store/session';
-import type { OccupantType, Role } from '../types';
-import { OCCUPANT_LABEL, ROLE_LABEL } from '../types';
+import {
+  addBoardMember,
+  deleteBoardMember,
+  updateBoardMemberTitle,
+  useAppLang,
+  useBuildingOps,
+} from '../services/unionOps';
+import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
+import {
+  BOARD_TITLE_LABEL,
+  OCCUPANT_LABEL,
+  ROLE_LABEL,
+  type BoardTitle,
+  type OccupantType,
+  type Role,
+} from '../types';
 
 interface Member {
   user_id: string;
@@ -46,7 +59,7 @@ function Members() {
   }
   return (
     <div className="panel inline">
-      <h3 style={{ marginTop: 0 }}>الأعضاء</h3>
+      <h3 style={{ marginTop: 0 }}>الأعضاء المسجّلون</h3>
       <p className="muted">لكل عمارة مديران اثنان كحد أقصى. يمكنك تعديل دور أي عضو من هنا.</p>
       {msg && <p className="error">{msg}</p>}
       <div className="table-wrap">
@@ -54,7 +67,7 @@ function Members() {
           <thead>
             <tr>
               <th>الاسم</th>
-              <th className="num">الشقة</th>
+              <th className="num">الوحدة</th>
               <th>الصفة</th>
               <th>الدور</th>
               <th></th>
@@ -150,13 +163,13 @@ function Invites() {
 
   return (
     <div className="panel inline">
-      <h3 style={{ marginTop: 0 }}>تسجيل ساكن جديد (كود دعوة)</h3>
+      <h3 style={{ marginTop: 0 }}>تسجيل مالك أو مستأجر جديد (كود دعوة للوحدة)</h3>
       <p className="muted">
-        التسجيل يتم عن طريق الإدارة فقط. اكتب بيانات الساكن ليصدر له كود شخصي يُستخدم مرة واحدة ويمكن إرساله عبر واتساب.
+        يمكنك إصدار كود لكل من صاحب العقار والمستأجر أو أفراد الأسرة لربطهم بنفس الوحدة، وإرساله عبر واتساب.
       </p>
       <form className="grid4" onSubmit={submit}>
         <label>
-          اسم الساكن
+          الاسم
           <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
         <label>
@@ -171,7 +184,7 @@ function Invites() {
         </label>
         {form.role !== 'Contractor' && (
           <label>
-            رقم الشقة
+            رقم الوحدة
             <input required={form.role === 'Resident'} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
           </label>
         )}
@@ -196,7 +209,7 @@ function Invites() {
             <thead>
               <tr>
                 <th>الاسم</th>
-                <th className="num">الشقة</th>
+                <th className="num">الوحدة</th>
                 <th>الصفة / الدور</th>
                 <th>الكود</th>
                 <th>الحالة</th>
@@ -245,8 +258,152 @@ function Invites() {
   );
 }
 
+function BoardStructure() {
+  const { buildingId, name: actorName } = useSession();
+  const isAdmin = useIsAdmin();
+  const ops = useBuildingOps(buildingId);
+  const [form, setForm] = useState<{ name: string; title: BoardTitle; unitNumber: string; phone: string }>({
+    name: '',
+    title: 'board_member',
+    unitNumber: '',
+    phone: '',
+  });
+  const [err, setErr] = useState('');
+
+  const auditorsCount = ops.boardMembers.filter((m) => m.title === 'auditor').length;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setErr('');
+    if (!form.name.trim()) return;
+    try {
+      addBoardMember(
+        buildingId,
+        {
+          name: form.name.trim(),
+          title: form.title,
+          unitNumber: form.unitNumber.trim() || undefined,
+          phone: form.phone.trim() || undefined,
+          sinceDate: new Date().toISOString().slice(0, 10),
+        },
+        { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
+      );
+      setForm({ name: '', title: 'board_member', unitNumber: '', phone: '' });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'تعذّر الإضافة');
+    }
+  }
+
+  return (
+    <div className="panel inline">
+      <div className="section-head" style={{ marginTop: 0 }}>
+        <div>
+          <h3 style={{ margin: 0 }}>هيكل مجلس الإدارة ومراجعو الحسابات</h3>
+          <p className="muted small" style={{ margin: '0.2rem 0 0' }}>
+            تحديد رئيس الاتحاد وأمين الصندوق وأعضاء المجلس، مع تعيين حتى 3 مراجعي حسابات ({auditorsCount}/3) للاطلاع على التقارير دون تعديل.
+          </p>
+        </div>
+      </div>
+
+      <AdminOnly>
+        <form className="grid4" onSubmit={submit} style={{ marginTop: '0.9rem' }}>
+          <label>
+            الاسم
+            <input required placeholder="الاسم الكامل" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </label>
+          <label>
+            المنصب / اللقب
+            <select value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value as BoardTitle })}>
+              {(Object.keys(BOARD_TITLE_LABEL) as BoardTitle[]).map((k) => (
+                <option key={k} value={k}>
+                  {BOARD_TITLE_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            رقم الوحدة
+            <input placeholder="مثال: 5" value={form.unitNumber} onChange={(e) => setForm({ ...form, unitNumber: e.target.value })} />
+          </label>
+          <label>
+            رقم الهاتف
+            <input dir="ltr" placeholder="01xxxxxxxxx" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          </label>
+          <button type="submit" className="primary">
+            إضافة للمجلس
+          </button>
+        </form>
+      </AdminOnly>
+      {err && <p className="error">{err}</p>}
+
+      {ops.boardMembers.length ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الاسم</th>
+                <th>المنصب / الصلاحية</th>
+                <th className="num">الوحدة</th>
+                <th>الهاتف</th>
+                {isAdmin && <th></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {ops.boardMembers.map((m) => (
+                <tr key={m.id}>
+                  <td>
+                    <strong>{m.name}</strong>
+                  </td>
+                  <td>
+                    {isAdmin ? (
+                      <select
+                        value={m.title}
+                        onChange={(e) => {
+                          setErr('');
+                          try {
+                            updateBoardMemberTitle(buildingId, m.id, e.target.value as BoardTitle);
+                          } catch (ex) {
+                            setErr(ex instanceof Error ? ex.message : 'تعذّر التعديل');
+                          }
+                        }}
+                      >
+                        {(Object.keys(BOARD_TITLE_LABEL) as BoardTitle[]).map((k) => (
+                          <option key={k} value={k}>
+                            {BOARD_TITLE_LABEL[k]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      BOARD_TITLE_LABEL[m.title]
+                    )}
+                  </td>
+                  <td className="num">{m.unitNumber ?? '—'}</td>
+                  <td dir="ltr" style={{ textAlign: 'right' }}>
+                    {m.phone || '—'}
+                  </td>
+                  {isAdmin && (
+                    <td>
+                      <button type="button" className="link danger" onClick={() => deleteBoardMember(buildingId, m.id)}>
+                        إزالة
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted small">لم يُسجَّل أعضاء مجلس إدارة بعد.</p>
+      )}
+    </div>
+  );
+}
+
 export function Settings() {
   const isAdmin = useIsAdmin();
+  const canInspect = useCanInspectAll();
+  const [lang, setLang] = useAppLang();
   const [restoreMsg, setRestoreMsg] = useState('');
   const [restoreErr, setRestoreErr] = useState('');
 
@@ -257,7 +414,7 @@ export function Settings() {
     try {
       const res = await importJsonBackup(file);
       invalidate();
-      setRestoreMsg(`تمت استعادة ${res.transactions} معاملة و${res.units} شقة بنجاح.`);
+      setRestoreMsg(`تمت استعادة ${res.transactions} معاملة و${res.units} وحدة وكافة السجلات بنجاح.`);
     } catch (err) {
       setRestoreErr(err instanceof Error ? err.message : 'تعذّر استيراد الملف');
     }
@@ -267,13 +424,26 @@ export function Settings() {
     <section>
       <header className="page-head">
         <div>
-          <h1>الأعضاء والكود والنسخ الاحتياطي</h1>
+          <h1>المجلس والأعضاء والنسخ الاحتياطي</h1>
           <p className="page-head-sub">
-            {api.mode === 'supabase' ? 'إدارة دعوات السكان وأدوار الأعضاء' : 'إدارة النسخ الاحتياطي وإعادة ضبط البيانات المحلية'}
+            {api.mode === 'supabase'
+              ? 'هيكل مجلس الإدارة والمراجعين ودعوات السكان'
+              : 'هيكل مجلس الإدارة والمراجعين والنسخ الاحتياطي للبيانات'}
           </p>
         </div>
+        <div className="tabs" role="group" aria-label="لغة القوائم">
+          <button type="button" className={lang === 'ar' ? 'active' : ''} onClick={() => setLang('ar')}>
+            العربية
+          </button>
+          <button type="button" className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>
+            English (Labels)
+          </button>
+        </div>
       </header>
-      {!isAdmin && <p className="muted">الإعدادات متاحة لمدير الاتحاد فقط.</p>}
+      {!canInspect && <p className="muted">الإعدادات متاحة لمدير الاتحاد أو مراجع الحسابات فقط.</p>}
+
+      {canInspect && <BoardStructure />}
+
       <AdminOnly>
         {api.mode === 'supabase' ? (
           <>
@@ -283,9 +453,9 @@ export function Settings() {
         ) : (
           <div className="two-col even">
             <div className="panel">
-              <h3 style={{ marginTop: 0 }}>النسخة الاحتياطية (JSON)</h3>
+              <h3 style={{ marginTop: 0 }}>النسخة الاحتياطية الكاملة (JSON)</h3>
               <p className="muted">
-                البيانات محفوظة في متصفحك بالوضع المحلي. يمكنك تنزيل نسخة كاملة أو استعادة نسخة سابقة في أي وقت.
+                تشمل جميع المعاملات، الوحدات، الأرصدة الافتتاحية، الإيصالات، بلاغات الصيانة، دليل الفنيين، المحاضر وسجل الأحداث.
               </p>
               <div className="actions" style={{ marginTop: '1rem' }}>
                 <button type="button" className="primary" onClick={exportJsonBackup}>
@@ -322,8 +492,16 @@ export function Settings() {
                   </span>
                 </label>
               </div>
-              {restoreMsg && <p className="ok" style={{ marginTop: '0.75rem' }}>{restoreMsg}</p>}
-              {restoreErr && <p className="error" style={{ marginTop: '0.75rem' }}>{restoreErr}</p>}
+              {restoreMsg && (
+                <p className="ok" style={{ marginTop: '0.75rem' }}>
+                  {restoreMsg}
+                </p>
+              )}
+              {restoreErr && (
+                <p className="error" style={{ marginTop: '0.75rem' }}>
+                  {restoreErr}
+                </p>
+              )}
             </div>
             <div className="panel">
               <h3 style={{ marginTop: 0 }}>إعادة ضبط البيانات التجريبية</h3>
@@ -334,6 +512,7 @@ export function Settings() {
                   className="danger"
                   onClick={async () => {
                     if (confirm('سيتم حذف كل البيانات في هذا المتصفح. متابعة؟')) {
+                      localStorage.removeItem('union-ops-data-v1');
                       await resetData();
                       location.reload();
                     }
@@ -346,6 +525,9 @@ export function Settings() {
           </div>
         )}
       </AdminOnly>
+      {!isAdmin && canInspect && (
+        <p className="muted small">أنت في وضع «مراجع الحسابات» — يمكنك الاطلاع على كافة البيانات المالية والتقارير وسجل الأحداث دون تعديل.</p>
+      )}
     </section>
   );
 }

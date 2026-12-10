@@ -1,36 +1,132 @@
 import { api, mutate } from '../data';
 import type { TxInput } from '../data/api';
-import type { Attachment, Transaction } from '../types';
+import { useSession } from '../store/session';
+import type { Attachment, PaymentMethod, Transaction, VaultType } from '../types';
+import { PAYMENT_METHOD_LABEL } from '../types';
+import { appendAuditLog, defaultVaultForMethod, nextReceiptNumber, setTxMeta } from './unionOps';
 
 export type { TxInput };
 export { MAX_FILE_BYTES } from '../data/api';
 
-export const addTransaction = (input: TxInput, files: File[] = []) => mutate(() => api.addTransaction(input, files));
-export const updateTransaction = (id: string, input: TxInput, files: File[] = []) =>
-  mutate(() => api.updateTransaction(id, input, files));
-export const deleteTransaction = (id: string) => mutate(() => api.deleteTransaction(id));
-export const deleteAttachment = (a: Attachment) => mutate(() => api.deleteAttachment(a));
-export const togglePaid = (t: Transaction) => mutate(() => api.setStatus(t.id, t.status === 'Paid' ? 'Unpaid' : 'Paid'));
+function actorInfo() {
+  const s = useSession.getState();
+  return { name: s.name || 'مدير الاتحاد', role: s.role === 'UnionAdmin' ? 'مدير الاتحاد' : s.role };
+}
 
-/** Records a resident's monthly payment as a paid income transaction. */
-export function addPayment(
-  p: { buildingId: string; unitNumber: string; amount: number; month: string; categoryId: string; userId: string },
+export interface TxMetaInput {
+  paymentMethod?: PaymentMethod;
+  vault?: VaultType;
+  referenceCode?: string;
+  paidByName?: string;
+  receiptNumber?: string;
+}
+
+export async function addTransaction(input: TxInput, files: File[] = [], meta?: TxMetaInput) {
+  const tx = await mutate(() => api.addTransaction(input, files));
+  const method = meta?.paymentMethod ?? 'cash';
+  const vault = meta?.vault ?? defaultVaultForMethod(method);
+  const receiptNumber =
+    meta?.receiptNumber ?? (tx.type === 'income' && tx.status === 'Paid' ? nextReceiptNumber(tx.buildingId) : undefined);
+  setTxMeta(tx.buildingId, tx.id, {
+    paymentMethod: method,
+    vault,
+    referenceCode: meta?.referenceCode,
+    paidByName: meta?.paidByName,
+    receiptNumber,
+  });
+  appendAuditLog(tx.buildingId, {
+    actorName: actorInfo().name,
+    actorRole: actorInfo().role,
+    action: tx.type === 'income' ? 'تسجيل إيراد / دفعة' : 'تسجيل مصروف',
+    target: tx.unitNumber ? `وحدة ${tx.unitNumber}` : tx.description,
+    details: `${tx.amount} ج.م · ${tx.description}${receiptNumber ? ` · ${receiptNumber}` : ''}`,
+  });
+  return { tx, receiptNumber };
+}
+
+export async function updateTransaction(id: string, input: TxInput, files: File[] = [], meta?: TxMetaInput) {
+  await mutate(() => api.updateTransaction(id, input, files));
+  if (meta) {
+    setTxMeta(input.buildingId, id, meta);
+  }
+  appendAuditLog(input.buildingId, {
+    actorName: actorInfo().name,
+    actorRole: actorInfo().role,
+    action: 'تعديل معاملة مالية',
+    target: input.unitNumber ? `وحدة ${input.unitNumber}` : input.description,
+    details: `${input.amount} ج.م · ${input.date}`,
+  });
+}
+
+export async function deleteTransaction(id: string, buildingId?: string, summaryText?: string) {
+  await mutate(() => api.deleteTransaction(id));
+  if (buildingId) {
+    appendAuditLog(buildingId, {
+      actorName: actorInfo().name,
+      actorRole: actorInfo().role,
+      action: 'حذف معاملة مالية',
+      target: summaryText || id,
+      details: 'تم الحذف من السجل',
+    });
+  }
+}
+
+export const deleteAttachment = (a: Attachment) => mutate(() => api.deleteAttachment(a));
+
+export async function togglePaid(t: Transaction) {
+  const next = t.status === 'Paid' ? 'Unpaid' : 'Paid';
+  await mutate(() => api.setStatus(t.id, next));
+  appendAuditLog(t.buildingId, {
+    actorName: actorInfo().name,
+    actorRole: actorInfo().role,
+    action: 'تغيير حالة سداد معاملة',
+    target: t.description,
+    details: `${t.amount} ج.م ← ${next === 'Paid' ? 'مدفوع' : 'غير مدفوع'}`,
+  });
+}
+
+/** Records a resident's monthly payment as a paid income transaction with sequential receipt & vault metadata. */
+export async function addPayment(
+  p: {
+    buildingId: string;
+    unitNumber: string;
+    amount: number;
+    month: string;
+    categoryId: string;
+    userId: string;
+    paymentMethod?: PaymentMethod;
+    vault?: VaultType;
+    referenceCode?: string;
+    paidByName?: string;
+    descriptionOverride?: string;
+  },
   receipt?: File,
 ) {
-  return addTransaction(
+  const method = p.paymentMethod ?? 'cash';
+  const vault = p.vault ?? defaultVaultForMethod(method);
+  const receiptNumber = nextReceiptNumber(p.buildingId);
+  const res = await addTransaction(
     {
       buildingId: p.buildingId,
       categoryId: p.categoryId,
       type: 'income',
-      date: `${p.month}-01`,
-      description: `اشتراك شقة ${p.unitNumber} عن ${p.month}`,
+      date: p.month.length === 7 ? `${p.month}-01` : p.month,
+      description: p.descriptionOverride || `اشتراك وحدة ${p.unitNumber} عن ${p.month} (${PAYMENT_METHOD_LABEL[method]})`,
       amount: p.amount,
       status: 'Paid',
       unitNumber: p.unitNumber,
       createdBy: p.userId,
     },
     receipt ? [receipt] : [],
+    {
+      paymentMethod: method,
+      vault,
+      referenceCode: p.referenceCode,
+      paidByName: p.paidByName,
+      receiptNumber,
+    },
   );
+  return { ...res.tx, receiptNumber };
 }
 
 export async function openAttachment(a: Attachment) {

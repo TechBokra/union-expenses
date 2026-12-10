@@ -1,21 +1,55 @@
 import Papa from 'papaparse';
 import { db } from '../db';
-import type { Announcement, Building, ExpenseCategory, Transaction, Unit, User } from '../types';
-import { STATUS_LABEL, TYPE_LABEL } from '../types';
+import type { Announcement, AuditLogEntry, Building, ExpenseCategory, Transaction, Unit, User } from '../types';
+import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, VAULT_LABEL } from '../types';
+import { exportUnitStorageSnapshot, importUnitStorageSnapshot } from './arrears';
+import { exportAllOpsData, getBuildingOps, importAllOpsData, type BuildingOpsData } from './unionOps';
 
-export function exportCsv(rows: Transaction[], catName: (id: string) => string, fileName = 'تقرير-المصروفات.csv') {
+export function exportCsv(
+  rows: Transaction[],
+  catName: (id: string) => string,
+  fileName = 'تقرير-المصروفات.csv',
+  buildingId?: string,
+) {
+  const txMeta = buildingId ? getBuildingOps(buildingId).txMeta : {};
   const csv = Papa.unparse(
-    rows.map((t) => ({
-      التاريخ: t.date,
-      الوصف: t.description,
-      النوع: TYPE_LABEL[t.type],
-      الفئة: catName(t.categoryId),
-      الشقة: t.unitNumber ?? '',
-      'المبلغ (ج.م)': t.amount,
-      الحالة: STATUS_LABEL[t.status],
-    })),
+    rows.map((t) => {
+      const m = txMeta[t.id];
+      return {
+        التاريخ: t.date,
+        الوصف: t.description,
+        النوع: TYPE_LABEL[t.type],
+        الفئة: catName(t.categoryId),
+        الشقة: t.unitNumber ?? '',
+        'المبلغ (ج.م)': t.amount,
+        الحالة: STATUS_LABEL[t.status],
+        'رقم الإيصال': m?.receiptNumber ?? '',
+        'طريقة الدفع': m?.paymentMethod ? PAYMENT_METHOD_LABEL[m.paymentMethod] : '',
+        'الخزينة / الوعاء': m?.vault ? VAULT_LABEL[m.vault] : '',
+        'المرجع': m?.referenceCode ?? '',
+      };
+    }),
   );
   // BOM so Excel opens Arabic text correctly
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+export function exportAuditLogCsv(logs: AuditLogEntry[], fileName = 'سجل-الأحداث.csv') {
+  const csv = Papa.unparse(
+    logs.map((l) => ({
+      التوقيت: new Date(l.createdAt).toLocaleString('ar-EG'),
+      المنفذ: l.actorName,
+      الصفة: l.actorRole,
+      الحدث: l.action,
+      الهدف: l.target,
+      التفاصيل: l.details,
+    })),
+  );
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
   document.body.appendChild(a);
@@ -37,6 +71,8 @@ interface JsonBackup {
   transactions?: Transaction[];
   announcements?: Announcement[];
   units?: Unit[];
+  opsData?: Record<string, BuildingOpsData>;
+  unitStorage?: ReturnType<typeof exportUnitStorageSnapshot>;
 }
 
 /** Full JSON backup (without file blobs) to restore locally or migrate. */
@@ -50,6 +86,8 @@ export async function exportJsonBackup() {
     announcements: await db.announcements.toArray(),
     units: await db.units.toArray(),
     attachments: (await db.attachments.toArray()).map(({ blob: _b, ...rest }) => rest),
+    opsData: exportAllOpsData(),
+    unitStorage: exportUnitStorageSnapshot(),
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'نسخة-احتياطية.json' });
@@ -59,7 +97,7 @@ export async function exportJsonBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-/** Restores a JSON backup into the local IndexedDB database. */
+/** Restores a JSON backup into the local IndexedDB database and operational store. */
 export async function importJsonBackup(file: File): Promise<{ transactions: number; units: number }> {
   const raw = await file.text();
   const parsed = JSON.parse(raw) as JsonBackup;
@@ -92,6 +130,8 @@ export async function importJsonBackup(file: File): Promise<{ transactions: numb
       }
     },
   );
+  if (parsed.opsData) importAllOpsData(parsed.opsData);
+  if (parsed.unitStorage) importUnitStorageSnapshot(parsed.unitStorage);
   return { transactions: parsed.transactions.length, units: parsed.units?.length ?? 0 };
 }
 

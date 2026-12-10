@@ -2,7 +2,7 @@ import { api, useQuery } from './data';
 import { supabase } from './data/supabase';
 import { getUnitMetaMap } from './services/arrears';
 import { useSession } from './store/session';
-import type { OccupantType, UnitOccupancy } from './types';
+import type { OccupantType, UnitOccupancy, UnitType } from './types';
 
 export function useBuilding() {
   const id = useSession((s) => s.buildingId);
@@ -26,14 +26,32 @@ export interface ExtendedUnit {
   monthlyFee: number;
   ownerFee: number;
   occupancy: UnitOccupancy;
+  unitType: UnitType;
+  residencyOpeningArrears: number;
+  ownerOpeningArrears: number;
+  ownerName: string;
+  tenantName: string;
+  ownerPhone: string;
+  tenantPhone: string;
+  accessCode: string;
   buildingId: string;
 }
 
-/** One row per unit 1..unitCount, filled from saved area/fee and occupancy/owner-fee metadata. */
+function defaultAccessCode(buildingId: string, unitNumber: string): string {
+  let hash = 0;
+  const src = `${buildingId}:${unitNumber}:techbokra`;
+  for (let i = 0; i < src.length; i++) {
+    hash = (hash * 31 + src.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+}
+
+/** One row per unit 1..unitCount, filled from saved area/fee and extended occupancy/opening/type metadata. */
 export function useUnits(): ExtendedUnit[] {
   const building = useBuilding();
   const saved = useQuery(() => (building ? api.listUnits(building.id) : Promise.resolve([])), [building?.id], []);
-  const metaMap = building ? getUnitMetaMap(building.id) : {};
+  const buildingId = building?.id ?? '';
+  const metaMap = buildingId ? getUnitMetaMap(buildingId) : {};
   return Array.from({ length: building?.unitCount ?? 0 }, (_, i) => {
     const unitNumber = String(i + 1);
     const s = saved.find((u) => u.unitNumber === unitNumber);
@@ -44,7 +62,15 @@ export function useUnits(): ExtendedUnit[] {
       monthlyFee: s?.monthlyFee ?? 0,
       ownerFee: m?.ownerFee ?? 0,
       occupancy: m?.occupancy ?? 'owner_occupied',
-      buildingId: building?.id ?? '',
+      unitType: m?.unitType ?? 'apartment',
+      residencyOpeningArrears: m?.residencyOpeningArrears ?? 0,
+      ownerOpeningArrears: m?.ownerOpeningArrears ?? 0,
+      ownerName: m?.ownerName ?? '',
+      tenantName: m?.tenantName ?? '',
+      ownerPhone: m?.ownerPhone ?? '',
+      tenantPhone: m?.tenantPhone ?? '',
+      accessCode: m?.accessCode || (buildingId ? defaultAccessCode(buildingId, unitNumber) : unitNumber),
+      buildingId,
     };
   });
 }

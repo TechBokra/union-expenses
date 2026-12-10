@@ -4,19 +4,27 @@ import { FilterBar } from '../components/FilterBar';
 import { ImportCsv } from '../components/ImportCsv';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
+import { api } from '../data';
 import { useTransactions } from '../hooks';
 import { useFilters } from '../store/filters';
+import { useSession } from '../store/session';
 
 export function Transactions() {
   const filters = useFilters((s) => s.filters);
-  const rows = useTransactions(filters);
+  const { role, userId } = useSession();
+  const rawRows = useTransactions(filters);
+  const rows =
+    role === 'Contractor' && api.mode === 'local'
+      ? rawRows.filter((t) => t.contractorId === userId)
+      : rawRows;
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   const [importing, setImporting] = useState(false);
+
   return (
     <section>
       <header className="page-head">
         <div>
-          <h1>المعاملات</h1>
+          <h1>{role === 'Contractor' ? 'أعمالي المكلف بها' : 'المعاملات'}</h1>
           <p className="page-head-sub num">{rows.length} معاملة مطابقة</p>
         </div>
         <AdminOnly>

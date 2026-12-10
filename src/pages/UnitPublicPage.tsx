@@ -1,0 +1,283 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ReceiptModal } from '../components/ReceiptModal';
+import { api, useQuery } from '../data';
+import {
+  computeUnitArrears,
+  getBillingStartMonth,
+  getUnitMetaMap,
+} from '../services/arrears';
+import { money } from '../services/export';
+import { useBuildingOps } from '../services/unionOps';
+import {
+  PAYMENT_METHOD_LABEL,
+  UNIT_OCCUPANCY_LABEL,
+  UNIT_TYPE_LABEL,
+  type Transaction,
+} from '../types';
+
+/** Public, read-only unit statement & payment instructions page (no login required, unlocked via unit accessCode). */
+export function UnitPublicPage() {
+  const { buildingId = '', unitNumber = '', code = '' } = useParams();
+  const building = useQuery(() => (buildingId ? api.getBuilding(buildingId) : Promise.resolve(undefined)), [buildingId], undefined);
+  const categories = useQuery(() => api.listCategories(), [], []);
+  const transactions = useQuery(() => (buildingId ? api.listTransactions(buildingId) : Promise.resolve([])), [buildingId], []);
+  const savedUnits = useQuery(() => (buildingId ? api.listUnits(buildingId) : Promise.resolve([])), [buildingId], []);
+  const ops = useBuildingOps(buildingId);
+
+  const [copiedKey, setCopiedKey] = useState('');
+  const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+
+  if (!building) {
+    return (
+      <div className="auth">
+        <div className="panel">
+          <img src="/logo.svg" alt="" className="auth-logo" />
+          <h2>بيانات الوحدة غير متاحة</h2>
+          <p className="muted">تأكد من فتح الرابط على نفس الجهاز أو تواصل مع إدارة العمارة.</p>
+          <Link to="/">الصفحة الرئيسية</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const metaMap = getUnitMetaMap(buildingId);
+  const saved = savedUnits.find((u) => u.unitNumber === unitNumber);
+  const m = metaMap[unitNumber];
+  const month = new Date().toISOString().slice(0, 7);
+
+  const arrears = computeUnitArrears({
+    units: [
+      {
+        buildingId,
+        unitNumber,
+        areaM2: saved?.areaM2 ?? 0,
+        monthlyFee: saved?.monthlyFee ?? 0,
+        ownerFee: m?.ownerFee ?? 0,
+        occupancy: m?.occupancy ?? 'owner_occupied',
+        unitType: m?.unitType ?? 'apartment',
+        residencyOpeningArrears: m?.residencyOpeningArrears ?? 0,
+        ownerOpeningArrears: m?.ownerOpeningArrears ?? 0,
+        accessCode: m?.accessCode,
+      },
+    ],
+    transactions,
+    categories,
+    specialAssessments: ops.specialAssessments,
+    targetMonth: month,
+    startMonth: getBillingStartMonth(buildingId),
+  });
+
+  const row = arrears.rows[0];
+  if (!row || row.accessCode.toUpperCase() !== code.toUpperCase()) {
+    return (
+      <div className="auth">
+        <div className="panel">
+          <img src="/logo.svg" alt="" className="auth-logo" />
+          <h2>رمز الوحدة غير صحيح</h2>
+          <p className="muted">يرجى طلب رابط كشف الحساب المحدّث من رئيس الاتحاد أو أمين الصندوق.</p>
+          <Link to="/">الصفحة الرئيسية</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const unitTx = transactions
+    .filter((t) => t.type === 'income' && t.unitNumber === unitNumber)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? '—';
+  const fin = ops.financeConfig;
+
+  async function copy(key: string, value: string) {
+    await navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(''), 1500);
+  }
+
+  return (
+    <div className="shared">
+      <header className="shared-head">
+        <Link to="/" className="pub-brand">
+          اتحاد الشاغلين
+        </Link>
+        <div className="actions no-print">
+          <button type="button" onClick={() => window.print()}>
+            طباعة / حفظ PDF
+          </button>
+          <Link to="/login" className="pub-cta-link">
+            دخول الأعضاء
+          </Link>
+        </div>
+      </header>
+
+      <main className="shared-body">
+        <h1>
+          {building.name} — {UNIT_TYPE_LABEL[row.unitType]} رقم {row.unitNumber}
+        </h1>
+        <p className="muted">
+          {building.address && <>{building.address} · </>}
+          {UNIT_OCCUPANCY_LABEL[row.occupancy]} · الموقف المالي حتى {month}
+        </p>
+
+        <div className="cards" style={{ marginTop: '1rem', marginBottom: '1.25rem' }}>
+          <div className={`card ${row.residencyArrears > 0 ? 'bad' : 'good'}`}>
+            <span>مستحقات الإقامة (الشاغل)</span>
+            <strong className="num">{money(row.residencyArrears)}</strong>
+            <small className="num">الاشتراك الشهري: {money(row.monthlyFee)}</small>
+          </div>
+          <div className={`card ${row.ownerArrears > 0 ? 'warn' : 'good'}`}>
+            <span>مستحقات العمارة (المالك)</span>
+            <strong className="num">{money(row.ownerArrears)}</strong>
+            <small className="num">المساهمة الشهرية: {money(row.ownerFee)}</small>
+          </div>
+          <div className={`card ${row.cumulativeArrears > 0 ? 'bad' : 'good'}`}>
+            <span>إجمالي المستحق للوحدة</span>
+            <strong className="num">{money(row.cumulativeArrears)}</strong>
+            <small>
+              {row.overdueMonths > 0 ? `عن ${row.overdueMonths} شهور` : 'خالص السداد'}
+            </small>
+          </div>
+          <div className="card">
+            <span>المدفوع هذا الشهر</span>
+            <strong className="num">{money(row.paidThisMonth)}</strong>
+            <small className="num">الإجمالي المسدّد: {money(row.totalPaid)}</small>
+          </div>
+        </div>
+
+        {(fin.instapayHandle || fin.vodafoneCashNumber || fin.bankAccountInfo) && (
+          <div className="panel inline">
+            <h3 style={{ marginTop: 0 }}>بيانات السداد الرسمية للعمارة</h3>
+            <div className="grid4">
+              {fin.instapayHandle && (
+                <div>
+                  <span className="small muted">إنستاباي (InstaPay)</span>
+                  <div className="actions" style={{ marginTop: '0.25rem' }}>
+                    <strong dir="ltr" className="mono">
+                      {fin.instapayHandle}
+                    </strong>
+                    <button type="button" className="link" onClick={() => copy('ip', fin.instapayHandle)}>
+                      {copiedKey === 'ip' ? 'تم النسخ ✓' : 'نسخ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {fin.vodafoneCashNumber && (
+                <div>
+                  <span className="small muted">محفظة إلكترونية</span>
+                  <div className="actions" style={{ marginTop: '0.25rem' }}>
+                    <strong dir="ltr" className="mono">
+                      {fin.vodafoneCashNumber}
+                    </strong>
+                    <button type="button" className="link" onClick={() => copy('vc', fin.vodafoneCashNumber)}>
+                      {copiedKey === 'vc' ? 'تم النسخ ✓' : 'نسخ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {fin.bankAccountInfo && (
+                <div>
+                  <span className="small muted">تحويل بنكي</span>
+                  <div className="actions" style={{ marginTop: '0.25rem' }}>
+                    <strong>{fin.bankAccountInfo}</strong>
+                    <button type="button" className="link" onClick={() => copy('bk', fin.bankAccountInfo)}>
+                      {copiedKey === 'bk' ? 'تم النسخ ✓' : 'نسخ'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <p className="small muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+              بعد التحويل يمكنك إرسال صورة الإيصال عبر واتساب لإدارة العمارة ({building.adminContact || 'رئيس الاتحاد'}) لتحديث الإيصال برقم مرجعي.
+            </p>
+          </div>
+        )}
+
+        {ops.specialAssessments.some((sa) => (sa.perUnit[unitNumber] ?? 0) > 0) && (
+          <>
+            <h3>مطالبات استثنائية معتمدة على المالك</h3>
+            <div className="table-wrap" style={{ marginBottom: '1.25rem' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>البيان</th>
+                    <th className="num">النصيب المستحق</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ops.specialAssessments
+                    .filter((sa) => (sa.perUnit[unitNumber] ?? 0) > 0)
+                    .map((sa) => (
+                      <tr key={sa.id}>
+                        <td className="num">{sa.date}</td>
+                        <td>{sa.title}</td>
+                        <td className="num">{money(sa.perUnit[unitNumber] ?? 0)}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <h3>سجل مدفوعات وإيصالات الوحدة ({unitTx.length})</h3>
+        {unitTx.length ? (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>رقم الإيصال</th>
+                  <th>البيان</th>
+                  <th>الصندوق</th>
+                  <th>الطريقة</th>
+                  <th className="num">المبلغ</th>
+                  <th className="no-print">الإيصال</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unitTx.map((t) => {
+                  const meta = ops.txMeta[t.id];
+                  return (
+                    <tr key={t.id}>
+                      <td className="num">{t.date}</td>
+                      <td dir="ltr" className="mono small">
+                        {meta?.receiptNumber ?? '—'}
+                      </td>
+                      <td>{t.description}</td>
+                      <td>{catName(t.categoryId)}</td>
+                      <td className="small">
+                        {meta?.paymentMethod ? PAYMENT_METHOD_LABEL[meta.paymentMethod] : 'كاش'}
+                      </td>
+                      <td className="num">{money(t.amount)}</td>
+                      <td className="no-print">
+                        <button type="button" className="quick-pay-btn" onClick={() => setReceiptTx(t)}>
+                          عرض إيصال QR
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state">
+            <p>لا توجد مدفوعات مسجّلة لهذه الوحدة حتى الآن.</p>
+          </div>
+        )}
+      </main>
+
+      {receiptTx && (
+        <ReceiptModal
+          tx={receiptTx}
+          meta={ops.txMeta[receiptTx.id]}
+          building={building}
+          categoryName={catName(receiptTx.categoryId)}
+          unitAccessCode={row.accessCode}
+          onClose={() => setReceiptTx(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,8 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useAttachments, useCategories, useContractors, useUnits } from '../hooks';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
+import { defaultVaultForMethod, getBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
-import type { Transaction, TxStatus, TxType } from '../types';
+import {
+  PAYMENT_METHOD_LABEL,
+  VAULT_LABEL,
+  type PaymentMethod,
+  type Transaction,
+  type TxStatus,
+  type TxType,
+  type VaultType,
+} from '../types';
 
 interface Props {
   initial?: Transaction;
@@ -18,6 +27,8 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const existing = useAttachments(initial?.id ?? '');
   const contractors = useContractors();
   const units = useUnits();
+  const initialMeta = initial ? getBuildingOps(buildingId).txMeta[initial.id] : undefined;
+
   const [form, setForm] = useState<TxInput>(
     initial ?? {
       buildingId,
@@ -30,6 +41,9 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
       createdBy: userId,
     },
   );
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initialMeta?.paymentMethod ?? 'cash');
+  const [vault, setVault] = useState<VaultType>(initialMeta?.vault ?? 'cash_drawer');
+  const [referenceCode, setReferenceCode] = useState(initialMeta?.referenceCode ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,11 +54,23 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
     setError('');
     setBusy(true);
     try {
+      const meta = {
+        paymentMethod,
+        vault,
+        referenceCode: referenceCode.trim() || undefined,
+      };
       if (initial) {
         const { id: _id, createdAt: _c, ...rest } = form as Transaction;
-        await updateTransaction(initial.id, rest, files);
+        await updateTransaction(initial.id, rest, files, meta);
       } else {
-        await addTransaction({ ...form, categoryId: form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations') }, files);
+        await addTransaction(
+          {
+            ...form,
+            categoryId: form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations'),
+          },
+          files,
+          meta,
+        );
       }
       onClose();
     } catch (err) {
@@ -86,8 +112,11 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             />
           </label>
           <label>
-            الفئة
-            <select value={form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations')} onChange={(e) => patch({ categoryId: e.target.value })}>
+            الفئة / الصندوق
+            <select
+              value={form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations')}
+              onChange={(e) => patch({ categoryId: e.target.value })}
+            >
               {list.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -103,13 +132,44 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             </select>
           </label>
           <label>
-            رقم الشقة (اختياري)
+            رقم الوحدة (اختياري)
             <input list="tx-units-list" value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
             <datalist id="tx-units-list">
               {units.map((u) => (
                 <option key={u.unitNumber} value={u.unitNumber} />
               ))}
             </datalist>
+          </label>
+          <label>
+            طريقة الدفع / الصرف
+            <select
+              value={paymentMethod}
+              onChange={(e) => {
+                const m = e.target.value as PaymentMethod;
+                setPaymentMethod(m);
+                if (!initial) setVault(defaultVaultForMethod(m));
+              }}
+            >
+              {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((k) => (
+                <option key={k} value={k}>
+                  {PAYMENT_METHOD_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            الخزينة / الوعاء المالي
+            <select value={vault} onChange={(e) => setVault(e.target.value as VaultType)}>
+              {(Object.keys(VAULT_LABEL) as VaultType[]).map((k) => (
+                <option key={k} value={k}>
+                  {VAULT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            رقم المرجع البنكي / التحويل (اختياري)
+            <input dir="ltr" placeholder="مثال: IP-123456" value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} />
           </label>
           {contractors.length > 0 && (
             <label>
