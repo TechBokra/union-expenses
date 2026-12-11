@@ -22,6 +22,8 @@ import {
   markPaymentRequestApproved,
   rejectPaymentRequest,
   useBuildingOps,
+  opsAreRemote,
+  sendArrearsReminders,
 } from '../services/unionOps';
 import { useSession } from '../store/session';
 import {
@@ -107,6 +109,23 @@ export function Payments() {
 
   const pendingRequests = ops.paymentRequests.filter((r) => r.status === 'pending');
   const shownRequests = showAllRequests ? ops.paymentRequests : pendingRequests;
+
+  const [reminding, setReminding] = useState(false);
+  const [reminderMsg, setReminderMsg] = useState('');
+  async function remindLate() {
+    const late = arrears.rows.filter((r) => r.cumulativeArrears > 0);
+    if (!confirm(`إرسال تذكير داخل التطبيق لـ ${late.length} وحدة عليها متأخرات؟`)) return;
+    setReminding(true);
+    setReminderMsg('');
+    try {
+      const n = await sendArrearsReminders(buildingId, late);
+      setReminderMsg(`تم إرسال ${n} تذكير ✅`);
+    } catch (e) {
+      setReminderMsg(`تعذّر الإرسال: ${(e as Error).message}`);
+    } finally {
+      setReminding(false);
+    }
+  }
 
   function handleStartChange(val: string) {
     setBillingStartMonth(buildingId, val);
@@ -454,6 +473,16 @@ export function Payments() {
           </button>
         </div>
       </div>
+      {opsAreRemote && arrears.rows.some((r) => r.cumulativeArrears > 0) && (
+        <AdminOnly>
+          <p style={{ margin: '0.5rem 0' }}>
+            <button type="button" disabled={reminding} onClick={remindLate}>
+              🔔 إرسال تذكير داخل التطبيق لكل الوحدات المتأخرة ({arrears.rows.filter((r) => r.cumulativeArrears > 0).length})
+            </button>{' '}
+            {reminderMsg && <span className="muted">{reminderMsg}</span>}
+          </p>
+        </AdminOnly>
+      )}
 
       {visibleRows.length ? (
         <div className="table-wrap">

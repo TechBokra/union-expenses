@@ -229,9 +229,9 @@ type ListKey =
   | 'auditLogs';
 
 const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number; omit?: string[] }[] = [
-  { key: 'paymentRequests', table: 'payment_requests', order: 'created_at' },
+  { key: 'paymentRequests', table: 'payment_requests', order: 'created_at', omit: ['proofDataUrl'] },
   { key: 'specialAssessments', table: 'special_assessments', order: 'created_at' },
-  { key: 'maintenanceTickets', table: 'maintenance_tickets', order: 'created_at' },
+  { key: 'maintenanceTickets', table: 'maintenance_tickets', order: 'created_at', omit: ['photoDataUrl'] },
   { key: 'serviceContacts', table: 'service_contacts' },
   { key: 'boardMembers', table: 'board_members' },
   { key: 'meetingDecisions', table: 'meeting_decisions', order: 'created_at', omit: ['votes'] },
@@ -305,6 +305,7 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
   LIST_TABLES.forEach((t, i) => {
     (data[t.key] as unknown[]) = lists[i].map((r) => fromRow(r));
   });
+  await attachSignedImageUrls(data);
   const voteRows = (check(votes) ?? []) as Row[];
   data.meetingDecisions = data.meetingDecisions.map((d) => ({
     ...d,
@@ -387,6 +388,58 @@ async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
   }
 }
 
+const BUCKET = 'attachments';
+
+async function uploadDataUrl(path: string, dataUrl: string) {
+  const blob = await (await fetch(dataUrl)).blob();
+  check(await supabase!.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg' }));
+}
+
+/** Turns stored picture paths into short-lived links the page can show. */
+async function attachSignedImageUrls(data: BuildingOpsData) {
+  const items = [
+    ...data.paymentRequests.map((r) => ({ path: (r as { proofPath?: string }).proofPath, set: (u: string) => (r.proofDataUrl = u) })),
+    ...data.maintenanceTickets.map((m) => ({ path: (m as { photoPath?: string }).photoPath, set: (u: string) => (m.photoDataUrl = u) })),
+  ].filter((x): x is { path: string; set: (u: string) => string } => !!x.path);
+  if (!items.length) return;
+  const { data: signed } = await supabase!.storage.from(BUCKET).createSignedUrls(items.map((x) => x.path), 3600);
+  for (const sgn of signed ?? []) {
+    if (!sgn.signedUrl) continue;
+    for (const x of items) if (x.path === sgn.path) x.set(sgn.signedUrl);
+  }
+}
+
+/** Supabase only: an in-app notification to one unit (or the whole building when unitNumber is empty). */
+export async function sendInAppNotification(buildingId: string, unitNumber: string | undefined, title: string, body: string) {
+  if (!opsAreRemote) return;
+  check(await supabase!.from('notifications').insert({ building_id: buildingId, unit_number: unitNumber || null, title, body }));
+  invalidate();
+}
+
+/** Supabase only: one reminder per unit that owes money. Returns how many were sent. */
+export async function sendArrearsReminders(
+  buildingId: string,
+  rows: { unitNumber: string; cumulativeArrears: number; overdueMonths: number }[],
+): Promise<number> {
+  if (!opsAreRemote) return 0;
+  const late = rows.filter((r) => r.cumulativeArrears > 0);
+  if (!late.length) return 0;
+  check(
+    await supabase!.from('notifications').insert(
+      late.map((r) => ({
+        building_id: buildingId,
+        unit_number: r.unitNumber,
+        title: 'تذكير بسداد المستحقات',
+        body: `على وحدتك رقم ${r.unitNumber} مستحقات متأخرة قدرها ${r.cumulativeArrears.toLocaleString('ar-EG')} ج.م${
+          r.overdueMonths > 0 ? ` عن ${r.overdueMonths} شهر` : ''
+        }. يمكنك السداد وإرسال إثبات التحويل من صفحة «بيتي».`,
+      })),
+    ),
+  );
+  invalidate();
+  return late.length;
+}
+
 /** Saves changes in order, one batch at a time per building. */
 function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData) {
   const before = remoteSaves.get(buildingId) ?? Promise.resolve();
@@ -457,6 +510,20 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
       if (!old) inserts.push({ ...strip(item), building_id: buildingId });
       else if (t.key !== 'auditLogs' && changed(strip(old), strip(item))) {
         check(await sb.from(t.table).update(strip(item)).eq('id', item.id));
+      }
+    }
+    // Pictures go to Storage; the row keeps only the file path.
+    if (t.key === 'paymentRequests' || t.key === 'maintenanceTickets') {
+      const isProof = t.key === 'paymentRequests';
+      for (const r of inserts) {
+        const item = after.find((x) => x.id === r.id) as { proofDataUrl?: string; photoDataUrl?: string } | undefined;
+        const dataUrl = isProof ? item?.proofDataUrl : item?.photoDataUrl;
+        if (!dataUrl?.startsWith('data:')) continue;
+        const path = isProof
+          ? `${buildingId}/_proofs/${r.unit_number}/${r.id}`
+          : `${buildingId}/_tickets/${r.id}`;
+        await uploadDataUrl(path, dataUrl);
+        r[isProof ? 'proof_path' : 'photo_path'] = path;
       }
     }
     if (t.key === 'paymentRequests') {
@@ -644,6 +711,15 @@ export function markPaymentRequestApproved(
   transactionId: string,
   actor: { name: string; role: string },
 ) {
+  const approved = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
+  if (approved) {
+    void sendInAppNotification(
+      buildingId,
+      approved.unitNumber,
+      'تم اعتماد دفعتك ✅',
+      `تم اعتماد تحويل بمبلغ ${approved.amount} ج.م عن شهر ${approved.month}، ورقم الإيصال ${receiptNumber}.`,
+    ).catch((e) => console.error(e));
+  }
   updateBuildingOps(buildingId, (cur) => {
     const req = cur.paymentRequests.find((r) => r.id === reqId);
     return {
@@ -676,6 +752,15 @@ export function rejectPaymentRequest(
   reason: string,
   actor: { name: string; role: string },
 ) {
+  const rejected = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
+  if (rejected) {
+    void sendInAppNotification(
+      buildingId,
+      rejected.unitNumber,
+      'لم يتم اعتماد التحويل',
+      `تحويل بمبلغ ${rejected.amount} ج.م عن شهر ${rejected.month} لم يُعتمد: ${reason.trim() || 'لم يتم التحقق من التحويل'}. تواصل مع إدارة العمارة أو أرسل إثباتًا جديدًا.`,
+    ).catch((e) => console.error(e));
+  }
   updateBuildingOps(buildingId, (cur) => {
     const req = cur.paymentRequests.find((r) => r.id === reqId);
     return {
