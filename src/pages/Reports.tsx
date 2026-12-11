@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FilterBar } from '../components/FilterBar';
 import { MonthlyChart } from '../components/MonthlyChart';
 import { ReceiptModal } from '../components/ReceiptModal';
@@ -254,6 +255,9 @@ export function Reports() {
           <>
             <div className="section-head" style={{ marginTop: 0 }}>
               <h3 style={{ margin: 0 }}>التقرير السنوي والحساب الختامي لعام {year}</h3>
+              <Link className="button no-print" to={`/general-assembly?year=${year}`}>
+                تقرير الجمعية العمومية
+              </Link>
               <label className="no-print" style={{ flexDirection: 'row', alignItems: 'center', width: 'auto' }}>
                 السنة
                 <select value={year} onChange={(e) => setYear(e.target.value)} style={{ width: 'auto' }}>

@@ -9,10 +9,14 @@ import { useCanInspectAll, useSession } from './store/session';
 // Each screen loads only when it is opened, so the first page shows up faster on phones.
 const BuildingPage = lazy(() => import('./pages/BuildingPage').then((m) => ({ default: m.BuildingPage })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const GeneralAssembly = lazy(() => import('./pages/GeneralAssembly').then((m) => ({ default: m.GeneralAssembly })));
+const Portfolio = lazy(() => import('./pages/Portfolio').then((m) => ({ default: m.Portfolio })));
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })));
 const MyHome = lazy(() => import('./pages/MyHome').then((m) => ({ default: m.MyHome })));
 const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.Notifications })));
 const Payments = lazy(() => import('./pages/Payments').then((m) => ({ default: m.Payments })));
+const Pricing = lazy(() => import('./pages/Pricing').then((m) => ({ default: m.Pricing })));
+const PlatformAdmin = lazy(() => import('./pages/PlatformAdmin').then((m) => ({ default: m.PlatformAdmin })));
 const Policy = lazy(() => import('./pages/Policy').then((m) => ({ default: m.Policy })));
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
@@ -52,6 +56,7 @@ export default function App() {
         <Route path="how-it-works" element={<Landing />} />
         <Route path="about" element={<Landing />} />
         <Route path="policy" element={<Policy />} />
+        <Route path="pricing" element={<Pricing />} />
         <Route path="r/:token" element={<SharedReport />} />
         <Route path="unit/:buildingId/:unitNumber/:code" element={<UnitPublicPage />} />
         <Route path="login" element={<ResidentLogin />} />
@@ -63,6 +68,9 @@ export default function App() {
           <Route path="payments" element={<InspectRoute><Payments /></InspectRoute>} />
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="general-assembly" element={<InspectRoute><GeneralAssembly /></InspectRoute>} />
+          <Route path="portfolio" element={<Portfolio />} />
+          <Route path="platform" element={<PlatformAdmin />} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
           <Route path="notifications" element={<Notifications />} />
         </Route>

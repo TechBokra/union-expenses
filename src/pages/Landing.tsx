@@ -14,7 +14,7 @@ const FEATURES = [
   },
   {
     num: '02',
-    title: 'مجاني 100% + بدون إجبار على تحميل تطبيق',
+    title: 'مجاني لعمارة واحدة + بدون إجبار على تحميل تطبيق',
     text: 'يعمل فوراً من المتصفح على الجوال والكمبيوتر، مع رابط كشف حساب وسداد سريع للوحدة عبر واتساب دون اشتراكات شهرية أو رسوم SMS.',
   },
   {
@@ -54,6 +54,7 @@ export function PublicHeader() {
       <nav aria-label="التنقل العام">
         <Link to="/features">المميزات</Link>
         <Link to="/how-it-works">آلية العمل</Link>
+        <Link to="/pricing">الباقات</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/about">عن تيك بكرة</Link>
       </nav>
@@ -68,9 +69,10 @@ export function PublicFooter() {
   return (
     <footer className="pub-foot">
       <div>
-        <strong>اتحاد الشاغلين</strong> · إصدار مجاني 100% من TechBokra
+        <strong>اتحاد الشاغلين</strong> · مجاني لعمارة واحدة من TechBokra
       </div>
       <div className="pub-foot-links">
+        <Link to="/pricing">الباقات</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/login">دخول السكان</Link>
         <Link to="/admin">دخول الإدارة</Link>
@@ -94,7 +96,7 @@ export function Landing() {
       <PublicHeader />
       <section className="pub-hero">
         <div className="pub-hero-copy">
-          <span className="pub-kicker">مجاني بالكامل 100% · دون اشتراكات أو قيود</span>
+          <span className="pub-kicker">مجاني لعمارة واحدة · باقات للشركات ومديري أكتر من عمارة</span>
           <h1>حسابات عمارتك واضحة بين الساكن والمالك</h1>
           <p>
             منصة عربية منضبطة لإدارة اتحاد الشاغلين تعمل مباشرة من المتصفح: تفصل صندوق الإقامة عن صندوق الملاك، تصدر إيصالات
@@ -156,7 +158,7 @@ export function Landing() {
               الخفيف. من التخطيط والتصميم وحتى التنفيذ والدعم المستمر.
             </p>
             <p className="pub-lead start">
-              «اتحاد الشاغلين» إصدار مجاني من تيك بكرة لمساعدة اتحادات الشاغلين على إدارة موارد العمارة بشفافية. اقرأ{' '}
+              «اتحاد الشاغلين» من تيك بكرة، مجاني لعمارة واحدة، لمساعدة اتحادات الشاغلين على إدارة موارد العمارة بشفافية. اقرأ{' '}
               <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
             </p>
           </div>
