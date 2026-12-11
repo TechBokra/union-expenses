@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { OccupantType, Role } from '../types';
-import { SEED_BUILDING_ID } from '../seed';
 
 /**
  * Local mode: no login, the role switcher only hides admin buttons (demo).
@@ -35,7 +34,7 @@ export const useSession = create<SessionState>()(
       userId: 'u-admin',
       role: 'UnionAdmin',
       isAuditor: false,
-      buildingId: SEED_BUILDING_ID,
+      buildingId: 'b-1', // demo building id in local mode (see seed.ts)
       name: '',
       buildings: [],
       setRole: (role, asAuditor = false) =>

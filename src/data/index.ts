@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { Api } from './api';
-import { localApi } from './localApi';
 import { supabase } from './supabase';
 import { makeSupabaseApi } from './supabaseApi';
 
-export const api: Api = supabase ? makeSupabaseApi(supabase) : localApi;
+/** Local (demo) mode loads IndexedDB code only when it is used, so the online app stays small. */
+const SUPABASE_ONLY = new Set(['buildingPhotoUrl', 'uploadBuildingPhoto']);
+const lazyLocalApi = new Proxy({} as Api, {
+  get(_t, key: string) {
+    if (key === 'mode') return 'local';
+    if (SUPABASE_ONLY.has(key) || key === 'then') return undefined;
+    return async (...args: unknown[]) => {
+      const { localApi } = await import('./localApi');
+      return (localApi as unknown as Record<string, (...a: unknown[]) => unknown>)[key](...args);
+    };
+  },
+});
+
+export const api: Api = supabase ? makeSupabaseApi(supabase) : lazyLocalApi;
 
 /** Bumped after every write so all open queries refetch. */
 const useVersion = create<{ v: number; bump: () => void }>()((set) => ({ v: 0, bump: () => set((s) => ({ v: s.v + 1 })) }));

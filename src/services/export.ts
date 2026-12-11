@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import { db } from '../db';
 import type { Announcement, AuditLogEntry, Building, ExpenseCategory, Transaction, Unit, User } from '../types';
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, VAULT_LABEL } from '../types';
 import { exportUnitStorageSnapshot, importUnitStorageSnapshot } from './arrears';
@@ -77,6 +76,7 @@ interface JsonBackup {
 
 /** Full JSON backup (without file blobs) to restore locally or migrate. */
 export async function exportJsonBackup() {
+  const { db } = await import('../db');
   const data = {
     exportedAt: new Date().toISOString(),
     buildings: await db.buildings.toArray(),
@@ -99,6 +99,7 @@ export async function exportJsonBackup() {
 
 /** Restores a JSON backup into the local IndexedDB database and operational store. */
 export async function importJsonBackup(file: File): Promise<{ transactions: number; units: number }> {
+  const { db } = await import('../db');
   const raw = await file.text();
   const parsed = JSON.parse(raw) as JsonBackup;
   if (!parsed || !Array.isArray(parsed.buildings) || !Array.isArray(parsed.transactions)) {

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../data';
 import { supabase } from '../data/supabase';
@@ -117,6 +117,27 @@ const CONTRACTOR_LINKS: NavItem[] = [
 export const linksFor = (role: Role, isAuditor = false): NavItem[] =>
   role === 'UnionAdmin' || isAuditor ? ADMIN_LINKS : role === 'Contractor' ? CONTRACTOR_LINKS : MEMBER_LINKS;
 
+/** Shown while the phone has no internet: what's on screen stays readable, but changes can't be saved. */
+function OfflineBanner() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  if (online) return null;
+  return (
+    <p className="error no-print" role="status" style={{ margin: '0 0 1rem' }}>
+      أنت غير متصل بالإنترنت الآن. تقدر تتصفح، لكن أي تعديل مش هيتحفظ لحد ما النت يرجع.
+    </p>
+  );
+}
+
 export function Layout(): ReactNode {
   const building = useBuilding();
   const photo = useBuildingPhoto();
@@ -224,7 +245,10 @@ export function Layout(): ReactNode {
         </footer>
       </aside>
       <main>
-        <Outlet />
+        <OfflineBanner />
+        <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );
