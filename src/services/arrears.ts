@@ -1,4 +1,5 @@
 import type { ExpenseCategory, SpecialAssessment, Transaction, Unit, UnitOccupancy, UnitType } from '../types';
+import { getBuildingOps, opsAreRemote, updateBuildingOps } from './unionOps';
 
 export type MonthPayState = 'paid' | 'partial' | 'unpaid' | 'unset';
 
@@ -227,7 +228,7 @@ export function computeUnitArrears(params: {
       tenantName: u.tenantName,
       ownerPhone: u.ownerPhone,
       tenantPhone: u.tenantPhone,
-      accessCode: u.accessCode || deterministicUnitCode(u.buildingId, u.unitNumber),
+      accessCode: u.accessCode || (opsAreRemote ? '' : deterministicUnitCode(u.buildingId, u.unitNumber)),
     };
   });
 
@@ -266,6 +267,10 @@ const STORAGE_PHONES_KEY = 'union-unit-phones';
 const STORAGE_META_KEY = 'union-unit-meta';
 
 export function getBillingStartMonth(buildingId: string): string {
+  if (opsAreRemote) {
+    const ym = getBuildingOps(buildingId).billingStart;
+    return isValidMonth(ym) ? ym : '';
+  }
   try {
     const map = JSON.parse(localStorage.getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
     return isValidMonth(map[buildingId]) ? map[buildingId] : '';
@@ -275,6 +280,10 @@ export function getBillingStartMonth(buildingId: string): string {
 }
 
 export function setBillingStartMonth(buildingId: string, ym: string) {
+  if (opsAreRemote) {
+    updateBuildingOps(buildingId, (cur) => ({ ...cur, billingStart: isValidMonth(ym) ? ym : '' }));
+    return;
+  }
   try {
     const map = JSON.parse(localStorage.getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
     if (isValidMonth(ym)) map[buildingId] = ym;
@@ -286,6 +295,7 @@ export function setBillingStartMonth(buildingId: string, ym: string) {
 }
 
 export function getUnitMetaMap(buildingId: string): Record<string, UnitMeta> {
+  if (opsAreRemote) return getBuildingOps(buildingId).unitMeta;
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
     return all[buildingId] ?? {};
@@ -295,6 +305,16 @@ export function getUnitMetaMap(buildingId: string): Record<string, UnitMeta> {
 }
 
 export function saveUnitMetaMap(buildingId: string, meta: Record<string, UnitMeta>) {
+  if (opsAreRemote) {
+    // Access codes are created by the server; keep the ones we already have.
+    updateBuildingOps(buildingId, (cur) => ({
+      ...cur,
+      unitMeta: Object.fromEntries(
+        Object.entries(meta).map(([unit, m]) => [unit, { ...m, accessCode: cur.unitMeta[unit]?.accessCode }]),
+      ),
+    }));
+    return;
+  }
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
     all[buildingId] = meta;
@@ -305,6 +325,7 @@ export function saveUnitMetaMap(buildingId: string, meta: Record<string, UnitMet
 }
 
 export function getUnitPhones(buildingId: string): Record<string, string> {
+  if (opsAreRemote) return getBuildingOps(buildingId).unitPhones;
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
     return all[buildingId] ?? {};
@@ -314,6 +335,15 @@ export function getUnitPhones(buildingId: string): Record<string, string> {
 }
 
 export function setUnitPhone(buildingId: string, unitNumber: string, phone: string) {
+  if (opsAreRemote) {
+    updateBuildingOps(buildingId, (cur) => {
+      const unitPhones = { ...cur.unitPhones };
+      if (phone.trim()) unitPhones[unitNumber] = phone.trim();
+      else delete unitPhones[unitNumber];
+      return { ...cur, unitPhones };
+    });
+    return;
+  }
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
     const current = { ...(all[buildingId] ?? {}) };

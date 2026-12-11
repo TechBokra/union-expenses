@@ -13,6 +13,8 @@ export interface BuildingRef {
   role: Role;
   unitNumber?: string;
   occupantType?: OccupantType;
+  /** Read-only financial auditor of this building. */
+  isAuditor?: boolean;
 }
 
 interface SessionState {
@@ -45,12 +47,12 @@ export const useSession = create<SessionState>()(
       setProfile: ({ userId, name, buildings }) =>
         set((s) => {
           const current = buildings.find((b) => b.id === s.buildingId) ?? buildings[0];
-          return { userId, name, buildings, buildingId: current?.id ?? '', role: current?.role ?? 'Resident', isAuditor: false };
+          return { userId, name, buildings, buildingId: current?.id ?? '', role: current?.role ?? 'Resident', isAuditor: !!current?.isAuditor };
         }),
       switchBuilding: (id) =>
         set((s) => {
           const b = s.buildings.find((x) => x.id === id);
-          return b ? { buildingId: b.id, role: b.role, isAuditor: false } : {};
+          return b ? { buildingId: b.id, role: b.role, isAuditor: !!b.isAuditor } : {};
         }),
     }),
     { name: 'union-session' },

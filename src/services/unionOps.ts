@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react';
 import { invalidate } from '../data';
+import { supabase } from '../data/supabase';
+import type { UnitMeta } from './arrears';
 import type {
   AnnouncementComment,
   AuditLogEntry,
   BoardMemberRecord,
   BoardTitle,
+  Building,
   BuildingFinanceConfig,
+  ExpenseCategory,
   MaintenanceTicket,
   MeetingDecision,
   PaymentMethod,
   PaymentRequest,
   ServiceContact,
   SpecialAssessment,
+  Transaction,
   TxMeta,
   VaultType,
 } from '../types';
@@ -30,6 +35,12 @@ export interface BuildingOpsData {
   meetingDecisions: MeetingDecision[];
   announcementComments: AnnouncementComment[];
   auditLogs: AuditLogEntry[];
+  /** Per-unit details (owner/tenant, fees, opening arrears, access code). */
+  unitMeta: Record<string, UnitMeta>;
+  /** Main contact phone per unit (WhatsApp reminders). */
+  unitPhones: Record<string, string>;
+  /** First billing month (yyyy-mm) or ''. */
+  billingStart: string;
 }
 
 const OPS_KEY = 'union-ops-data-v1';
@@ -64,6 +75,9 @@ function emptyBuildingOps(): BuildingOpsData {
     meetingDecisions: [],
     announcementComments: [],
     auditLogs: [],
+    unitMeta: {},
+    unitPhones: {},
+    billingStart: '',
   };
 }
 
@@ -81,15 +95,15 @@ function writeAllOps(all: Record<string, BuildingOpsData>) {
   } catch {
     /* ignore storage quota errors */
   }
+  emitOpsChanged();
+}
+
+function emitOpsChanged() {
   window.dispatchEvent(new Event('union-ops-changed'));
   invalidate();
 }
 
-export function getBuildingOps(buildingId: string): BuildingOpsData {
-  if (!buildingId) return emptyBuildingOps();
-  const all = readAllOps();
-  const cur = all[buildingId];
-  if (!cur) return emptyBuildingOps();
+function withDefaults(cur: Partial<BuildingOpsData>): BuildingOpsData {
   return {
     ...emptyBuildingOps(),
     ...cur,
@@ -104,20 +118,42 @@ export function getBuildingOps(buildingId: string): BuildingOpsData {
   };
 }
 
-function updateBuildingOps(buildingId: string, updater: (cur: BuildingOpsData) => BuildingOpsData) {
+/** True when the app runs on Supabase: ops data lives in the database, shared by every device. */
+export const opsAreRemote = !!supabase;
+
+export function getBuildingOps(buildingId: string): BuildingOpsData {
+  if (!buildingId) return emptyBuildingOps();
+  if (opsAreRemote) {
+    const cur = remoteCache.get(buildingId);
+    if (!cur) void loadRemoteOps(buildingId);
+    return cur ?? emptyBuildingOps();
+  }
+  const cur = readAllOps()[buildingId];
+  return cur ? withDefaults(cur) : emptyBuildingOps();
+}
+
+/** Applies a change. Locally it is saved in this browser; on Supabase it is shown at once and saved to the database. */
+export function updateBuildingOps(buildingId: string, updater: (cur: BuildingOpsData) => BuildingOpsData) {
   if (!buildingId) return;
+  if (opsAreRemote) {
+    const prev = getBuildingOps(buildingId);
+    const next = updater(prev);
+    remoteCache.set(buildingId, next);
+    emitOpsChanged();
+    queueRemoteSave(buildingId, prev, next);
+    return;
+  }
   const all = readAllOps();
-  const cur = getBuildingOps(buildingId);
-  all[buildingId] = updater(cur);
+  all[buildingId] = updater(getBuildingOps(buildingId));
   writeAllOps(all);
 }
 
 export function exportAllOpsData(): Record<string, BuildingOpsData> {
-  return readAllOps();
+  return opsAreRemote ? Object.fromEntries(remoteCache) : readAllOps();
 }
 
 export function importAllOpsData(data: Record<string, BuildingOpsData>) {
-  if (!data || typeof data !== 'object') return;
+  if (!data || typeof data !== 'object' || opsAreRemote) return;
   writeAllOps(data);
 }
 
@@ -126,10 +162,325 @@ export function useBuildingOps(buildingId: string): BuildingOpsData {
   useEffect(() => {
     const sync = () => setData(getBuildingOps(buildingId));
     sync();
+    // On Supabase, refresh when the screen opens and when the user comes back to the tab,
+    // so an admin sees new payment proofs and tickets sent from residents' phones.
+    const refresh = () => {
+      if (opsAreRemote && buildingId && document.visibilityState === 'visible') void loadRemoteOps(buildingId, true);
+    };
+    refresh();
     window.addEventListener('union-ops-changed', sync);
-    return () => window.removeEventListener('union-ops-changed', sync);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = opsAreRemote ? window.setInterval(refresh, 60_000) : 0;
+    return () => {
+      window.removeEventListener('union-ops-changed', sync);
+      document.removeEventListener('visibilitychange', refresh);
+      if (timer) window.clearInterval(timer);
+    };
   }, [buildingId]);
   return data;
+}
+
+/* ---------- Supabase storage for ops data ---------- */
+const remoteCache = new Map<string, BuildingOpsData>();
+const remoteLoads = new Map<string, Promise<void>>();
+const remoteLoadedAt = new Map<string, number>();
+const remoteSaves = new Map<string, Promise<void>>();
+
+/** Forget everything cached (on sign-in / sign-out). */
+export function resetRemoteOps() {
+  remoteCache.clear();
+  remoteLoadedAt.clear();
+}
+
+type Row = Record<string, unknown>;
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const camel = (k: string) => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate']);
+
+/** App object -> table row (camelCase -> snake_case; drops undefined and empty dates). */
+function toRow(obj: object, omit: string[] = []): Row {
+  const row: Row = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || omit.includes(k)) continue;
+    if (v === '' && DATE_KEYS.has(k)) continue;
+    row[snake(k)] = v;
+  }
+  return row;
+}
+
+/** Table row -> app object (snake_case -> camelCase; null -> missing). */
+function fromRow<T>(row: Row, omit: string[] = []): T {
+  const obj: Row = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (v === null || omit.includes(k)) continue;
+    obj[camel(k)] = v;
+  }
+  return obj as T;
+}
+
+type ListKey =
+  | 'paymentRequests'
+  | 'specialAssessments'
+  | 'maintenanceTickets'
+  | 'serviceContacts'
+  | 'boardMembers'
+  | 'meetingDecisions'
+  | 'announcementComments'
+  | 'auditLogs';
+
+const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number; omit?: string[] }[] = [
+  { key: 'paymentRequests', table: 'payment_requests', order: 'created_at' },
+  { key: 'specialAssessments', table: 'special_assessments', order: 'created_at' },
+  { key: 'maintenanceTickets', table: 'maintenance_tickets', order: 'created_at' },
+  { key: 'serviceContacts', table: 'service_contacts' },
+  { key: 'boardMembers', table: 'board_members' },
+  { key: 'meetingDecisions', table: 'meeting_decisions', order: 'created_at', omit: ['votes'] },
+  { key: 'announcementComments', table: 'announcement_comments', order: 'created_at' },
+  // Append-only: never updated or deleted from the app.
+  { key: 'auditLogs', table: 'audit_logs', order: 'created_at', limit: 500, omit: ['createdAt'] },
+];
+
+const UNIT_META_KEYS = [
+  'ownerFee',
+  'occupancy',
+  'unitType',
+  'residencyOpeningArrears',
+  'ownerOpeningArrears',
+  'ownerName',
+  'tenantName',
+  'ownerPhone',
+  'tenantPhone',
+] as const;
+
+function check<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+const isUuid = (id: unknown) => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+/** Loads all ops data of a building from Supabase into the cache (once, or again when `force`). */
+export function loadRemoteOps(buildingId: string, force = false): Promise<void> {
+  if (!opsAreRemote || !buildingId) return Promise.resolve();
+  const running = remoteLoads.get(buildingId);
+  if (running) return running;
+  if (!force && remoteCache.has(buildingId)) return Promise.resolve();
+  if (force && Date.now() - (remoteLoadedAt.get(buildingId) ?? 0) < 5_000) return Promise.resolve();
+  const p = fetchRemoteOps(buildingId)
+    .then((data) => {
+      // Don't overwrite changes that are still being saved.
+      if (remoteSaves.has(buildingId)) return;
+      remoteCache.set(buildingId, data);
+      remoteLoadedAt.set(buildingId, Date.now());
+      emitOpsChanged();
+    })
+    .catch((e) => console.error('ops load failed', e))
+    .finally(() => remoteLoads.delete(buildingId));
+  remoteLoads.set(buildingId, p);
+  return p;
+}
+
+async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
+  const sb = supabase!;
+  // Admins: make sure every unit has a row with a random private access code. Fails quietly for non-admins.
+  const ensure = await sb.rpc('ensure_unit_details', { p_building: buildingId });
+  const isAdmin = !ensure.error;
+
+  const lists = await Promise.all(
+    LIST_TABLES.map(async (t) => {
+      let q = sb.from(t.table).select('*').eq('building_id', buildingId);
+      if (t.order) q = q.order(t.order, { ascending: false });
+      if (t.limit) q = q.limit(t.limit);
+      return check(await q) as Row[];
+    }),
+  );
+  const [settings, details, meta, votes] = await Promise.all([
+    sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
+    sb.from('unit_details').select('*').eq('building_id', buildingId),
+    sb.from('tx_meta').select('*').eq('building_id', buildingId),
+    sb.from('decision_votes').select('decision_id, voter_key, choice').eq('building_id', buildingId),
+  ]);
+  const s = check(settings) as Row | null;
+  const data = emptyBuildingOps();
+  LIST_TABLES.forEach((t, i) => {
+    (data[t.key] as unknown[]) = lists[i].map((r) => fromRow(r));
+  });
+  const voteRows = (check(votes) ?? []) as Row[];
+  data.meetingDecisions = data.meetingDecisions.map((d) => ({
+    ...d,
+    votes: Object.fromEntries(
+      voteRows.filter((v) => v.decision_id === d.id).map((v) => [String(v.voter_key), v.choice as 'yes' | 'no' | 'abstain']),
+    ),
+  }));
+  for (const r of (check(meta) ?? []) as Row[]) {
+    const m = fromRow<TxMeta>(r, ['building_id']);
+    data.txMeta[m.txId] = m;
+  }
+  for (const r of (check(details) ?? []) as Row[]) {
+    const unit = String(r.unit_number);
+    const d = fromRow<Row>(r, ['building_id', 'unit_number', 'phone']);
+    data.unitMeta[unit] = d as unknown as UnitMeta;
+    if (r.phone) data.unitPhones[unit] = String(r.phone);
+  }
+  if (s) {
+    data.financeConfig = withDefaults({ financeConfig: s.finance_config as BuildingFinanceConfig }).financeConfig;
+    data.receiptSeq = Number(s.receipt_seq) || 0;
+    data.billingStart = (s.billing_start as string) || '';
+  }
+
+  if (isAdmin) await migrateLocalOps(buildingId, data);
+  return data;
+}
+
+/**
+ * One time per building: before this version the ops data was kept only in the admin's browser.
+ * If the database is still empty for this building, upload what this browser has.
+ */
+async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
+  const flag = `union-ops-migrated-${buildingId}`;
+  if (localStorage.getItem(flag)) return;
+  const local = readAllOps()[buildingId];
+  let localMeta: Record<string, UnitMeta> = {};
+  let localStart = '';
+  let localPhones: Record<string, string> = {};
+  try {
+    localMeta = (JSON.parse(localStorage.getItem('union-unit-meta') || '{}') as Record<string, Record<string, UnitMeta>>)[buildingId] ?? {};
+    localStart = (JSON.parse(localStorage.getItem('union-billing-start') || '{}') as Record<string, string>)[buildingId] ?? '';
+    localPhones = (JSON.parse(localStorage.getItem('union-unit-phones') || '{}') as Record<string, Record<string, string>>)[buildingId] ?? {};
+  } catch {
+    /* ignore broken local data */
+  }
+  const serverEmpty =
+    LIST_TABLES.every((t) => t.key === 'auditLogs' || server[t.key].length === 0) &&
+    Object.keys(server.txMeta).length === 0 &&
+    !server.billingStart;
+  if (!serverEmpty || (!local && !Object.keys(localMeta).length && !localStart)) {
+    localStorage.setItem(flag, '1');
+    return;
+  }
+  const next: BuildingOpsData = { ...server, unitMeta: { ...server.unitMeta }, unitPhones: { ...server.unitPhones } };
+  if (local) {
+    const l = withDefaults(local);
+    for (const t of LIST_TABLES) {
+      if (t.key === 'auditLogs') continue;
+      (next[t.key] as unknown[]) = (l[t.key] as { id: string }[]).filter((x) => isUuid(x.id));
+    }
+    next.txMeta = Object.fromEntries(Object.entries(l.txMeta).filter(([id]) => isUuid(id)));
+    next.financeConfig = l.financeConfig;
+    next.receiptSeq = Math.max(l.receiptSeq, server.receiptSeq);
+  }
+  for (const [unit, m] of Object.entries(localMeta)) next.unitMeta[unit] = { ...next.unitMeta[unit], ...m, accessCode: next.unitMeta[unit]?.accessCode };
+  for (const [unit, ph] of Object.entries(localPhones)) next.unitPhones[unit] = ph;
+  if (localStart) next.billingStart = localStart;
+  try {
+    await saveRemoteDiff(buildingId, server, next);
+    Object.assign(server, next);
+    localStorage.setItem(flag, '1');
+  } catch (e) {
+    console.error('local ops migration failed', e);
+  }
+}
+
+/** Saves changes in order, one batch at a time per building. */
+function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData) {
+  const before = remoteSaves.get(buildingId) ?? Promise.resolve();
+  const p: Promise<void> = before
+    .then(() => saveRemoteDiff(buildingId, prev, next))
+    .catch((e: Error) => {
+      console.error('ops save failed', e);
+      window.alert(`تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
+      remoteCache.delete(buildingId);
+    })
+    .finally(() => {
+      if (remoteSaves.get(buildingId) === p) {
+        remoteSaves.delete(buildingId);
+        // Re-read so codes, server timestamps and other people's changes show up.
+        remoteLoadedAt.delete(buildingId);
+        void loadRemoteOps(buildingId, true);
+      }
+    });
+  remoteSaves.set(buildingId, p);
+}
+
+const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+
+async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData) {
+  const sb = supabase!;
+
+  // Building settings.
+  if (
+    changed(prev.financeConfig, next.financeConfig) ||
+    prev.receiptSeq !== next.receiptSeq ||
+    prev.billingStart !== next.billingStart
+  ) {
+    check(
+      await sb.from('building_settings').upsert({
+        building_id: buildingId,
+        finance_config: next.financeConfig,
+        receipt_seq: next.receiptSeq,
+        billing_start: next.billingStart || null,
+        updated_at: new Date().toISOString(),
+      }),
+    );
+  }
+
+  // Unit details (access codes are made by the server and never sent from here).
+  const units = new Set([...Object.keys(next.unitMeta), ...Object.keys(next.unitPhones)]);
+  const unitRows: Row[] = [];
+  for (const u of units) {
+    const a = next.unitMeta[u];
+    const b = prev.unitMeta[u];
+    const pick = (m?: UnitMeta) => (m ? Object.fromEntries(UNIT_META_KEYS.map((k) => [k, m[k]])) : {});
+    if (changed(pick(a), pick(b)) || next.unitPhones[u] !== prev.unitPhones[u]) {
+      unitRows.push({
+        building_id: buildingId,
+        unit_number: u,
+        ...toRow(pick(a)),
+        phone: next.unitPhones[u] || null,
+      });
+    }
+  }
+  if (unitRows.length) check(await sb.from('unit_details').upsert(unitRows, { onConflict: 'building_id,unit_number' }));
+
+  // Lists: insert new, update changed, delete removed.
+  for (const t of LIST_TABLES) {
+    const before = new Map((prev[t.key] as { id: string }[]).map((x) => [x.id, x]));
+    const after = next[t.key] as { id: string }[];
+    const strip = (x: object) => toRow(x, t.omit);
+    const inserts: Row[] = [];
+    for (const item of after) {
+      const old = before.get(item.id);
+      if (!old) inserts.push({ ...strip(item), building_id: buildingId });
+      else if (t.key !== 'auditLogs' && changed(strip(old), strip(item))) {
+        check(await sb.from(t.table).update(strip(item)).eq('id', item.id));
+      }
+    }
+    if (inserts.length) check(await sb.from(t.table).insert(inserts));
+    if (t.key !== 'auditLogs') {
+      const keep = new Set(after.map((x) => x.id));
+      const removed = [...before.keys()].filter((id) => !keep.has(id));
+      if (removed.length) check(await sb.from(t.table).delete().in('id', removed));
+    }
+  }
+
+  // Votes: one row per voter per decision.
+  const voteRows: Row[] = [];
+  for (const d of next.meetingDecisions) {
+    const old = prev.meetingDecisions.find((x) => x.id === d.id)?.votes ?? {};
+    for (const [voter, choice] of Object.entries(d.votes ?? {})) {
+      if (old[voter] !== choice) voteRows.push({ decision_id: d.id, building_id: buildingId, voter_key: voter, choice });
+    }
+  }
+  if (voteRows.length) check(await sb.from('decision_votes').upsert(voteRows, { onConflict: 'decision_id,voter_key' }));
+
+  // Payment method / receipt number per transaction.
+  for (const [txId, m] of Object.entries(next.txMeta)) {
+    const old = prev.txMeta[txId];
+    if (!old) check(await sb.from('tx_meta').insert({ ...toRow(m), building_id: buildingId }));
+    else if (changed(old, m)) check(await sb.from('tx_meta').update(toRow(m)).eq('tx_id', txId));
+  }
+  const removedMeta = Object.keys(prev.txMeta).filter((id) => !(id in next.txMeta));
+  if (removedMeta.length) check(await sb.from('tx_meta').delete().in('tx_id', removedMeta));
 }
 
 /* ---------- Language Toggle (Optional AR / EN) ---------- */
@@ -692,6 +1043,9 @@ export function seedUnionOpsIfEmpty(buildingId: string) {
       },
     ],
     announcementComments: [],
+    unitMeta: {},
+    unitPhones: {},
+    billingStart: '',
     auditLogs: [
       {
         id: 'aud-1',
@@ -723,4 +1077,33 @@ export function fileToDataUrl(file: File, maxBytes = 1_500_000): Promise<string>
     reader.onerror = () => reject(new Error('تعذّر قراءة الملف'));
     reader.readAsDataURL(file);
   });
+}
+
+/* ---------- Public unit statement (no login, unlocked by the unit's access code) ---------- */
+export interface UnitStatement {
+  building: Building;
+  categories: ExpenseCategory[];
+  unit: { areaM2: number; monthlyFee: number } | null;
+  details: UnitMeta;
+  settings: { financeConfig: Partial<BuildingFinanceConfig>; billingStart: string | null } | null;
+  transactions: Transaction[];
+  txMeta: Record<string, TxMeta>;
+  specialAssessments: SpecialAssessment[];
+}
+
+/** Supabase mode: reads one unit's statement through a server function that checks the access code. null = wrong code. */
+export async function fetchUnitStatement(buildingId: string, unitNumber: string, code: string): Promise<UnitStatement | null> {
+  const { data, error } = await supabase!.rpc('unit_statement', { p_building: buildingId, p_unit: unitNumber, p_code: code });
+  if (error) throw new Error(error.message);
+  return (data as UnitStatement | null) ?? null;
+}
+
+/** The ops data a unit statement carries, in the usual shape. */
+export function opsFromStatement(st: UnitStatement): BuildingOpsData {
+  return {
+    ...withDefaults({ financeConfig: st.settings?.financeConfig as BuildingFinanceConfig }),
+    txMeta: st.txMeta ?? {},
+    specialAssessments: st.specialAssessments ?? [],
+    billingStart: st.settings?.billingStart ?? '',
+  };
 }
