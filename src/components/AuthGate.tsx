@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
+import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 
@@ -43,7 +44,7 @@ export async function runPending(p: Pending) {
 async function loadProfile(s: Session) {
   const [{ data: prof }, { data: mems, error }] = await Promise.all([
     supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
-    supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, buildings(name)').eq('user_id', s.user.id),
+    supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, is_auditor, buildings(name)').eq('user_id', s.user.id),
   ]);
   if (error || !mems?.length) {
     const p = takePending();
@@ -61,7 +62,7 @@ async function loadProfile(s: Session) {
     userId: s.user.id,
     name: prof?.name || s.user.email || '',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined })),
+    buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined, isAuditor: !!m.is_auditor })),
   });
   useAuth.setState({ status: 'ready', session: s });
   invalidate();
@@ -81,10 +82,12 @@ export function AuthSync() {
     const apply = (s: Session | null) => {
       if (!s) {
         last = undefined;
+        resetRemoteOps();
         return useAuth.setState({ status: 'out', session: null });
       }
       if (s.user.id === last) return useAuth.setState({ session: s });
       last = s.user.id;
+      resetRemoteOps();
       useAuth.setState({ status: 'loading', session: s });
       loadProfile(s);
     };

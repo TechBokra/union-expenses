@@ -1,6 +1,7 @@
 import { api, useQuery } from './data';
 import { supabase } from './data/supabase';
 import { getUnitMetaMap } from './services/arrears';
+import { opsAreRemote } from './services/unionOps';
 import { useSession } from './store/session';
 import type { OccupantType, UnitOccupancy, UnitType } from './types';
 
@@ -69,7 +70,7 @@ export function useUnits(): ExtendedUnit[] {
       tenantName: m?.tenantName ?? '',
       ownerPhone: m?.ownerPhone ?? '',
       tenantPhone: m?.tenantPhone ?? '',
-      accessCode: m?.accessCode || (buildingId ? defaultAccessCode(buildingId, unitNumber) : unitNumber),
+      accessCode: m?.accessCode || (opsAreRemote ? '' : buildingId ? defaultAccessCode(buildingId, unitNumber) : unitNumber),
       buildingId,
     };
   });

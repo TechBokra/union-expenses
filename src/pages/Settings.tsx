@@ -26,17 +26,19 @@ interface Member {
   role: Role;
   unit_number: string | null;
   occupant_type: OccupantType | null;
+  is_auditor: boolean;
   profiles: { name: string } | null;
 }
 
 function Members() {
-  const { buildingId, userId } = useSession();
+  const { buildingId, userId, role: myRole } = useSession();
+  const iAmAdmin = myRole === 'UnionAdmin';
   const [v, setV] = useState(0);
   const members = useQuery(
     async () => {
       const { data } = await supabase!
         .from('memberships')
-        .select('user_id, role, unit_number, occupant_type, profiles(name)')
+        .select('user_id, role, unit_number, occupant_type, is_auditor, profiles(name)')
         .eq('building_id', buildingId)
         .order('role');
       return (data ?? []) as unknown as Member[];
@@ -51,6 +53,12 @@ function Members() {
     if (error) setMsg(error.message);
     setV(v + 1);
   }
+  async function toggleAuditor(m: Member, on: boolean) {
+    setMsg('');
+    const { error } = await supabase!.from('memberships').update({ is_auditor: on }).eq('building_id', buildingId).eq('user_id', m.user_id);
+    if (error) setMsg(error.message.includes('3') ? 'الحد الأقصى 3 مراجعين حسابات للعمارة' : error.message);
+    setV(v + 1);
+  }
   async function remove(m: Member) {
     if (!confirm(`إزالة ${m.profiles?.name || 'العضو'} من المبنى؟`)) return;
     const { error } = await supabase!.from('memberships').delete().eq('building_id', buildingId).eq('user_id', m.user_id);
@@ -60,7 +68,9 @@ function Members() {
   return (
     <div className="panel inline">
       <h3 style={{ marginTop: 0 }}>الأعضاء المسجّلون</h3>
-      <p className="muted">لكل عمارة مديران اثنان كحد أقصى. يمكنك تعديل دور أي عضو من هنا.</p>
+      <p className="muted">
+        لكل عمارة مديران اثنان كحد أقصى. «مراجع الحسابات» عضو يشوف كل الحسابات والسجل للاطلاع فقط (3 مراجعين كحد أقصى).
+      </p>
       {msg && <p className="error">{msg}</p>}
       <div className="table-wrap">
         <table>
@@ -70,6 +80,7 @@ function Members() {
               <th className="num">الوحدة</th>
               <th>الصفة</th>
               <th>الدور</th>
+              <th>مراجع حسابات</th>
               <th></th>
             </tr>
           </thead>
@@ -80,7 +91,7 @@ function Members() {
                 <td className="num">{m.unit_number ?? '—'}</td>
                 <td>{m.occupant_type ? OCCUPANT_LABEL[m.occupant_type] : '—'}</td>
                 <td>
-                  {m.user_id === userId ? (
+                  {m.user_id === userId || !iAmAdmin ? (
                     ROLE_LABEL[m.role]
                   ) : (
                     <select value={m.role} onChange={(e) => changeRole(m, e.target.value as Role)}>
@@ -93,7 +104,20 @@ function Members() {
                   )}
                 </td>
                 <td>
-                  {m.user_id !== userId && (
+                  {m.role === 'UnionAdmin' ? (
+                    '—'
+                  ) : (
+                    <input
+                      type="checkbox"
+                      aria-label="مراجع حسابات"
+                      checked={m.is_auditor}
+                      disabled={!iAmAdmin}
+                      onChange={(e) => toggleAuditor(m, e.target.checked)}
+                    />
+                  )}
+                </td>
+                <td>
+                  {iAmAdmin && m.user_id !== userId && (
                     <button className="link danger" onClick={() => remove(m)}>
                       إزالة
                     </button>

@@ -8,7 +8,7 @@ import {
   getUnitMetaMap,
 } from '../services/arrears';
 import { money } from '../services/export';
-import { useBuildingOps } from '../services/unionOps';
+import { fetchUnitStatement, opsAreRemote, opsFromStatement, useBuildingOps, type UnitStatement } from '../services/unionOps';
 import {
   PAYMENT_METHOD_LABEL,
   UNIT_OCCUPANCY_LABEL,
@@ -19,14 +19,45 @@ import {
 /** Public, read-only unit statement & payment instructions page (no login required, unlocked via unit accessCode). */
 export function UnitPublicPage() {
   const { buildingId = '', unitNumber = '', code = '' } = useParams();
-  const building = useQuery(() => (buildingId ? api.getBuilding(buildingId) : Promise.resolve(undefined)), [buildingId], undefined);
-  const categories = useQuery(() => api.listCategories(), [], []);
-  const transactions = useQuery(() => (buildingId ? api.listTransactions(buildingId) : Promise.resolve([])), [buildingId], []);
-  const savedUnits = useQuery(() => (buildingId ? api.listUnits(buildingId) : Promise.resolve([])), [buildingId], []);
-  const ops = useBuildingOps(buildingId);
+  // On Supabase the page reads everything through one server function that checks the unit's access code,
+  // so it works on any device without signing in. Locally it reads this browser's demo data.
+  const statement = useQuery(
+    () => (opsAreRemote ? fetchUnitStatement(buildingId, unitNumber, code) : Promise.resolve(null)),
+    [buildingId, unitNumber, code],
+    undefined as UnitStatement | null | undefined,
+  );
+  const localBuilding = useQuery(
+    () => (!opsAreRemote && buildingId ? api.getBuilding(buildingId) : Promise.resolve(undefined)),
+    [buildingId],
+    undefined,
+  );
+  const localCategories = useQuery(() => (opsAreRemote ? Promise.resolve([]) : api.listCategories()), [], []);
+  const localTransactions = useQuery(
+    () => (!opsAreRemote && buildingId ? api.listTransactions(buildingId) : Promise.resolve([])),
+    [buildingId],
+    [],
+  );
+  const localUnits = useQuery(
+    () => (!opsAreRemote && buildingId ? api.listUnits(buildingId) : Promise.resolve([])),
+    [buildingId],
+    [],
+  );
+  const localOps = useBuildingOps(opsAreRemote ? '' : buildingId);
+
+  const building = opsAreRemote ? statement?.building : localBuilding;
+  const categories = opsAreRemote ? (statement?.categories ?? []) : localCategories;
+  const transactions = opsAreRemote ? (statement?.transactions ?? []) : localTransactions;
+  const savedUnits = opsAreRemote
+    ? statement?.unit
+      ? [{ id: '', buildingId, unitNumber, areaM2: Number(statement.unit.areaM2), monthlyFee: Number(statement.unit.monthlyFee) }]
+      : []
+    : localUnits;
+  const ops = opsAreRemote && statement ? opsFromStatement(statement) : localOps;
 
   const [copiedKey, setCopiedKey] = useState('');
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+
+  if (opsAreRemote && statement === undefined) return <p className="center">جارٍ التحميل...</p>;
 
   if (!building) {
     return (
@@ -34,14 +65,14 @@ export function UnitPublicPage() {
         <div className="panel">
           <img src="/logo.svg" alt="" className="auth-logo" />
           <h2>بيانات الوحدة غير متاحة</h2>
-          <p className="muted">تأكد من فتح الرابط على نفس الجهاز أو تواصل مع إدارة العمارة.</p>
+          <p className="muted">تأكد من الرابط أو اطلب رابطًا جديدًا من إدارة العمارة.</p>
           <Link to="/">الصفحة الرئيسية</Link>
         </div>
       </div>
     );
   }
 
-  const metaMap = getUnitMetaMap(buildingId);
+  const metaMap = opsAreRemote ? (statement ? { [unitNumber]: statement.details } : {}) : getUnitMetaMap(buildingId);
   const saved = savedUnits.find((u) => u.unitNumber === unitNumber);
   const m = metaMap[unitNumber];
   const month = new Date().toISOString().slice(0, 7);
@@ -65,7 +96,7 @@ export function UnitPublicPage() {
     categories,
     specialAssessments: ops.specialAssessments,
     targetMonth: month,
-    startMonth: getBillingStartMonth(buildingId),
+    startMonth: opsAreRemote ? ops.billingStart : getBillingStartMonth(buildingId),
   });
 
   const row = arrears.rows[0];
