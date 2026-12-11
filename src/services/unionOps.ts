@@ -133,19 +133,25 @@ export function getBuildingOps(buildingId: string): BuildingOpsData {
 }
 
 /** Applies a change. Locally it is saved in this browser; on Supabase it is shown at once and saved to the database. */
-export function updateBuildingOps(buildingId: string, updater: (cur: BuildingOpsData) => BuildingOpsData) {
+export function updateBuildingOps(
+  buildingId: string,
+  updater: (cur: BuildingOpsData) => BuildingOpsData,
+  /** Runs once the change is saved (right away locally; after the server accepts it on Supabase). */
+  onSaved?: () => void,
+) {
   if (!buildingId) return;
   if (opsAreRemote) {
     const prev = getBuildingOps(buildingId);
     const next = updater(prev);
     remoteCache.set(buildingId, next);
     emitOpsChanged();
-    queueRemoteSave(buildingId, prev, next);
+    queueRemoteSave(buildingId, prev, next, onSaved);
     return;
   }
   const all = readAllOps();
   all[buildingId] = updater(getBuildingOps(buildingId));
   writeAllOps(all);
+  onSaved?.();
 }
 
 export function exportAllOpsData(): Record<string, BuildingOpsData> {
@@ -390,8 +396,28 @@ async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
 
 const BUCKET = 'attachments';
 
+const STORAGE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic'];
+
+/** Re-draws a picture the bucket doesn't accept (GIF, SVG, BMP...) as JPEG. */
+async function toAcceptedImage(dataUrl: string, blob: Blob): Promise<Blob> {
+  if (STORAGE_IMAGE_TYPES.includes(blob.type)) return blob;
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth || 1200;
+  canvas.height = img.naturalHeight || 1200;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+  if (!out) throw new Error('صيغة الصورة غير مدعومة، اختر صورة JPG أو PNG');
+  return out;
+}
+
 async function uploadDataUrl(path: string, dataUrl: string) {
-  const blob = await (await fetch(dataUrl)).blob();
+  const blob = await toAcceptedImage(dataUrl, await (await fetch(dataUrl)).blob());
   check(await supabase!.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg' }));
 }
 
@@ -441,10 +467,11 @@ export async function sendArrearsReminders(
 }
 
 /** Saves changes in order, one batch at a time per building. */
-function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData) {
+function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData, onSaved?: () => void) {
   const before = remoteSaves.get(buildingId) ?? Promise.resolve();
   const p: Promise<void> = before
     .then(() => saveRemoteDiff(buildingId, prev, next))
+    .then(() => onSaved?.())
     .catch((e: Error) => {
       console.error('ops save failed', e);
       window.alert(`تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
@@ -712,14 +739,15 @@ export function markPaymentRequestApproved(
   actor: { name: string; role: string },
 ) {
   const approved = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
-  if (approved) {
+  const notify = () => {
+    if (!approved) return;
     void sendInAppNotification(
       buildingId,
       approved.unitNumber,
       'تم اعتماد دفعتك ✅',
       `تم اعتماد تحويل بمبلغ ${approved.amount} ج.م عن شهر ${approved.month}، ورقم الإيصال ${receiptNumber}.`,
     ).catch((e) => console.error(e));
-  }
+  };
   updateBuildingOps(buildingId, (cur) => {
     const req = cur.paymentRequests.find((r) => r.id === reqId);
     return {
@@ -743,7 +771,7 @@ export function markPaymentRequestApproved(
         ...cur.auditLogs,
       ].slice(0, 500),
     };
-  });
+  }, notify);
 }
 
 export function rejectPaymentRequest(
@@ -753,14 +781,15 @@ export function rejectPaymentRequest(
   actor: { name: string; role: string },
 ) {
   const rejected = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
-  if (rejected) {
+  const notify = () => {
+    if (!rejected) return;
     void sendInAppNotification(
       buildingId,
       rejected.unitNumber,
       'لم يتم اعتماد التحويل',
       `تحويل بمبلغ ${rejected.amount} ج.م عن شهر ${rejected.month} لم يُعتمد: ${reason.trim() || 'لم يتم التحقق من التحويل'}. تواصل مع إدارة العمارة أو أرسل إثباتًا جديدًا.`,
     ).catch((e) => console.error(e));
-  }
+  };
   updateBuildingOps(buildingId, (cur) => {
     const req = cur.paymentRequests.find((r) => r.id === reqId);
     return {
@@ -784,7 +813,7 @@ export function rejectPaymentRequest(
         ...cur.auditLogs,
       ].slice(0, 500),
     };
-  });
+  }, notify);
 }
 
 /* ---------- Special Assessments (Emergency Building Obligations) ---------- */
