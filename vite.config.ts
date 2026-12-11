@@ -1,9 +1,35 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
+
+// Writes the list of built files into dist/sw.js, so the service worker can cache the whole app
+// on install and the first offline launch works without a second online visit.
+function precacheList(): Plugin {
+  let outDir = 'dist'
+  let files: string[] = []
+  return {
+    name: 'sw-precache-list',
+    apply: 'build',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir)
+    },
+    generateBundle(_opts, bundle) {
+      files = Object.keys(bundle)
+        .filter((f) => f.startsWith('assets/') && /\.(js|css)$/.test(f))
+        .map((f) => '/' + f)
+    },
+    closeBundle() {
+      const sw = resolve(outDir, 'sw.js')
+      const src = readFileSync(sw, 'utf8')
+      writeFileSync(sw, src.replace('const PRECACHE = [];', `const PRECACHE = ${JSON.stringify(files)};`))
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precacheList()],
   server: {
     host: '0.0.0.0',
     port: 3000,

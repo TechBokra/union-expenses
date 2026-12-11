@@ -1,22 +1,24 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthSync, Onboarding, refreshMemberships, useAuth } from './components/AuthGate';
 import { Layout } from './components/Layout';
-import { BuildingPage } from './pages/BuildingPage';
-import { Dashboard } from './pages/Dashboard';
 import { Landing } from './pages/Landing';
 import { AdminLogin, ResidentLogin } from './pages/Login';
-import { MaintenancePage } from './pages/MaintenancePage';
-import { MyHome } from './pages/MyHome';
-import { Notifications } from './pages/Notifications';
-import { Payments } from './pages/Payments';
-import { Policy } from './pages/Policy';
-import { Reports } from './pages/Reports';
-import { Settings } from './pages/Settings';
-import { SharedReport } from './pages/SharedReport';
-import { Transactions } from './pages/Transactions';
-import { UnitPublicPage } from './pages/UnitPublicPage';
 import { useCanInspectAll, useSession } from './store/session';
+
+// Each screen loads only when it is opened, so the first page shows up faster on phones.
+const BuildingPage = lazy(() => import('./pages/BuildingPage').then((m) => ({ default: m.BuildingPage })));
+const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })));
+const MyHome = lazy(() => import('./pages/MyHome').then((m) => ({ default: m.MyHome })));
+const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.Notifications })));
+const Payments = lazy(() => import('./pages/Payments').then((m) => ({ default: m.Payments })));
+const Policy = lazy(() => import('./pages/Policy').then((m) => ({ default: m.Policy })));
+const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const SharedReport = lazy(() => import('./pages/SharedReport').then((m) => ({ default: m.SharedReport })));
+const Transactions = lazy(() => import('./pages/Transactions').then((m) => ({ default: m.Transactions })));
+const UnitPublicPage = lazy(() => import('./pages/UnitPublicPage').then((m) => ({ default: m.UnitPublicPage })));
 
 function Home() {
   const role = useSession((s) => s.role);
@@ -43,6 +45,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthSync />
+      <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
       <Routes>
         <Route path="welcome" element={<Landing />} />
         <Route path="features" element={<Landing />} />
@@ -65,6 +68,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

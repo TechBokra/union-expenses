@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
-import { resetData } from '../seed';
+
 import { exportJsonBackup, importJsonBackup } from '../services/export';
 import {
   addBoardMember,
@@ -537,7 +537,7 @@ export function Settings() {
                   onClick={async () => {
                     if (confirm('سيتم حذف كل البيانات في هذا المتصفح. متابعة؟')) {
                       localStorage.removeItem('union-ops-data-v1');
-                      await resetData();
+                      await (await import('../seed')).resetData();
                       location.reload();
                     }
                   }}
