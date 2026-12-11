@@ -26,7 +26,7 @@ export async function addTransaction(input: TxInput, files: File[] = [], meta?: 
   const method = meta?.paymentMethod ?? 'cash';
   const vault = meta?.vault ?? defaultVaultForMethod(method);
   const receiptNumber =
-    meta?.receiptNumber ?? (tx.type === 'income' && tx.status === 'Paid' ? nextReceiptNumber(tx.buildingId) : undefined);
+    meta?.receiptNumber ?? (tx.type === 'income' && tx.status === 'Paid' ? await nextReceiptNumber(tx.buildingId) : undefined);
   setTxMeta(tx.buildingId, tx.id, {
     paymentMethod: method,
     vault,
@@ -104,7 +104,7 @@ export async function addPayment(
 ) {
   const method = p.paymentMethod ?? 'cash';
   const vault = p.vault ?? defaultVaultForMethod(method);
-  const receiptNumber = nextReceiptNumber(p.buildingId);
+  const receiptNumber = await nextReceiptNumber(p.buildingId);
   const res = await addTransaction(
     {
       buildingId: p.buildingId,

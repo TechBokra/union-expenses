@@ -44,7 +44,9 @@ export function Payments() {
   const building = useBuilding();
   const ops = useBuildingOps(buildingId);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [startOverride, setStartOverride] = useState(() => getBillingStartMonth(buildingId));
+  // Read on every render: on Supabase the saved start month arrives with the building's ops data.
+  const [, bumpStart] = useState(0);
+  const startOverride = getBillingStartMonth(buildingId);
   const [filterTab, setFilterTab] = useState<ArrearsFilter>('all');
 
   const unitRows = useUnits();
@@ -107,8 +109,8 @@ export function Payments() {
   const shownRequests = showAllRequests ? ops.paymentRequests : pendingRequests;
 
   function handleStartChange(val: string) {
-    setStartOverride(val);
     setBillingStartMonth(buildingId, val);
+    bumpStart((n) => n + 1);
   }
 
   function quickFillPayment(unitNumber: string, suggestedAmount: number, categoryId: string) {

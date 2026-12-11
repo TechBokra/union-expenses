@@ -328,13 +328,13 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
     data.billingStart = (s.billing_start as string) || '';
   }
 
-  if (isAdmin) await migrateLocalOps(buildingId, data);
+  if (isAdmin) await migrateLocalOps(buildingId, data).catch((e) => console.error('local ops migration failed', e));
   return data;
 }
 
 /**
  * One time per building: before this version the ops data was kept only in the admin's browser.
- * If the database is still empty for this building, upload what this browser has.
+ * Upload what this browser has (items already on the server are kept as they are). The flag is set only after success.
  */
 async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
   const flag = `union-ops-migrated-${buildingId}`;
@@ -350,28 +350,34 @@ async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
   } catch {
     /* ignore broken local data */
   }
-  const serverEmpty =
-    LIST_TABLES.every((t) => t.key === 'auditLogs' || server[t.key].length === 0) &&
-    Object.keys(server.txMeta).length === 0 &&
-    !server.billingStart;
-  if (!serverEmpty || (!local && !Object.keys(localMeta).length && !localStart)) {
+  if (!local && !Object.keys(localMeta).length && !localStart && !Object.keys(localPhones).length) {
     localStorage.setItem(flag, '1');
     return;
   }
+  // Only link to transactions that exist on the server.
+  const txIds = new Set(
+    ((check(await supabase!.from('transactions').select('id').eq('building_id', buildingId)) ?? []) as Row[]).map((r) => String(r.id)),
+  );
+  const txOrNull = (id?: string) => (id && txIds.has(id) ? id : undefined);
   const next: BuildingOpsData = { ...server, unitMeta: { ...server.unitMeta }, unitPhones: { ...server.unitPhones } };
   if (local) {
     const l = withDefaults(local);
     for (const t of LIST_TABLES) {
       if (t.key === 'auditLogs') continue;
-      (next[t.key] as unknown[]) = (l[t.key] as { id: string }[]).filter((x) => isUuid(x.id));
+      const have = new Set((server[t.key] as { id: string }[]).map((x) => x.id));
+      const extra = (l[t.key] as { id: string }[]).filter((x) => isUuid(x.id) && !have.has(x.id));
+      (next[t.key] as unknown[]) = [...(server[t.key] as unknown[]), ...extra];
     }
-    next.txMeta = Object.fromEntries(Object.entries(l.txMeta).filter(([id]) => isUuid(id)));
-    next.financeConfig = l.financeConfig;
-    next.receiptSeq = Math.max(l.receiptSeq, server.receiptSeq);
+    next.paymentRequests = next.paymentRequests.map((r) => ({ ...r, transactionId: txOrNull(r.transactionId) }));
+    next.maintenanceTickets = next.maintenanceTickets.map((m) => ({ ...m, expenseTxId: txOrNull(m.expenseTxId) }));
+    next.txMeta = { ...Object.fromEntries(Object.entries(l.txMeta).filter(([id]) => txIds.has(id))), ...server.txMeta };
+    if (!changed(server.financeConfig, DEFAULT_FINANCE_CONFIG)) {
+      next.financeConfig = l.financeConfig;
+    }
   }
   for (const [unit, m] of Object.entries(localMeta)) next.unitMeta[unit] = { ...next.unitMeta[unit], ...m, accessCode: next.unitMeta[unit]?.accessCode };
-  for (const [unit, ph] of Object.entries(localPhones)) next.unitPhones[unit] = ph;
-  if (localStart) next.billingStart = localStart;
+  for (const [unit, ph] of Object.entries(localPhones)) if (!next.unitPhones[unit]) next.unitPhones[unit] = ph;
+  if (localStart && !server.billingStart) next.billingStart = localStart;
   try {
     await saveRemoteDiff(buildingId, server, next);
     Object.assign(server, next);
@@ -410,14 +416,12 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
   // Building settings.
   if (
     changed(prev.financeConfig, next.financeConfig) ||
-    prev.receiptSeq !== next.receiptSeq ||
     prev.billingStart !== next.billingStart
   ) {
     check(
       await sb.from('building_settings').upsert({
         building_id: buildingId,
         finance_config: next.financeConfig,
-        receipt_seq: next.receiptSeq,
         billing_start: next.billingStart || null,
         updated_at: new Date().toISOString(),
       }),
@@ -455,7 +459,15 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
         check(await sb.from(t.table).update(strip(item)).eq('id', item.id));
       }
     }
-    if (inserts.length) check(await sb.from(t.table).insert(inserts));
+    if (t.key === 'paymentRequests') {
+      // New requests must start as "pending" (database rule); an admin then applies the review fields.
+      const reviewed = inserts.filter((r) => r.status !== 'pending');
+      const asPending = inserts.map((r) =>
+        r.status === 'pending' ? r : { ...r, status: 'pending', receipt_number: null, transaction_id: null, reviewed_at: null, rejection_reason: null },
+      );
+      if (asPending.length) check(await sb.from(t.table).insert(asPending));
+      for (const r of reviewed) check(await sb.from(t.table).update(r).eq('id', r.id as string));
+    } else if (inserts.length) check(await sb.from(t.table).insert(inserts));
     if (t.key !== 'auditLogs') {
       const keep = new Set(after.map((x) => x.id));
       const removed = [...before.keys()].filter((id) => !keep.has(id));
@@ -549,13 +561,22 @@ export function saveBuildingFinanceConfig(
 }
 
 /* ---------- Transaction Metadata & Receipt Numbers ---------- */
-export function nextReceiptNumber(buildingId: string): string {
+/** Next receipt number, e.g. REC-2026-0007. On Supabase the server hands out the number, so two admins never get the same one. */
+export async function nextReceiptNumber(buildingId: string): Promise<string> {
   const year = new Date().getFullYear();
   let nextNum = 1;
-  updateBuildingOps(buildingId, (cur) => {
-    nextNum = (cur.receiptSeq || 0) + 1;
-    return { ...cur, receiptSeq: nextNum };
-  });
+  if (opsAreRemote) {
+    const { data, error } = await supabase!.rpc('next_receipt_number', { p_building: buildingId });
+    if (error) throw new Error(error.message);
+    nextNum = Number(data);
+    const cur = remoteCache.get(buildingId);
+    if (cur) remoteCache.set(buildingId, { ...cur, receiptSeq: nextNum });
+  } else {
+    updateBuildingOps(buildingId, (cur) => {
+      nextNum = (cur.receiptSeq || 0) + 1;
+      return { ...cur, receiptSeq: nextNum };
+    });
+  }
   return `REC-${year}-${String(nextNum).padStart(4, '0')}`;
 }
 
