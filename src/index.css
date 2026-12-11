@@ -51,7 +51,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   outline-offset: 2px;
 }
 
-button {
+button, a.button {
   min-height: 40px;
   border: 1px solid var(--line-strong);
   background: var(--panel);
@@ -68,7 +68,7 @@ button {
   gap: 0.4rem;
   transition: background-color 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease), transform 120ms var(--ease);
 }
-button:hover:not(:disabled) { background: var(--surface-subtle); border-color: #94a3b8; }
+button:hover:not(:disabled), a.button:hover { background: var(--surface-subtle); border-color: #94a3b8; }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -815,3 +815,10 @@ td input { min-width: 78px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+a.button { text-decoration: none; }
+.ga-report h3 { margin: 1.4rem 0 0.5rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line-strong); }
+.portfolio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+.portfolio-card { border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--panel); padding: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.portfolio-card h3 { margin: 0 0 0.25rem; }
+.portfolio-card .row { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; }

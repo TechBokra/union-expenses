@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
+import { upgradeUrl } from '../services/plans';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
@@ -173,7 +174,17 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
               رقم التواصل
               <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
             </label>
-            {msg && <p className="error">{msg}</p>}
+            {msg &&
+              (msg.includes('PLAN_LIMIT') ? (
+                <p className="error">
+                  {msg.replace(/^.*PLAN_LIMIT:\s*/, '')}{' '}
+                  <a href={upgradeUrl('باقة لعمارات أكتر')} target="_blank" rel="noreferrer">
+                    اطلب الترقية على واتساب
+                  </a>
+                </p>
+              ) : (
+                <p className="error">{msg}</p>
+              ))}
             <button className="primary" disabled={busy}>
               إنشاء العمارة وأكون مديرها
             </button>
