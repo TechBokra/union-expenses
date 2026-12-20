@@ -1,0 +1,417 @@
+import { useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
+import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
+import { money } from '../services/export';
+import { elementToPdf } from '../services/pdf';
+import { summarize, summarizeAnnual } from '../services/reports';
+import { useBuildingOps } from '../services/unionOps';
+import { useSession } from '../store/session';
+import { BOARD_TITLE_LABEL, type Transaction } from '../types';
+
+const paid = (rows: Transaction[], type: Transaction['type']) =>
+  rows.filter((t) => t.type === type && t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
+
+/**
+ * Annual general assembly report: everything the owners need to approve the year's accounts,
+ * on one printable page (financial position, monthly ledger, biggest spending, arrears,
+ * maintenance, decisions and votes, the board, a proposed budget and signature lines).
+ */
+export function GeneralAssembly() {
+  const building = useBuilding();
+  const buildingId = useSession((s) => s.buildingId);
+  const { list: categories, name: categoryName } = useCategories();
+  const all = useTransactions();
+  const units = useUnits();
+  const ops = useBuildingOps(buildingId);
+  const [params, setParams] = useSearchParams();
+  const thisYear = new Date().getFullYear().toString();
+  const year = /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year')! : thisYear;
+  const reportRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const years = Array.from(new Set([thisYear, ...all.map((t) => t.date.slice(0, 4))])).sort((a, b) => b.localeCompare(a));
+  const start = `${year}-01-01`;
+  const end = `${year}-12-31`;
+  const before = all.filter((t) => t.date < start);
+  const inYear = all.filter((t) => t.date >= start && t.date <= end);
+  const residencyIds = new Set(categories.filter((c) => c.key === 'internal_residents').map((c) => c.id));
+  const fund = (rows: Transaction[], residency: boolean) => rows.filter((t) => residencyIds.has(t.categoryId) === residency);
+
+  // Balances: the opening balance of the year is the starting balance plus everything paid before it.
+  const fc = ops.financeConfig;
+  const fundRow = (label: string, residency: boolean, base: number) => {
+    const opening = base + paid(fund(before, residency), 'income') - paid(fund(before, residency), 'expense');
+    const income = paid(fund(inYear, residency), 'income');
+    const expense = paid(fund(inYear, residency), 'expense');
+    return { label, opening, income, expense, closing: opening + income - expense };
+  };
+  const funds = [
+    fundRow('صندوق الإقامة (الشاغلين)', true, fc.residencyOpeningBalance),
+    fundRow('صندوق العمارة (الملاك)', false, fc.buildingOpeningBalance),
+  ];
+  const total = funds.reduce(
+    (a, f) => ({ opening: a.opening + f.opening, income: a.income + f.income, expense: a.expense + f.expense, closing: a.closing + f.closing }),
+    { opening: 0, income: 0, expense: 0, closing: 0 },
+  );
+  const unpaidBills = summarize(inYear).unpaid;
+  const annual = summarizeAnnual(inYear, categories, year);
+
+  const expenses = inYear.filter((t) => t.type === 'expense' && t.status === 'Paid');
+  const byCategory = categories
+    .map((c) => ({ name: c.name, amount: expenses.filter((t) => t.categoryId === c.id).reduce((s, t) => s + t.amount, 0) }))
+    .filter((c) => c.amount > 0);
+  const biggest = [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 10);
+
+  // Arrears at the end of the year (or today, for the current year).
+  const targetMonth = year === thisYear ? new Date().toISOString().slice(0, 7) : `${year}-12`;
+  const arrears = computeUnitArrears({
+    units,
+    transactions: all.filter((t) => t.date <= end),
+    categories,
+    specialAssessments: ops.specialAssessments.filter((a) => a.date <= end),
+    targetMonth,
+    startMonth: getBillingStartMonth(buildingId),
+  });
+  const late = arrears.rows.filter((r) => r.cumulativeArrears > 0).sort((a, b) => b.cumulativeArrears - a.cumulativeArrears);
+
+  const tickets = ops.maintenanceTickets.filter((t) => t.createdAt.slice(0, 4) === year);
+  const resolved = tickets.filter((t) => t.status === 'resolved');
+  const ticketTxIds = new Set(tickets.map((t) => t.expenseTxId).filter(Boolean));
+  const maintenanceCost = all.filter((t) => ticketTxIds.has(t.id)).reduce((s, t) => s + t.amount, 0);
+
+  const decisions = ops.meetingDecisions
+    .filter((d) => d.meetingDate.slice(0, 4) === year)
+    .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
+
+  // Proposed budget for next year: this year's spending per category, plus a 10% margin.
+  const nextYear = String(Number(year) + 1);
+  const budget = byCategory.map((c) => ({ ...c, proposed: Math.ceil((c.amount * 1.1) / 100) * 100 }));
+  const budgetTotal = budget.reduce((s, c) => s + c.proposed, 0);
+  const unitCount = building?.unitCount || units.length || 0;
+
+  async function pdf(share: boolean) {
+    if (!reportRef.current) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await elementToPdf(reportRef.current, `الجمعية-العمومية-${building?.name ?? 'العمارة'}-${year}.pdf`, share);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setErr('تعذّر إنشاء الملف: ' + (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="report">
+      <header className="page-head no-print">
+        <div>
+          <h1>تقرير الجمعية العمومية السنوي</h1>
+          <p className="page-head-sub">
+            جاهز للطباعة أو الإرسال للملاك قبل الاجتماع · <Link to="/reports">رجوع للتقارير</Link>
+          </p>
+        </div>
+        <div className="actions">
+          <label style={{ flexDirection: 'row', alignItems: 'center', width: 'auto' }}>
+            السنة
+            <select value={year} onChange={(e) => setParams({ year: e.target.value })} style={{ width: 'auto' }}>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={() => window.print()}>
+            طباعة
+          </button>
+          <button type="button" disabled={busy} onClick={() => pdf(false)}>
+            {busy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}
+          </button>
+          <button type="button" disabled={busy} onClick={() => pdf(true)}>
+            مشاركة
+          </button>
+        </div>
+      </header>
+      {err && <p className="error">{err}</p>}
+
+      <div ref={reportRef} className="ga-report">
+        <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+          <h2 style={{ margin: 0 }}>تقرير مجلس إدارة اتحاد الشاغلين</h2>
+          <p style={{ margin: '0.25rem 0' }}>
+            <strong>{building?.name ?? 'العمارة'}</strong>
+            {building?.address ? ` · ${building.address}` : ''}
+          </p>
+          <p className="muted small num" style={{ margin: 0 }}>
+            عن السنة المالية {year} ({start} إلى {end}) · تاريخ الإصدار {new Date().toISOString().slice(0, 10)}
+          </p>
+        </div>
+
+        <h3>جدول الأعمال المقترح</h3>
+        <ol className="small">
+          <li>عرض تقرير مجلس الإدارة عن عام {year}.</li>
+          <li>عرض الحساب الختامي والتصديق عليه.</li>
+          <li>مناقشة المتأخرات وطرق تحصيلها.</li>
+          <li>اعتماد الموازنة التقديرية لعام {nextYear}.</li>
+          <li>ما يستجد من أعمال.</li>
+        </ol>
+
+        <h3>1. المركز المالي</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الصندوق</th>
+                <th>رصيد أول المدة</th>
+                <th>الإيرادات</th>
+                <th>المصروفات</th>
+                <th>رصيد آخر المدة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {funds.map((f) => (
+                <tr key={f.label}>
+                  <td>{f.label}</td>
+                  <td className="num">{money(f.opening)}</td>
+                  <td className="num">{money(f.income)}</td>
+                  <td className="num">{money(f.expense)}</td>
+                  <td className="num">{money(f.closing)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>الإجمالي</td>
+                <td className="num">{money(total.opening)}</td>
+                <td className="num">{money(total.income)}</td>
+                <td className="num">{money(total.expense)}</td>
+                <td className="num">{money(total.closing)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="small">
+          {total.income - total.expense >= 0 ? 'فائض' : 'عجز'} العام: <strong className="num">{money(Math.abs(total.income - total.expense))}</strong>
+          {unpaidBills > 0 && (
+            <>
+              {' '}
+              · فواتير مسجلة ولم تُسدد بعد: <strong className="num">{money(unpaidBills)}</strong>
+            </>
+          )}
+        </p>
+
+        <h3>2. الإيرادات والمصروفات شهرياً</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الشهر</th>
+                <th>الإيرادات</th>
+                <th>المصروفات</th>
+                <th>الصافي</th>
+              </tr>
+            </thead>
+            <tbody>
+              {annual.months.map((m) => (
+                <tr key={m.month}>
+                  <td className="num">{m.month}</td>
+                  <td className="num">{money(m.totalIncome)}</td>
+                  <td className="num">{money(m.totalExpense)}</td>
+                  <td className="num">{money(m.net)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h3>3. أين صُرفت الأموال</h3>
+        {expenses.length === 0 ? (
+          <p className="muted small">لا توجد مصروفات مسددة في هذا العام.</p>
+        ) : (
+          <>
+            <ul className="small">
+              {byCategory.map((c) => (
+                <li key={c.name}>
+                  {c.name}: <strong className="num">{money(c.amount)}</strong> ({Math.round((c.amount / total.expense) * 100)}%)
+                </li>
+              ))}
+            </ul>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>أكبر المصروفات</th>
+                    <th>البند</th>
+                    <th>المبلغ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {biggest.map((t) => (
+                    <tr key={t.id}>
+                      <td className="num">{t.date}</td>
+                      <td>{t.description}</td>
+                      <td>{categoryName(t.categoryId)}</td>
+                      <td className="num">{money(t.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <h3>4. المتأخرات حتى {targetMonth}</h3>
+        <p className="small">
+          إجمالي المتأخرات: <strong className="num">{money(arrears.totalCumulativeArrears)}</strong> على{' '}
+          <strong className="num">{late.length}</strong> وحدة من <span className="num">{arrears.rows.length}</span>.
+        </p>
+        {late.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الوحدة</th>
+                  <th>المتأخر</th>
+                </tr>
+              </thead>
+              <tbody>
+                {late.map((r) => (
+                  <tr key={r.unitNumber}>
+                    <td>{r.unitNumber}</td>
+                    <td className="num">{money(r.cumulativeArrears)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <h3>5. الصيانة</h3>
+        <p className="small">
+          <span className="num">{tickets.length}</span> بلاغ خلال العام، تم حل <span className="num">{resolved.length}</span> منها
+          {maintenanceCost > 0 && (
+            <>
+              ، بتكلفة مسجلة <strong className="num">{money(maintenanceCost)}</strong>
+            </>
+          )}
+          .
+        </p>
+        {resolved.length > 0 && (
+          <ul className="small">
+            {resolved.slice(0, 15).map((t) => (
+              <li key={t.id}>
+                {t.title}
+                {t.unitNumber ? ` (وحدة ${t.unitNumber})` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h3>6. القرارات والتصويت</h3>
+        {decisions.length === 0 ? (
+          <p className="muted small">لا توجد قرارات مسجلة في هذا العام.</p>
+        ) : (
+          decisions.map((d) => {
+            const v = Object.values(d.votes);
+            const yes = v.filter((x) => x === 'yes').length;
+            const no = v.filter((x) => x === 'no').length;
+            const abstain = v.filter((x) => x === 'abstain').length;
+            return (
+              <div key={d.id} className="small" style={{ marginBottom: '0.6rem' }}>
+                <strong>{d.title}</strong> <span className="muted num">({d.meetingDate})</span>
+                {d.decisionsText && <div style={{ whiteSpace: 'pre-wrap' }}>{d.decisionsText}</div>}
+                {d.pollQuestion && (
+                  <div className="num">
+                    التصويت على «{d.pollQuestion}»: موافق {yes} · غير موافق {no} · ممتنع {abstain}
+                    {unitCount ? ` · شارك ${v.length} من ${unitCount} وحدة` : ''} ·{' '}
+                    <strong>{v.length === 0 ? 'لم يُصوَّت' : yes > no ? 'تمت الموافقة' : no > yes ? 'مرفوض' : 'تعادل'}</strong>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+
+        <h3>7. الموازنة التقديرية المقترحة لعام {nextYear}</h3>
+        {budget.length === 0 ? (
+          <p className="muted small">لا توجد بيانات كافية لاقتراح موازنة.</p>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>البند</th>
+                    <th>فعلي {year}</th>
+                    <th>مقترح {nextYear}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {budget.map((c) => (
+                    <tr key={c.name}>
+                      <td>{c.name}</td>
+                      <td className="num">{money(c.amount)}</td>
+                      <td className="num">{money(c.proposed)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td>الإجمالي</td>
+                    <td className="num">{money(total.expense)}</td>
+                    <td className="num">{money(budgetTotal)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p className="small muted">
+              المقترح = مصروف {year} + 10% احتياطي. متوسط شهري{' '}
+              <span className="num">{money(Math.round(budgetTotal / 12))}</span>
+              {unitCount ? (
+                <>
+                  {' '}
+                  (حوالي <span className="num">{money(Math.round(budgetTotal / 12 / unitCount))}</span> للوحدة شهرياً)
+                </>
+              ) : null}
+              .
+            </p>
+          </>
+        )}
+
+        <h3>8. مجلس الإدارة والتوقيعات</h3>
+        {ops.boardMembers.length === 0 ? (
+          <p className="muted small">لم يُسجَّل أعضاء المجلس بعد (من صفحة المجلس والإعدادات).</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الاسم</th>
+                  <th>الصفة</th>
+                  <th>الوحدة</th>
+                  <th>التوقيع</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ops.boardMembers.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.name}</td>
+                    <td>{BOARD_TITLE_LABEL[m.title]}</td>
+                    <td>{m.unitNumber ?? ''}</td>
+                    <td style={{ minWidth: '8rem' }}></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="small muted" style={{ marginTop: '1rem' }}>
+          أُعد هذا التقرير تلقائياً من سجلات التطبيق. الأرقام تشمل العمليات المسددة فقط.
+        </p>
+      </div>
+    </section>
+  );
+}

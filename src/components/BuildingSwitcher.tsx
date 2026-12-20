@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../data/supabase';
 import { invalidate } from '../data';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
@@ -10,6 +12,11 @@ export function BuildingSwitcher() {
   const { buildings, buildingId, switchBuilding } = useSession();
   const clear = useFilters((s) => s.clear);
   const [adding, setAdding] = useState(false);
+  const [staff, setStaff] = useState(false);
+  useEffect(() => {
+    supabase?.rpc('is_platform_admin').then(({ data }) => setStaff(!!data));
+  }, []);
+  const managed = buildings.filter((b) => b.role === 'UnionAdmin' || b.isAuditor).length;
   return (
     <div className="switcher">
       <label>
@@ -32,6 +39,16 @@ export function BuildingSwitcher() {
       <button className="link" onClick={() => setAdding(true)}>
         + انضم أو أضف عمارة
       </button>
+      {managed > 1 && (
+        <Link to="/portfolio" className="link">
+          كل العمارات ({managed})
+        </Link>
+      )}
+      {staff && (
+        <Link to="/platform" className="link">
+          تفعيل الباقات
+        </Link>
+      )}
       {adding && (
         <div className="modal">
           <Onboarding
