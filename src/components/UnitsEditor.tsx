@@ -3,6 +3,7 @@ import { api, mutate } from '../data';
 import { useBuilding, useOccupants, useUnits } from '../hooks';
 import { getUnitPhones, saveUnitMetaMap, setUnitPhone, unitPublicUrl } from '../services/arrears';
 import { money } from '../services/export';
+import { suggestedOccupancy } from '../services/occupancy';
 import { appendAuditLog } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import {
@@ -201,13 +202,26 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
                   </td>
                   <td>
                     {isAdmin ? (
-                      <select value={u.occupancy} onChange={(e) => set(i, { occupancy: e.target.value as UnitOccupancy })}>
-                        {(Object.keys(UNIT_OCCUPANCY_LABEL) as UnitOccupancy[]).map((k) => (
-                          <option key={k} value={k}>
-                            {UNIT_OCCUPANCY_LABEL[k]}
-                          </option>
-                        ))}
-                      </select>
+                      <>
+                        <select value={u.occupancy} onChange={(e) => set(i, { occupancy: e.target.value as UnitOccupancy })}>
+                          {(Object.keys(UNIT_OCCUPANCY_LABEL) as UnitOccupancy[]).map((k) => (
+                            <option key={k} value={k}>
+                              {UNIT_OCCUPANCY_LABEL[k]}
+                            </option>
+                          ))}
+                        </select>
+                        {(() => {
+                          const hint = suggestedOccupancy(
+                            u.occupancy,
+                            occupants.filter((o) => o.unit === u.unitNumber).map((o) => o.type),
+                          );
+                          return hint ? (
+                            <button type="button" className="link small" style={{ display: 'block', marginTop: 4 }} onClick={() => set(i, { occupancy: hint })}>
+                              السكان المسجلين بيقولوا: {UNIT_OCCUPANCY_LABEL[hint]}
+                            </button>
+                          ) : null;
+                        })()}
+                      </>
                     ) : (
                       UNIT_OCCUPANCY_LABEL[u.occupancy]
                     )}

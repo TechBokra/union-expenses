@@ -30,6 +30,21 @@ function precacheList(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), precacheList()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries change rarely, so keep them in their own files: an app update then
+        // re-downloads only the app code, not React or Supabase.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+            { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+            { name: 'dexie', test: /node_modules[\\/]dexie/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,
