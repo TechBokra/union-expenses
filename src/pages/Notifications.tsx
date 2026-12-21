@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, mutate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
@@ -12,6 +12,7 @@ import {
   useBuildingOps,
 } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
+import { localDate } from '../lib/today';
 
 export function Notifications() {
   const { buildingId, buildings, name: userName, userId, role } = useSession();
@@ -28,17 +29,18 @@ export function Notifications() {
   const [tab, setTab] = useState<'announcements' | 'decisions' | 'alerts'>('announcements');
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
   const [commentText, setCommentText] = useState<Record<string, string>>({});
-  const [decisionForm, setDecisionForm] = useState({
+  const [decisionForm, setDecisionForm] = useState(() => ({
     title: '',
-    meetingDate: new Date().toISOString().slice(0, 10),
+    meetingDate: localDate(),
     attendeesSummary: '',
     decisionsText: '',
     pollQuestion: '',
-  });
+  }));
   const [showDecisionForm, setShowDecisionForm] = useState(false);
 
-  const firstSeen = useRef<string | null>(null);
-  if (firstSeen.current === null && seenAt) firstSeen.current = seenAt;
+  // When the page opened, the last time the user had seen notifications: newer ones stay marked unread.
+  const [firstSeen, setFirstSeen] = useState<string | null>(null);
+  if (firstSeen === null && seenAt) setFirstSeen(seenAt);
 
   useEffect(() => {
     supabase?.rpc('mark_notifications_seen', { p_building: buildingId }).then(() => setTimeout(invalidate, 300));
@@ -353,7 +355,7 @@ export function Notifications() {
             </div>
           )}
           {list.map((n) => (
-            <article key={n.id} className={`notif ${firstSeen.current && n.created_at > firstSeen.current ? 'unread' : ''}`}>
+            <article key={n.id} className={`notif ${firstSeen && n.created_at > firstSeen ? 'unread' : ''}`}>
               <strong>{n.title}</strong>
               <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
               {n.body && <p>{n.body}</p>}

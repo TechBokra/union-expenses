@@ -15,6 +15,7 @@ import {
   UNIT_TYPE_LABEL,
   type Transaction,
 } from '../types';
+import { useToday } from '../lib/today';
 
 /** Public, read-only unit statement & payment instructions page (no login required, unlocked via unit accessCode). */
 export function UnitPublicPage() {
@@ -57,6 +58,7 @@ export function UnitPublicPage() {
   const [copiedKey, setCopiedKey] = useState('');
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
 
+  const { month } = useToday();
   if (opsAreRemote && statement === undefined) return <p className="center">جارٍ التحميل...</p>;
 
   if (!building) {
@@ -75,7 +77,6 @@ export function UnitPublicPage() {
   const metaMap = opsAreRemote ? (statement ? { [unitNumber]: statement.details } : {}) : getUnitMetaMap(buildingId);
   const saved = savedUnits.find((u) => u.unitNumber === unitNumber);
   const m = metaMap[unitNumber];
-  const month = new Date().toISOString().slice(0, 7);
 
   const arrears = computeUnitArrears({
     units: [

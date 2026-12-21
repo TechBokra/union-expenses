@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { SetupChecklist } from '../components/SetupChecklist';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
@@ -12,6 +13,7 @@ import { summarize, summarizeByFund, summarizeByVault } from '../services/report
 import { appendAuditLog, useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
+import { useToday } from '../lib/today';
 
 export function Dashboard() {
   const { buildingId, name: actorName } = useSession();
@@ -21,7 +23,7 @@ export function Dashboard() {
   const all = useTransactions();
   const ops = useBuildingOps(buildingId);
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
-  const month = new Date().toISOString().slice(0, 7);
+  const { month } = useToday();
   const thisMonth = all.filter((t) => t.date.startsWith(month));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
@@ -91,6 +93,10 @@ export function Dashboard() {
           </div>
         </AdminOnly>
       </header>
+
+      <AdminOnly>
+        <SetupChecklist onAddIncome={() => setAdding('income')} />
+      </AdminOnly>
 
       <div className="section-head">
         <h3>ملخص هذا الشهر ({month})</h3>

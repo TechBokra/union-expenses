@@ -23,6 +23,7 @@ import {
   type Building,
   type BuildingFinanceConfig,
 } from '../types';
+import { useToday } from '../lib/today';
 
 export function BuildingPage() {
   const building = useBuilding();
@@ -50,7 +51,7 @@ export function BuildingPage() {
   useEffect(() => setFinDraft(ops.financeConfig), [ops.financeConfig]);
 
   const rows = useTransactions();
-  const month = new Date().toISOString().slice(0, 7);
+  const { month } = useToday();
   const paidUnits = new Set(
     rows.filter((t) => t.type === 'income' && t.status === 'Paid' && t.date.startsWith(month) && t.unitNumber).map((t) => t.unitNumber),
   );

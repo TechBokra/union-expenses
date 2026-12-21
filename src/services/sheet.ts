@@ -1,0 +1,25 @@
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+/** Arabic-Indic digits to ASCII, thousands separators removed. */
+export const normDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[٬,]/g, '');
+
+/** The value of the first column whose header starts with one of the keys (case-insensitive). */
+export const pick = (row: Record<string, string>, ...keys: string[]) => {
+  for (const k of Object.keys(row)) if (keys.some((x) => k.trim().toLowerCase().startsWith(x))) return (row[k] ?? '').trim();
+  return '';
+};
+
+/** Excel cells come typed: dates as Date, amounts as numbers. */
+export function cellText(v: unknown): string {
+  if (v == null) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v);
+}
+
+/** Reads the first sheet of an .xlsx file into rows keyed by the header row. */
+export async function readXlsxRows(file: File): Promise<Record<string, string>[]> {
+  const { readSheet } = await import('read-excel-file/browser');
+  const [head, ...body] = await readSheet(file);
+  const keys = (head ?? []).map((h) => String(h ?? '').trim());
+  return body.map((row) => Object.fromEntries(keys.map((k, i) => [k, cellText(row[i])])));
+}

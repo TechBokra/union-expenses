@@ -8,6 +8,7 @@ import { summarize, summarizeAnnual } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import { BOARD_TITLE_LABEL, type Transaction } from '../types';
+import { useToday } from '../lib/today';
 
 const paid = (rows: Transaction[], type: Transaction['type']) =>
   rows.filter((t) => t.type === type && t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
@@ -25,7 +26,8 @@ export function GeneralAssembly() {
   const units = useUnits();
   const ops = useBuildingOps(buildingId);
   const [params, setParams] = useSearchParams();
-  const thisYear = new Date().getFullYear().toString();
+  const today = useToday();
+  const thisYear = today.year;
   const year = /^\d{4}$/.test(params.get('year') ?? '') ? params.get('year')! : thisYear;
   const reportRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
@@ -65,7 +67,7 @@ export function GeneralAssembly() {
   const biggest = [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 10);
 
   // Arrears at the end of the year (or today, for the current year).
-  const targetMonth = year === thisYear ? new Date().toISOString().slice(0, 7) : `${year}-12`;
+  const targetMonth = year === thisYear ? today.month : `${year}-12`;
   const arrears = computeUnitArrears({
     units,
     transactions: all.filter((t) => t.date <= end),
@@ -145,7 +147,7 @@ export function GeneralAssembly() {
             {building?.address ? ` · ${building.address}` : ''}
           </p>
           <p className="muted small num" style={{ margin: 0 }}>
-            عن السنة المالية {year} ({start} إلى {end}) · تاريخ الإصدار {new Date().toISOString().slice(0, 10)}
+            عن السنة المالية {year} ({start} إلى {end}) · تاريخ الإصدار {today.day}
           </p>
         </div>
 
