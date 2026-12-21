@@ -58,6 +58,7 @@ export function UnitPublicPage() {
   const [copiedKey, setCopiedKey] = useState('');
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
 
+  const { month } = useToday();
   if (opsAreRemote && statement === undefined) return <p className="center">جارٍ التحميل...</p>;
 
   if (!building) {
@@ -76,7 +77,6 @@ export function UnitPublicPage() {
   const metaMap = opsAreRemote ? (statement ? { [unitNumber]: statement.details } : {}) : getUnitMetaMap(buildingId);
   const saved = savedUnits.find((u) => u.unitNumber === unitNumber);
   const m = metaMap[unitNumber];
-  const { month } = useToday();
 
   const arrears = computeUnitArrears({
     units: [

@@ -37,8 +37,8 @@ function useLocalRows(enabled: boolean): Row[] {
   const all = useTransactions();
   const buildingId = useSession((s) => s.buildingId);
   const ops = useBuildingOps(buildingId);
-  if (!enabled || !building) return [];
   const { month } = useToday();
+  if (!enabled || !building) return [];
   const s = summarize(all);
   const m = summarize(all.filter((t) => t.date.startsWith(month)));
   return [

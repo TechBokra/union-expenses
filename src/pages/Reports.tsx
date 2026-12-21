@@ -171,7 +171,7 @@ export function Reports() {
         <div className="print-only">
           <h2>تقرير {building?.name}</h2>
           <p>
-            الفترة: {period} · تاريخ الإصدار: {new Date(today.day).toLocaleDateString('ar-EG')}
+            الفترة: {period} · تاريخ الإصدار: {new Date(`${today.day}T00:00`).toLocaleDateString('ar-EG')}
           </p>
         </div>
 
