@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { SetupChecklist } from '../components/SetupChecklist';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
@@ -92,6 +93,10 @@ export function Dashboard() {
           </div>
         </AdminOnly>
       </header>
+
+      <AdminOnly>
+        <SetupChecklist onAddIncome={() => setAdding('income')} />
+      </AdminOnly>
 
       <div className="section-head">
         <h3>ملخص هذا الشهر ({month})</h3>

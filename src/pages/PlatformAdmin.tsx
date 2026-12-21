@@ -133,6 +133,67 @@ export function PlatformAdmin() {
           </button>
         </form>
       )}
+
+      <FeedbackInbox />
     </section>
+  );
+}
+
+interface FeedbackRow {
+  id: string;
+  created_at: string;
+  name: string;
+  email: string;
+  building: string;
+  page: string;
+  message: string;
+}
+
+/** Latest notes users sent from the "ملاحظاتك" button. */
+function FeedbackInbox() {
+  const [rows, setRows] = useState<FeedbackRow[] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    supabase?.rpc('feedback_list', { p_limit: 50 }).then(({ data, error }) => {
+      if (error) setErr(error.message);
+      else setRows((data ?? []) as FeedbackRow[]);
+    });
+  }, []);
+  return (
+    <div className="panel inline" style={{ marginTop: '1.5rem' }}>
+      <h2 style={{ marginTop: 0 }}>ملاحظات المستخدمين</h2>
+      {err && <p className="error">{err}</p>}
+      {rows && rows.length === 0 && <p className="muted">لسه مفيش ملاحظات.</p>}
+      {rows && rows.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الوقت</th>
+                <th>المرسل</th>
+                <th>العمارة</th>
+                <th>الصفحة</th>
+                <th>الملاحظة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="small num">{new Date(r.created_at).toLocaleString('ar-EG')}</td>
+                  <td className="small">
+                    {r.name || '—'}
+                    <br />
+                    <span className="muted">{r.email}</span>
+                  </td>
+                  <td className="small">{r.building || '—'}</td>
+                  <td className="small muted">{r.page}</td>
+                  <td style={{ whiteSpace: 'pre-wrap' }}>{r.message}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

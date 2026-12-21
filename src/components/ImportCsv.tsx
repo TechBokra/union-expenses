@@ -4,25 +4,13 @@ import { api, mutate } from '../data';
 import type { TxInput } from '../data/api';
 import { useCategories } from '../hooks';
 import { useSession } from '../store/session';
+import { normDigits, pick, readXlsxRows } from '../services/sheet';
 
-const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-const normDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[٬,]/g, '');
-const pick = (row: Record<string, string>, ...keys: string[]) => {
-  for (const k of Object.keys(row)) if (keys.some((x) => k.trim().toLowerCase().startsWith(x))) return (row[k] ?? '').trim();
-  return '';
-};
 function toIsoDate(s: string) {
   s = normDigits(s);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/); // dd/mm/yyyy
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
-}
-
-/** Excel cells come typed: dates as Date, amounts as numbers. */
-function cellText(v: unknown): string {
-  if (v == null) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v);
 }
 
 /** Imports transactions from .xlsx or CSV (same columns as the CSV export). */
@@ -68,15 +56,7 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
     setRows([]);
     if (/\.xlsx$/i.test(file.name)) {
       try {
-        const { readSheet } = await import('read-excel-file/browser');
-        const sheet = await readSheet(file);
-        const [head, ...body] = sheet;
-        const keys = (head ?? []).map((h) => String(h ?? '').trim());
-        load(
-          body.map((row) =>
-            Object.fromEntries(keys.map((k, i) => [k, cellText(row[i])])),
-          ),
-        );
+        load(await readXlsxRows(file));
       } catch (e) {
         setMsg(`تعذّر قراءة ملف Excel: ${(e as Error).message}`);
       }

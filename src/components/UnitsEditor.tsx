@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { api, mutate } from '../data';
 import { useBuilding, useOccupants, useUnits } from '../hooks';
 import { getUnitPhones, saveUnitMetaMap, setUnitPhone, unitPublicUrl } from '../services/arrears';
-import { money } from '../services/export';
+import { exportUnitsTemplateCsv, money } from '../services/export';
+import { parseUnitRows } from '../services/unitsImport';
+import { readXlsxRows } from '../services/sheet';
+import Papa from 'papaparse';
 import { suggestedOccupancy } from '../services/occupancy';
 import { appendAuditLog } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
@@ -29,12 +32,35 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
   const [editorTab, setEditorTab] = useState<'fees' | 'opening'>('fees');
   const [copiedUnit, setCopiedUnit] = useState('');
   const [msg, setMsg] = useState('');
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => setDraft(units), [JSON.stringify(units)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setPhones(getUnitPhones(buildingId)), [buildingId]);
 
   const set = (i: number, patch: Partial<(typeof units)[number]>) =>
     setDraft(draft.map((u, j) => (j === i ? { ...u, ...patch } : u)));
+  async function importFile(file: File) {
+    setImportMsg(null);
+    try {
+      const rows = /\.xlsx$/i.test(file.name)
+        ? await readXlsxRows(file)
+        : await new Promise<Record<string, string>[]>((done, fail) =>
+            Papa.parse<Record<string, string>>(file, { header: true, skipEmptyLines: true, complete: (r) => done(r.data), error: fail }),
+          );
+      const { patches, unknown } = parseUnitRows(rows, draft.map((u) => u.unitNumber));
+      const filled = Object.keys(patches).length;
+      setDraft(draft.map((u) => (patches[u.unitNumber] ? { ...u, ...patches[u.unitNumber] } : u)));
+      setImportMsg({
+        ok: true,
+        text:
+          `اتملت بيانات ${filled} وحدة من الملف. راجعها واضغط حفظ.` +
+          (unknown.length ? ` وحدات مش موجودة في العمارة اتجاهلت: ${unknown.join('، ')}` : ''),
+      });
+    } catch (e) {
+      setImportMsg({ ok: false, text: `تعذّر قراءة الملف: ${(e as Error).message}` });
+    }
+  }
+
   const totalRes = draft.reduce((s, u) => s + u.monthlyFee, 0);
   const totalOwn = draft.reduce((s, u) => s + u.ownerFee, 0);
 
@@ -108,6 +134,28 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
           </button>
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="filters">
+          <button type="button" onClick={() => exportUnitsTemplateCsv(draft)}>
+            تحميل جدول الوحدات (Excel)
+          </button>
+          <label style={{ width: 'auto', margin: 0 }}>
+            استيراد جدول الوحدات من ملف
+            <input
+              type="file"
+              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) importFile(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <span className="muted small">حمّل الجدول، املاه في Excel، وارفعه تاني. الخانات الفاضية مش بتغير حاجة.</span>
+          {importMsg && <span className={importMsg.ok ? 'ok' : 'error'}>{importMsg.text}</span>}
+        </div>
+      )}
 
       {isAdmin && editorTab === 'fees' && (
         <div className="filters">

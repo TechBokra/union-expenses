@@ -8,6 +8,7 @@ import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
 import { BuildingSwitcher } from './BuildingSwitcher';
+import { FeedbackButton } from './FeedbackButton';
 
 type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench';
 
@@ -231,6 +232,7 @@ export function Layout(): ReactNode {
             <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
               تسجيل الخروج
             </button>
+            <FeedbackButton />
           </div>
         )}
         <footer>
