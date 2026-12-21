@@ -10,6 +10,7 @@ import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL, type Role } from '../types';
 import { fetchMyPlan, PLAN_LABEL, upgradeUrl, type Plan } from '../services/plans';
+import { useToday } from '../lib/today';
 
 interface Row {
   building_id: string;
@@ -37,7 +38,7 @@ function useLocalRows(enabled: boolean): Row[] {
   const buildingId = useSession((s) => s.buildingId);
   const ops = useBuildingOps(buildingId);
   if (!enabled || !building) return [];
-  const month = new Date().toISOString().slice(0, 7);
+  const { month } = useToday();
   const s = summarize(all);
   const m = summarize(all.filter((t) => t.date.startsWith(month)));
   return [

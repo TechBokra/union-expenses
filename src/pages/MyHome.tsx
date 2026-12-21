@@ -27,6 +27,7 @@ import {
   type PaymentMethod,
   type Transaction,
 } from '../types';
+import { useToday } from '../lib/today';
 
 /** Home screen for residents / owners / tenants: separates residency operating dues from owners' building fund + proof upload & QR receipts. */
 export function MyHome() {
@@ -39,7 +40,7 @@ export function MyHome() {
   const units = useUnits();
   const { list: categories, name: catName } = useCategories();
   const all = useTransactions();
-  const month = new Date().toISOString().slice(0, 7);
+  const { month } = useToday();
 
   const arrears = computeUnitArrears({
     units,

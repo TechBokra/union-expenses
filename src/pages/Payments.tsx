@@ -37,6 +37,7 @@ import {
   type Transaction,
   type VaultType,
 } from '../types';
+import { localDate } from '../lib/today';
 
 type ArrearsFilter = 'all' | 'delinquent' | 'paid';
 
@@ -45,7 +46,7 @@ export function Payments() {
   const { buildingId, userId, name: actorName } = useSession();
   const building = useBuilding();
   const ops = useBuildingOps(buildingId);
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => localDate().slice(0, 7));
   // Read on every render: on Supabase the saved start month arrives with the building's ops data.
   const [, bumpStart] = useState(0);
   const startOverride = getBillingStartMonth(buildingId);

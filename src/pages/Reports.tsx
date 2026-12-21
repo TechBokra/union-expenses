@@ -24,6 +24,7 @@ import { useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useIsAdmin, useSession } from '../store/session';
 import { UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, VAULT_LABEL, type Transaction } from '../types';
+import { useToday } from '../lib/today';
 
 type ReportTab = 'general' | 'annual' | 'debts' | 'vaults' | 'audit';
 
@@ -39,7 +40,8 @@ export function Reports() {
   const ops = useBuildingOps(buildingId);
 
   const [tab, setTab] = useState<ReportTab>('general');
-  const [year, setYear] = useState(new Date().getFullYear().toString());
+  const today = useToday();
+  const [year, setYear] = useState(today.year);
   const [auditQuery, setAuditQuery] = useState('');
   const [statementRow, setStatementRow] = useState<UnitArrearsRow | null>(null);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
@@ -50,7 +52,7 @@ export function Reports() {
   const vaults = summarizeByVault(allRows, ops.txMeta, ops.financeConfig);
   const annual = summarizeAnnual(allRows, list, year);
 
-  const targetMonth = new Date().toISOString().slice(0, 7);
+  const targetMonth = today.month;
   const arrears = computeUnitArrears({
     units,
     transactions: allRows,
@@ -65,7 +67,7 @@ export function Reports() {
   const reportRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
-  const fileName = `تقرير-${building?.name ?? 'المبنى'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `تقرير-${building?.name ?? 'المبنى'}-${today.day}.pdf`;
   const chartData = months.map(([month, cats]) => ({
     month,
     income: [...cats.values()].reduce((a, v) => a + v.income, 0),
@@ -110,7 +112,7 @@ export function Reports() {
   });
 
   const years = Array.from(
-    new Set([new Date().getFullYear().toString(), ...allRows.map((r) => r.date.slice(0, 4))]),
+    new Set([today.year, ...allRows.map((r) => r.date.slice(0, 4))]),
   ).sort((a, b) => b.localeCompare(a));
 
   return (
@@ -169,7 +171,7 @@ export function Reports() {
         <div className="print-only">
           <h2>تقرير {building?.name}</h2>
           <p>
-            الفترة: {period} · تاريخ الإصدار: {new Date().toLocaleDateString('ar-EG')}
+            الفترة: {period} · تاريخ الإصدار: {new Date(today.day).toLocaleDateString('ar-EG')}
           </p>
         </div>
 
