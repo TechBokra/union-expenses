@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../components/AuthGate';
+import { Unreachable, useAuth } from '../../components/AuthGate';
 import { CityPhotosEditor } from '../../components/CityPhotosEditor';
 import { supabase } from '../../data/supabase';
 import { Shell, signIn } from '../Login';
@@ -36,6 +36,7 @@ export function PlatformAdmin() {
 
   if (!supabase) return <Navigate to="/" replace />;
   if (status === 'out') return <StaffLogin />;
+  if (status === 'offline') return <Unreachable />;
   if (status === 'loading' || access?.uid !== uid) return <p className="center">جارٍ التحميل...</p>;
   if (access?.failed) return <p className="center error">تعذّر الاتصال. اتأكد من الإنترنت وافتح الصفحة تاني.</p>;
   if (!access?.ok)

@@ -1,6 +1,6 @@
-import type { Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
@@ -12,10 +12,10 @@ import type { OccupantType, Role } from '../types';
 
 /**
  * Supabase auth state shared by the whole app.
- * status: loading → out (signed out) | none (signed in, no building) | ready.
+ * status: loading → out (signed out) | none (signed in, no building) | ready | offline (couldn't reach the server, so we don't know yet).
  * Local mode is always "ready".
  */
-type Status = 'loading' | 'out' | 'none' | 'ready';
+type Status = 'loading' | 'out' | 'none' | 'ready' | 'offline';
 export const useAuth = create<{ status: Status; session: Session | null; managesCompound: boolean }>(() => ({
   status: supabase ? 'loading' : 'ready',
   session: null,
@@ -39,6 +39,8 @@ function takePending(): Pending | null {
   }
 }
 
+const isNetworkError = (e: unknown) => !navigator.onLine || (e instanceof Error && /fetch|network|load failed/i.test(e.message));
+
 export async function runPending(p: Pending) {
   if (p.type === 'compound') {
     await createCompound({ name: p.name, area: p.area, address: '', contact: p.contact });
@@ -57,26 +59,37 @@ export async function redeemInvite(code: string) {
   useSession.setState({ buildingId: data as string });
 }
 
-async function loadProfile(s: Session) {
-  const [{ data: prof }, { data: mems, error }, { data: units }, { data: managed }] = await Promise.all([
+/** A failed read says nothing about the account: keep a working screen as it is, otherwise ask to try again. */
+function setUnreachable(session: Session | null) {
+  if (useAuth.getState().status !== 'ready') useAuth.setState({ status: 'offline', session });
+}
+
+async function loadProfile(s: Session): Promise<void> {
+  const [{ data: prof }, { data: mems, error }, { data: units, error: unitsError }, { data: managed, error: managedError }] = await Promise.all([
     supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
     supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, is_auditor, buildings(name)').eq('user_id', s.user.id),
     supabase!.from('membership_units').select('building_id, unit_number, occupant_type').eq('user_id', s.user.id).order('created_at'),
     supabase!.from('compound_admins').select('compound_id').eq('user_id', s.user.id).limit(1),
   ]);
+  if (error || unitsError || managedError) return setUnreachable(s);
   const managesCompound = !!managed?.length;
-  if (error || !mems?.length) {
+  if (!mems?.length) {
     const p = takePending();
     if (p) {
       try {
         await runPending(p);
-        return loadProfile(s);
-      } catch {
-        /* fall through to onboarding */
+      } catch (e) {
+        if (isNetworkError(e)) {
+          setPending(p); // not used yet: the next try picks it up
+          return setUnreachable(s);
+        }
+        return useAuth.setState({ status: 'none', session: s, managesCompound });
       }
+      return loadProfile(s);
     }
     return useAuth.setState({ status: 'none', session: s, managesCompound });
   }
+  localStorage.removeItem(PENDING_KEY); // already done, even if its reply never arrived
   useSession.getState().setProfile({
     userId: s.user.id,
     name: prof?.name || s.user.email || '',
@@ -98,6 +111,14 @@ export const refreshMemberships = () => {
   if (s) return loadProfile(s);
 };
 
+/** Tries again after 'offline'. A sign-in that couldn't be renewed needs a fresh page: supabase-js remembers the failure for a minute. */
+function retryAuth() {
+  const { status, session } = useAuth.getState();
+  if (status !== 'offline' || !session) return location.reload();
+  useAuth.setState({ status: 'loading' });
+  loadProfile(session);
+}
+
 /** Mount once: keeps useAuth in sync with Supabase. */
 export function AuthSync() {
   useEffect(() => {
@@ -115,11 +136,38 @@ export function AuthSync() {
       useAuth.setState({ status: 'loading', session: s });
       loadProfile(s);
     };
-    supabase.auth.getSession().then(({ data }) => apply(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s));
+    // With no internet an expired sign-in can't be renewed. It is still saved, so that is not the same as signed out.
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!data.session && error && isAuthRetryableFetchError(error)) setUnreachable(null);
+      else apply(data.session);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'INITIAL_SESSION' && !s) return; // getSession above tells signed out from unreachable
+      apply(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   return null;
+}
+
+/** The account couldn't be read. Goes on by itself when the internet is back. */
+export function Unreachable() {
+  useEffect(() => {
+    window.addEventListener('online', retryAuth);
+    return () => window.removeEventListener('online', retryAuth);
+  }, []);
+  return (
+    <div className="auth">
+      <div className="panel stack" role="status">
+        <img src="/logo.svg" alt="" className="auth-logo" />
+        <h1>مش قادرين نوصل لحسابك</h1>
+        <p className="muted">غالباً النت فاصل. إنت لسه مسجّل دخولك، وأول ما النت يرجع هنفتح حسابك لوحدنا.</p>
+        <button type="button" className="primary" onClick={retryAuth}>
+          حاول تاني
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Signed in but no building yet: redeem an invite code, or (admins) create a building or a compound. */
@@ -221,9 +269,12 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
             إلغاء
           </button>
         ) : (
-          <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
-            تسجيل الخروج
-          </button>
+          <>
+            <Link to="/account">حسابي</Link>
+            <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+              تسجيل الخروج
+            </button>
+          </>
         )}
       </div>
     </div>

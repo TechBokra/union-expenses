@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
+import './services/install';
 import { api } from './data';
 
 (api.mode === 'local' ? import('./seed').then((m) => m.seedIfEmpty()) : Promise.resolve()).finally(() => {

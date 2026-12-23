@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthSync, Onboarding, refreshMemberships, useAuth } from './components/AuthGate';
+import { AuthSync, Onboarding, refreshMemberships, Unreachable, useAuth } from './components/AuthGate';
 import { Layout } from './components/Layout';
 import { Landing } from './pages/Landing';
 import { AdminLogin, ResidentLogin } from './pages/Login';
@@ -8,6 +8,7 @@ import { ContentSync } from './services/siteContent';
 import { useCanInspectAll, useSession } from './store/session';
 
 // Each screen loads only when it is opened, so the first page shows up faster on phones.
+const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.Account })));
 const BuildingPage = lazy(() => import('./pages/BuildingPage').then((m) => ({ default: m.BuildingPage })));
 const BuildingEntry = lazy(() => import('./pages/BuildingEntry').then((m) => ({ default: m.BuildingEntry })));
 const BuildingSearch = lazy(() => import('./pages/BuildingSearch').then((m) => ({ default: m.BuildingSearch })));
@@ -45,6 +46,7 @@ function Protected() {
   const status = useAuth((s) => s.status);
   const managesCompound = useAuth((s) => s.managesCompound);
   const { pathname } = useLocation();
+  if (status === 'offline' || (status === 'loading' && !navigator.onLine)) return <Unreachable />;
   if (status === 'loading') return <p className="center">جارٍ التحميل...</p>;
   if (status === 'out') return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />;
   if (status === 'none' && managesCompound) return pathname === '/compound' ? <CompoundOnly /> : <Navigate to="/compound" replace />;
@@ -71,6 +73,7 @@ export default function App() {
         <Route path="b/:link" element={<BuildingEntry />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
+        <Route path="account" element={<Account />} />
         <Route path="platform" element={<PlatformAdmin />} />
         <Route element={<Protected />}>
           <Route index element={<Home />} />

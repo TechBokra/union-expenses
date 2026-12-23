@@ -886,6 +886,7 @@ details.period { margin: -0.75rem 0 0.75rem; }
 .menu-sheet .switcher label { color: var(--muted); }
 .menu-sheet .switcher select { background: var(--panel); color: var(--ink); border-color: var(--line-strong); }
 .menu-sheet .link { color: var(--accent); min-height: 44px; justify-content: flex-start; padding: 0; }
+.pub-foot-links button.link { color: inherit; font: inherit; padding: 0; min-height: 0; }
 .menu-sheet .role { display: flex; flex-direction: column; }
 
 @media (max-width: 820px) {
