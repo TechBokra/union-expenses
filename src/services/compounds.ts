@@ -1,3 +1,4 @@
+import { normArea } from './city';
 import { supabase } from '../data/supabase';
 import type { CategoryKey } from '../types';
 import type { SplitMode } from './split';
@@ -186,6 +187,10 @@ export interface FoundBuilding {
   link_code: string;
 }
 export const searchBuildings = async (q: string) => (await rpc<FoundBuilding[]>('search_buildings', { p_q: q })) ?? [];
+export const buildingsInArea = async (area: string) => (await rpc<FoundBuilding[]>('buildings_in_area', { p_area: area })) ?? [];
+/** How many searchable buildings each neighborhood has. */
+export const areaCounts = async (): Promise<Record<string, number>> =>
+  Object.fromEntries(((await rpc<{ area: string; buildings: number }[]>('area_counts')) ?? []).map((r) => [normArea(r.area), r.buildings]));
 export const buildingByLink = async (link: string) =>
   ((await rpc<{ id: string; name: string; area: string; compound_name: string }[]>('building_by_link', { p_link: link })) ?? [])[0] ?? null;
 export const buildingUrl = (link: string, inviteCode?: string) =>

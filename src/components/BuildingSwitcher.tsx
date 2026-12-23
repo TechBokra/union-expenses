@@ -46,7 +46,7 @@ export function BuildingSwitcher() {
       )}
       {staff && (
         <Link to="/platform" className="link">
-          تفعيل الباقات
+          إدارة الموقع
         </Link>
       )}
       {adding && (

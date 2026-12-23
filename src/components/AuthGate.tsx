@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { createBuilding, createCompound } from '../services/compounds';
-import { upgradeUrl } from '../services/plans';
+import { AreaPicker } from './AreaPicker';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
@@ -122,20 +122,6 @@ export function AuthSync() {
   return null;
 }
 
-/** Error line; a plan-limit error also gets the upgrade link. */
-export function ErrorText({ msg }: { msg: string }) {
-  if (!msg) return null;
-  if (!msg.includes('PLAN_LIMIT')) return <p className="error">{msg}</p>;
-  return (
-    <p className="error">
-      {msg.replace(/^.*PLAN_LIMIT:\s*/, '')}{' '}
-      <a href={upgradeUrl('باقة لعمارات أكتر')} target="_blank" rel="noreferrer">
-        اطلب الترقية على واتساب
-      </a>
-    </p>
-  );
-}
-
 /** Signed in but no building yet: redeem an invite code, or (admins) create a building or a compound. */
 export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
   const [tab, setTab] = useState<'invite' | 'create' | 'compound'>('invite');
@@ -209,10 +195,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
               {isCompound ? 'اسم الكمبوند' : 'اسم العمارة'}
               <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </label>
-            <label>
-              المنطقة
-              <input maxLength={120} placeholder="مثال: مدينة نصر" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-            </label>
+            <AreaPicker value={form.area} onChange={(area) => setForm({ ...form, area })} />
             <label>
               العنوان
               <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
@@ -227,7 +210,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
               رقم التواصل
               <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
             </label>
-            <ErrorText msg={msg} />
+            {msg && <p className="error">{msg}</p>}
             <button className="primary" disabled={busy}>
               {isCompound ? 'إنشاء الكمبوند وأكون مديره' : 'إنشاء العمارة وأكون مديرها'}
             </button>

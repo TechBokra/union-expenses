@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ErrorText, refreshMemberships } from '../components/AuthGate';
+import { AreaPicker } from '../components/AreaPicker';
+import { refreshMemberships } from '../components/AuthGate';
 import { invalidate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
 import { localDate } from '../lib/today';
@@ -173,10 +174,7 @@ function CreateCompound({ onDone, onCancel }: { onDone: (id: string) => void; on
           اسم الكمبوند
           <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
-        <label>
-          المنطقة
-          <input maxLength={120} placeholder="مثال: التجمع الخامس" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-        </label>
+        <AreaPicker value={form.area} onChange={(area) => setForm({ ...form, area })} />
         <label>
           العنوان
           <input maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
@@ -186,7 +184,7 @@ function CreateCompound({ onDone, onCancel }: { onDone: (id: string) => void; on
           <input maxLength={120} dir="ltr" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
         </label>
       </div>
-      <ErrorText msg={msg} />
+      {msg && <p className="error">{msg}</p>}
       <div className="actions">
         <button className="primary" disabled={busy}>
           تسجيل الكمبوند وأكون مديره
@@ -689,7 +687,7 @@ function Buildings({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuild
           <p>لسه مفيش عمارات في الكمبوند.</p>
         </div>
       )}
-      <ErrorText msg={msg} />
+      {msg && <p className="error">{msg}</p>}
       {c.is_admin && (
         <div className="two-col even">
           <div className="panel">
@@ -793,10 +791,7 @@ function CompoundSettings({ c }: { c: CompoundInfo }) {
             الاسم
             <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
-          <label>
-            المنطقة
-            <input maxLength={120} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-          </label>
+          <AreaPicker value={form.area} onChange={(area) => setForm({ ...form, area })} />
           <label>
             العنوان
             <input maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />

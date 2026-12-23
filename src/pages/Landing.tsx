@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { num } from '../lib/dates';
-import heroResidentialImg from '../assets/images/hero_residential_building_1796933957565.jpg';
+import { CityMap } from '../components/CityMap';
+import { CITY } from '../services/city';
+import { useCityPhotos } from '../services/cityPhotos';
 
 const SECTION_OF: Record<string, string> = { '/features': 'features', '/how-it-works': 'how', '/about': 'about' };
 const CURRENT_YEAR = new Date().getFullYear();
@@ -32,11 +34,11 @@ export function PublicHeader() {
       </Link>
       <nav aria-label="التنقل العام">
         <Link to="/search">ابحث عن عمارتك</Link>
+        <Link to="/city">أحياء المدينة</Link>
         <Link to="/features">المميزات</Link>
         <Link to="/how-it-works">بتشتغل إزاي؟</Link>
-        <Link to="/pricing">الباقات</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
-        <Link to="/about">عن تيك بكرة</Link>
+        <Link to="/about">عن الأداة</Link>
       </nav>
       <Link to="/login" className="pub-cta-link">
         دخول السكان
@@ -49,16 +51,16 @@ export function PublicFooter() {
   return (
     <footer className="pub-foot">
       <div>
-        <strong>اتحاد الشاغلين</strong> · مجاني لعمارة واحدة من TechBokra
+        <strong>اتحاد الشاغلين</strong> · أداة مجانية مستقلة لسكان {CITY}
       </div>
       <div className="pub-foot-links">
-        <Link to="/pricing">الباقات</Link>
+        <Link to="/city">أحياء المدينة</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/login">دخول السكان</Link>
         <Link to="/admin">دخول الإدارة</Link>
       </div>
       <small>
-        © {CURRENT_YEAR} <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>
+        © {CURRENT_YEAR} · تطوير <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>
       </small>
     </footer>
   );
@@ -66,6 +68,9 @@ export function PublicFooter() {
 
 export function Landing() {
   const { pathname } = useLocation();
+  const photos = useCityPhotos();
+  const hero = photos?.find((p) => p.slot === 'hero' && !p.hidden);
+  const gallery = photos?.filter((p) => p.slot !== 'hero' && !p.hidden) ?? [];
   useEffect(() => {
     const id = SECTION_OF[pathname];
     if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -76,8 +81,8 @@ export function Landing() {
       <PublicHeader />
       <section className="pub-hero">
         <div className="pub-hero-copy">
-          <h1>حساب عمارتك واضح لكل السكان</h1>
-          <p>مين دفع ومين لسه، والفلوس راحت فين. من الموبايل، ومجاني لعمارة واحدة.</p>
+          <h1>حساب عمارتك في {CITY} واضح لكل السكان</h1>
+          <p>مين دفع ومين لسه، والفلوس راحت فين. من الموبايل، ومجاناً بالكامل.</p>
           <div className="doors">
             <Link to="/login">
               <strong>أنا ساكن أو مالك</strong>
@@ -90,7 +95,7 @@ export function Landing() {
           </div>
         </div>
         <div className="pub-hero-media">
-          <img src={heroResidentialImg} alt="عمارة سكنية" referrerPolicy="no-referrer" />
+          {hero && <img src={hero.url} alt={hero.caption || CITY} />}
           <div className="pub-sample">
             <p>مثال: الشباك المنوّر دفع</p>
             <div className="windows" aria-hidden>
@@ -101,6 +106,30 @@ export function Landing() {
               ))}
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="pub-section city-teaser">
+        <Link to="/city" className="teaser-map" aria-label="خريطة أحياء المدينة" tabIndex={-1}>
+          <CityMap flat />
+        </Link>
+        <div>
+          <h2>اختار الحي وشوف عمارتك</h2>
+          <p>عمارات المدينة متقسمة على أحيائها وكمبونداتها، زي ما انت عارفها. دوس على الحي وادخل على صفحة عمارتك.</p>
+          <div className="actions">
+            <Link to="/city" className="btn-primary">أحياء المدينة</Link>
+            <Link to="/search" className="btn-ghost">ابحث بالاسم</Link>
+          </div>
+          {gallery.length > 0 && (
+            <div className="city-gallery">
+              {gallery.map((p) => (
+                <figure key={p.slot}>
+                  <img src={p.url} alt={p.caption || CITY} loading="lazy" />
+                  {p.caption && <figcaption>{p.caption}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -129,46 +158,15 @@ export function Landing() {
       </section>
 
       <section id="about" className="pub-section">
-        <h2>عن تيك بكرة (TechBokra)</h2>
-        <div className="about">
-          <img
-            src="https://www.tech-bokra.com/logo.svg"
-            alt="TechBokra"
-            className="about-logo"
-            referrerPolicy="no-referrer"
-            onError={(e) => (e.currentTarget.style.display = 'none')}
-          />
-          <div>
-            <p className="pub-lead start">
-              تيك بكرة شركة مصرية تقدم حلولاً تقنية متكاملة للشركات والمؤسسات: البرمجيات وتطبيقات الويب والموبايل والذكاء
-              الاصطناعي، وأنظمة الأمن المادي وكاميرات المراقبة والتحكم في الدخول، والبنية التحتية والشبكات وأنظمة التيار
-              الخفيف. من التخطيط والتصميم وحتى التنفيذ والدعم المستمر.
-            </p>
-            <p className="pub-lead start">
-              «اتحاد الشاغلين» من تيك بكرة، مجاني لعمارة واحدة، لمساعدة اتحادات الشاغلين على إدارة موارد العمارة بشفافية. اقرأ{' '}
-              <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
-            </p>
-          </div>
-        </div>
-        <div className="contact-grid">
-          <a href="https://wa.me/201111606577" target="_blank" rel="noreferrer" className="contact">
-            <span>واتساب</span>
-            <b dir="ltr">+20 111 160 6577</b>
-          </a>
-          <a href="tel:+201111606577" className="contact">
-            <span>تليفون</span>
-            <b dir="ltr">+20 111 160 6577</b>
-          </a>
-          <a href="mailto:office@tech-bokra.com" className="contact">
-            <span>البريد الإلكتروني</span>
-            <b dir="ltr">office@tech-bokra.com</b>
-          </a>
-          <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer" className="contact">
-            <span>الموقع الرسمي</span>
-            <b dir="ltr">tech-bokra.com</b>
-          </a>
-        </div>
-        <p className="pub-lead small">مكرم عبيد، مدينة نصر، القاهرة · الأحد إلى الخميس من 9 صباحاً حتى 6 مساءً</p>
+        <h2>عن الأداة</h2>
+        <p className="pub-lead">
+          «اتحاد الشاغلين» أداة مجانية وغير تجارية، معمولة عشان سكان {CITY} يديروا حسابات عماراتهم بشفافية. مفيش باقات مدفوعة ولا إعلانات، والأداة
+          مستقلة ومش تابعة لأي جهة رسمية في المدينة. اقرأ <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
+        </p>
+        <p className="pub-lead">
+          تطوير <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>. عندك مشكلة أو اقتراح؟{' '}
+          <a href="https://wa.me/201111606577" target="_blank" rel="noreferrer">كلّمنا على واتساب</a>.
+        </p>
       </section>
       <PublicFooter />
     </div>

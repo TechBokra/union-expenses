@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AreaPicker } from '../components/AreaPicker';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
 import { BuildingPhoto } from '../components/BuildingPhoto';
 import { BuildingLinkCard } from '../components/BuildingLinkCard';
@@ -168,7 +169,7 @@ export function BuildingPage() {
         <div className="panel">
           <div className="grid2">
             {field('name', 'اسم المبنى')}
-            {field('area', 'المنطقة (بتظهر في البحث)')}
+            <AreaPicker disabled={!isAdmin} value={draft.area ?? ''} onChange={(area) => setDraft({ ...draft, area })} />
             {field('address', 'العنوان')}
             {field('unitCount', 'عدد الوحدات', 'number')}
             {field('adminContact', 'مسؤول التواصل')}
@@ -182,7 +183,7 @@ export function BuildingPage() {
                   checked={draft.searchable}
                   onChange={(e) => setDraft({ ...draft, searchable: e.target.checked })}
                 />
-                العمارة تظهر في البحث العام (الاسم والمنطقة بس)
+                العمارة تظهر في البحث العام (الاسم والحي بس)
               </label>
             )}
             <div className="actions">
