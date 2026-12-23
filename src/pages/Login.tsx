@@ -28,7 +28,7 @@ export function Shell({ admin, children }: { admin?: boolean; children: React.Re
   );
 }
 
-async function signIn(email: string, password: string) {
+export async function signIn(email: string, password: string) {
   const { error } = await supabase!.auth.signInWithPassword({ email, password });
   return error?.message === 'Invalid login credentials' ? 'البريد أو كلمة المرور غير صحيحة' : error?.message;
 }

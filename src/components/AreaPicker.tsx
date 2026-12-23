@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { DISTRICTS, districtByName } from '../services/city';
+import { districtByName } from '../services/city';
+import { useCity } from '../services/siteContent';
 
 const OTHER = 'other';
 
 /** Neighborhood of the city, or free text for anywhere else. Saves the plain name. */
 export function AreaPicker({ value, onChange, disabled }: { value: string; onChange: (area: string) => void; disabled?: boolean }) {
   const [other, setOther] = useState(false);
-  const known = districtByName(value);
+  const { districts } = useCity();
+  const known = districtByName(value, districts);
   const isOther = other || (!!value && !known);
   return (
     <>
@@ -22,7 +24,7 @@ export function AreaPicker({ value, onChange, disabled }: { value: string; onCha
           }}
         >
           <option value="">اختار الحي</option>
-          {DISTRICTS.map((d) => (
+          {districts.map((d) => (
             <option key={d.n} value={d.name}>
               {d.name}
             </option>

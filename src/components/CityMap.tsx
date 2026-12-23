@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { centre, DISTRICTS, type District } from '../services/city';
+import { centre, type District } from '../services/city';
+import { useCity } from '../services/siteContent';
 
 const BELT = ['133,168 156,151 252,277 252,340 231,340 226,286', '231,345 249,345 249,786 231,786'];
 const GOLF = '308,788 378,757 394,758 394,828 288,812 279,794';
@@ -14,6 +15,7 @@ export const districtUrl = (d: District) => `/search?district=${d.n}`;
 
 /** Our own sketch of the neighborhoods: each one opens its buildings. `flat` is a plain picture, for use inside a link. */
 export function CityMap({ selected, flat }: { selected?: number; flat?: boolean }) {
+  const { districts } = useCity();
   return (
     <svg className="city-map" viewBox="100 22 356 852" role={flat ? undefined : 'group'} aria-hidden={flat} aria-label="خريطة تقريبية لأحياء هليوبوليس الجديدة">
       <path className="road" d="M104 50 H452 M112 50 L128 130 L228 280 V790 M374 50 V118 M452 120 V835 M228 790 L452 836" />
@@ -25,7 +27,8 @@ export function CityMap({ selected, flat }: { selected?: number; flat?: boolean 
       <text className="place" x="346" y="794">جولف</text>
       <text className="place" x="278" y="36">طريق الإسماعيلية</text>
       <text className="place" x="262" y="846">طريق السويس</text>
-      {DISTRICTS.map((d) => {
+      {districts.map((d) => {
+        if (!d.shape) return null;
         const [x, y] = centre(d.shape);
         const body = (
           <>

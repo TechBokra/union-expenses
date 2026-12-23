@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CityMap, districtUrl } from '../components/CityMap';
 import { supabase } from '../data/supabase';
-import { DISTRICTS, HOUSING_LABEL, KNOWN_COMPOUNDS, normArea } from '../services/city';
+import { HOUSING_LABEL, normArea } from '../services/city';
 import { areaCounts } from '../services/compounds';
+import { useCity } from '../services/siteContent';
 import { PublicFooter, PublicHeader } from './Landing';
 
 /** The city's neighborhoods and compounds. Both open the building search. */
 export function City() {
+  const { districts, compounds } = useCity();
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!supabase) return;
@@ -37,7 +39,7 @@ export function City() {
             </figcaption>
           </figure>
           <ul className="district-list">
-            {DISTRICTS.map((d) => (
+            {districts.map((d) => (
               <li key={d.n}>
                 <Link to={districtUrl(d)}>
                   <strong>{d.name}</strong>
@@ -48,22 +50,24 @@ export function City() {
           </ul>
         </div>
       </section>
-      <section className="pub-section alt" id="compounds">
-        <h2>كمبوندات المدينة</h2>
-        <p className="pub-lead">
-          دي أسماء كمبوندات معروفة في المدينة، ووجود الاسم هنا مش معناه إن الكمبوند مسجل على الأداة. اضغط على الاسم عشان تشوف عماراته المسجلة.
-        </p>
-        <ul className="compound-list">
-          {KNOWN_COMPOUNDS.map((c) => (
-            <li key={c}>
-              <Link to={`/search?q=${encodeURIComponent(c)}`}>{c}</Link>
-            </li>
-          ))}
-        </ul>
-        <p className="pub-lead" style={{ marginTop: '1.5rem' }}>
-          بتدير كمبوند في المدينة؟ <Link to="/admin">سجّله من هنا</Link>
-        </p>
-      </section>
+      {compounds.length > 0 && (
+        <section className="pub-section alt" id="compounds">
+          <h2>كمبوندات المدينة</h2>
+          <p className="pub-lead">
+            دي أسماء كمبوندات معروفة في المدينة، ووجود الاسم هنا مش معناه إن الكمبوند مسجل على الأداة. اضغط على الاسم عشان تشوف عماراته المسجلة.
+          </p>
+          <ul className="compound-list">
+            {compounds.map((c) => (
+              <li key={c}>
+                <Link to={`/search?q=${encodeURIComponent(c)}`}>{c}</Link>
+              </li>
+            ))}
+          </ul>
+          <p className="pub-lead" style={{ marginTop: '1.5rem' }}>
+            بتدير كمبوند في المدينة؟ <Link to="/admin">سجّله من هنا</Link>
+          </p>
+        </section>
+      )}
       <PublicFooter />
     </div>
   );

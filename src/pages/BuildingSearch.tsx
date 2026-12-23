@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../data/supabase';
-import { DISTRICTS, districtByNumber } from '../services/city';
 import { buildingsInArea, searchBuildings, type FoundBuilding } from '../services/compounds';
+import { useCity } from '../services/siteContent';
 import { PublicFooter, PublicHeader } from './Landing';
 
 /** Public search by name, or by neighborhood (?district=6). A result opens that building's entry page, nothing more. */
 export function BuildingSearch() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const district = q ? undefined : districtByNumber(Number(params.get('district')));
+  const { districts } = useCity();
+  const district = q ? undefined : districts.find((d) => d.n === Number(params.get('district')));
   const area = district?.name ?? '';
   const key = area ? `area:${area}` : `q:${q}`;
   const ready = !!area || q.trim().length >= 2;
@@ -67,7 +68,7 @@ export function BuildingSearch() {
             }}
           >
             <option value="">كل الأحياء</option>
-            {DISTRICTS.map((d) => (
+            {districts.map((d) => (
               <option key={d.n} value={d.n}>
                 {d.name}
               </option>

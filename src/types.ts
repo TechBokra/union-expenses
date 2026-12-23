@@ -84,6 +84,8 @@ export interface Building {
   /** Public code of the building's own entry page: /b/:linkCode */
   linkCode?: string;
   searchable?: boolean;
+  /** The site's staff took it out of the public search. */
+  staffHidden?: boolean;
   compoundId?: string;
 }
 

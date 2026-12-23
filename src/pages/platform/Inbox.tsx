@@ -1,8 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router-dom';
-import { CityPhotosEditor } from '../components/CityPhotosEditor';
-import { supabase } from '../data/supabase';
-
+import { supabase } from '../../data/supabase';
 
 interface Account {
   email: string;
@@ -15,31 +12,8 @@ interface Account {
 /** Every account gets this many; it only stops abuse. */
 const DEFAULT_MAX = 20;
 
-/** Site staff only: city pictures, users' notes, and a higher building cap for an account that needs it. */
-export function PlatformAdmin() {
-  const [allowed, setAllowed] = useState<boolean | null>(supabase ? null : false);
-  useEffect(() => {
-    supabase?.rpc('is_platform_admin').then(({ data }) => setAllowed(!!data));
-  }, []);
-
-  if (allowed === null) return <p className="center">جارٍ التحميل...</p>;
-  if (!allowed) return <Navigate to="/" replace />;
-  return (
-    <section>
-      <header className="page-head">
-        <div>
-          <h1>إدارة الموقع</h1>
-          <p className="page-head-sub">الصفحة دي بتظهر لفريق الأداة بس.</p>
-        </div>
-      </header>
-      <CityPhotosEditor />
-      <FeedbackInbox />
-      <BuildingCap />
-    </section>
-  );
-}
-
-function BuildingCap() {
+/** A higher building cap for an account that needs it. */
+export function BuildingCap() {
   const [email, setEmail] = useState('');
   const [acc, setAcc] = useState<Account | null>(null);
   const [max, setMax] = useState(DEFAULT_MAX);
@@ -76,7 +50,7 @@ function BuildingCap() {
   }
 
   return (
-    <div className="panel inline" style={{ marginTop: '1.5rem' }}>
+    <div className="panel inline">
       <h2 style={{ marginTop: 0 }}>زيادة عدد العمارات لحساب</h2>
       <p className="muted">كل حساب يقدر يسجل {DEFAULT_MAX} عمارة مجاناً. زوّد الرقم لو حد محتاج أكتر.</p>
       <form onSubmit={lookup} className="actions" style={{ alignItems: 'flex-end' }}>
@@ -113,7 +87,7 @@ interface FeedbackRow {
 }
 
 /** Latest notes users sent from the "ملاحظاتك" button. */
-function FeedbackInbox() {
+export function FeedbackInbox() {
   const [rows, setRows] = useState<FeedbackRow[] | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -123,7 +97,7 @@ function FeedbackInbox() {
     });
   }, []);
   return (
-    <div className="panel inline" style={{ marginTop: '1.5rem' }}>
+    <div className="panel inline">
       <h2 style={{ marginTop: 0 }}>ملاحظات المستخدمين</h2>
       {err && <p className="error">{err}</p>}
       {rows && rows.length === 0 && <p className="muted">لسه مفيش ملاحظات.</p>}
