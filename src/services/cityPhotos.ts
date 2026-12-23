@@ -1,3 +1,4 @@
+import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
 import gate from '../assets/images/city/gate-1.jpg';
 import korbenta from '../assets/images/city/korbenta.jpg';
@@ -73,27 +74,12 @@ export function useCityPhotos(): CityPhoto[] | null {
   return photos;
 }
 
-/** Phone pictures are several MB; the site needs 1600px at most. Re-encoding also drops the location saved in the file. */
-async function shrink(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file).catch(() => {
-    throw new Error('الملف ده مش صورة مدعومة. جرّب JPG أو PNG.');
-  });
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(img.width * k);
-  canvas.height = Math.round(img.height * k);
-  canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return new Promise((done, fail) =>
-    canvas.toBlob((b) => (b ? done(b) : fail(new Error('تعذّر تجهيز الصورة'))), 'image/jpeg', 0.82),
-  );
-}
-
 /** Staff: saves one picture's settings. `file` replaces the picture; `reset` brings the default one back. */
 export async function saveCityPhoto(p: CityPhoto, change: { file?: File; reset?: boolean } = {}) {
   let path = change.reset ? undefined : p.path;
   if (change.file) {
     path = `${p.slot}-${crypto.randomUUID()}.jpg`;
-    const { error } = await bucket().upload(path, await shrink(change.file), { contentType: 'image/jpeg', cacheControl: '31536000' });
+    const { error } = await bucket().upload(path, await shrinkImage(change.file), { contentType: 'image/jpeg', cacheControl: '31536000' });
     if (error) throw new Error(error.message);
   }
   const { error } = await supabase!

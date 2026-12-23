@@ -8,7 +8,8 @@ import {
   addMaintenanceTicket,
   addServiceContact,
   deleteServiceContact,
-  fileToDataUrl,
+  opsSaved,
+  pictureToDataUrl,
   updateMaintenanceTicket,
   useBuildingOps,
 } from '../services/unionOps';
@@ -50,6 +51,7 @@ export function MaintenancePage() {
     unitNumber: myUnit,
     description: '',
   });
+  const [busy, setBusy] = useState<'' | 'picture' | 'sending'>('');
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
 
@@ -71,16 +73,20 @@ export function MaintenancePage() {
 
   async function onPickPhoto(file?: File) {
     setErr('');
-    if (!file) return setTicketForm((f) => ({ ...f, photoDataUrl: undefined }));
+    setTicketForm((f) => ({ ...f, photoDataUrl: undefined }));
+    if (!file) return;
+    setBusy('picture');
     try {
-      const url = await fileToDataUrl(file);
+      const url = await pictureToDataUrl(file);
       setTicketForm((f) => ({ ...f, photoDataUrl: url }));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+    } finally {
+      setBusy('');
     }
   }
 
-  function submitTicket(e: FormEvent) {
+  async function submitTicket(e: FormEvent) {
     e.preventDefault();
     setErr('');
     setMsg('');
@@ -94,6 +100,10 @@ export function MaintenancePage() {
       photoDataUrl: ticketForm.photoDataUrl,
       reportedBy: userName || (myUnit ? `وحدة ${myUnit}` : 'عضو'),
     });
+    setBusy('sending');
+    const saved = await opsSaved(buildingId);
+    setBusy('');
+    if (!saved) return setErr('البلاغ ما وصلش. حاول تاني.');
     setTicketForm({ title: '', category: 'plumbing', priority: 'normal', unitNumber: myUnit, description: '' });
     setShowForm(false);
     setMsg('تم تسجيل بلاغ الصيانة وإبلاغ الإدارة.');
@@ -241,8 +251,8 @@ export function MaintenancePage() {
               </div>
               {err && <p className="error">{err}</p>}
               <div className="actions">
-                <button type="submit" className="primary">
-                  إرسال البلاغ
+                <button type="submit" className="primary" disabled={!!busy}>
+                  {busy === 'picture' ? 'بنجهّز الصورة...' : busy === 'sending' ? 'جارٍ الإرسال...' : 'إرسال البلاغ'}
                 </button>
                 <button type="button" onClick={() => setShowForm(false)}>
                   إلغاء

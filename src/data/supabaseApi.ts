@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit } from '../types';
+import { shrinkImage } from '../lib/image';
 import { applyFilters, attachmentType, validateTx, type Api, type TxInput } from './api';
 
 const BUCKET = 'attachments';
@@ -61,7 +62,8 @@ const rows = <T,>(res: { data: T[] | null; error: { message: string } | null }):
 export function makeSupabaseApi(sb: SupabaseClient): Api {
   async function upload(buildingId: string, transactionId: string, files: File[]) {
     for (const f of files) {
-      const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')) : '';
+      // From the type, not the name: storage refuses Arabic letters in a path.
+      const ext = f.type === 'application/pdf' ? '.pdf' : '.jpg';
       const path = `${buildingId}/${transactionId}/${crypto.randomUUID()}${ext}`;
       check(await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type }));
       const res = await sb.from('attachments').insert({
@@ -154,11 +156,12 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
       return res.data?.signedUrl;
     },
     async uploadBuildingPhoto(buildingId, file) {
-      if (!file.type.startsWith('image/')) throw new Error('اختر صورة');
-      if (file.size > 5 * 1024 * 1024) throw new Error('الصورة أكبر من 5 ميجابايت');
+      const picture = await shrinkImage(file);
+      const old = (await sb.from('buildings').select('photo_path').eq('id', buildingId).maybeSingle()).data;
       const path = `${buildingId}/_photo/${crypto.randomUUID()}`;
-      check(await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type }));
+      check(await sb.storage.from(BUCKET).upload(path, picture, { contentType: 'image/jpeg' }));
       check(await sb.from('buildings').update({ photo_path: path }).eq('id', buildingId));
+      if (old?.photo_path) await sb.storage.from(BUCKET).remove([old.photo_path]);
     },
     async listUnits(buildingId) {
       return rows(await sb.from('units').select('*').eq('building_id', buildingId)).map(

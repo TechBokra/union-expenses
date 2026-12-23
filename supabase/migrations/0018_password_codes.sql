@@ -49,3 +49,6 @@ revoke execute on function public.site_password_code(uuid) from anon, public;
 grant execute on function public.site_password_code(uuid) to authenticated;
 revoke execute on function public.reset_password(text, text, text) from public;
 grant execute on function public.reset_password(text, text, text) to anon, authenticated;
+
+-- Make the new functions and tables visible to the API right away.
+notify pgrst, 'reload schema';

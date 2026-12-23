@@ -137,7 +137,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
           ]}
         />
         <FilePick
-          label="صوّر الفاتورة أو أرفق ملف (حتى 5 ميجا)"
+          label="صوّر الفاتورة أو أرفق ملف PDF"
           multiple
           accept="image/*,application/pdf"
           fileNames={files.map((f) => f.name)}

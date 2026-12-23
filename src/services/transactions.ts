@@ -1,5 +1,6 @@
 import { api, mutate } from '../data';
 import type { TxInput } from '../data/api';
+import { prepareAttachment } from '../lib/image';
 import { useSession } from '../store/session';
 import type { Attachment, PaymentMethod, Transaction, VaultType } from '../types';
 import { PAYMENT_METHOD_LABEL } from '../types';
@@ -22,7 +23,8 @@ export interface TxMetaInput {
 }
 
 export async function addTransaction(input: TxInput, files: File[] = [], meta?: TxMetaInput) {
-  const tx = await mutate(() => api.addTransaction(input, files));
+  const ready = await Promise.all(files.map(prepareAttachment));
+  const tx = await mutate(() => api.addTransaction(input, ready));
   const method = meta?.paymentMethod ?? 'cash';
   const vault = meta?.vault ?? defaultVaultForMethod(method);
   const receiptNumber =
@@ -45,7 +47,8 @@ export async function addTransaction(input: TxInput, files: File[] = [], meta?: 
 }
 
 export async function updateTransaction(id: string, input: TxInput, files: File[] = [], meta?: TxMetaInput) {
-  await mutate(() => api.updateTransaction(id, input, files));
+  const ready = await Promise.all(files.map(prepareAttachment));
+  await mutate(() => api.updateTransaction(id, input, ready));
   if (meta) {
     setTxMeta(input.buildingId, id, meta);
   }
