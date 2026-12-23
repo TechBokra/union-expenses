@@ -1,3 +1,4 @@
+import buildingPhoto from '../assets/images/building_facade_default_1796933964826.jpg';
 import { localDate } from '../lib/today';
 import { saveUnitMetaMap, setBillingStartMonth } from '../services/arrears';
 import { updateBuildingOps } from '../services/unionOps';
@@ -17,8 +18,9 @@ function read(): DemoData | null {
 
 function persist() {
   try {
-    // Attached files stay in memory only: they can be too big for the tab's storage.
-    appStorage().setItem(KEY, JSON.stringify({ ...data, attachments: [] }));
+    // Uploaded files stay in memory only: they can be too big for the tab's storage, and their links end with the page.
+    const buildings = data?.buildings.map((b) => (b.photoPath?.startsWith('blob:') ? { ...b, photoPath: buildingPhoto } : b));
+    appStorage().setItem(KEY, JSON.stringify({ ...data, buildings, attachments: [] }));
   } catch {
     /* storage full or blocked: the demo still works until the page is reloaded */
   }
