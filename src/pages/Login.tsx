@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { redeemInvite, refreshMemberships, setPending, useAuth } from '../components/AuthGate';
+import { AreaPicker } from '../components/AreaPicker';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../types';
@@ -361,10 +362,7 @@ export function AdminLogin() {
               {tab === 'compound' ? 'اسم الكمبوند' : 'اسم العمارة'}
               <input required value={form.building} onChange={(e) => setForm({ ...form, building: e.target.value })} />
             </label>
-            <label>
-              المنطقة
-              <input placeholder="مثال: مدينة نصر" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
-            </label>
+            <AreaPicker value={form.area} onChange={(area) => setForm({ ...form, area })} />
             <div className="grid2">
               {tab === 'new' && (
                 <label>

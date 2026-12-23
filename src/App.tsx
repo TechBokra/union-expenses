@@ -10,6 +10,7 @@ import { useCanInspectAll, useSession } from './store/session';
 const BuildingPage = lazy(() => import('./pages/BuildingPage').then((m) => ({ default: m.BuildingPage })));
 const BuildingEntry = lazy(() => import('./pages/BuildingEntry').then((m) => ({ default: m.BuildingEntry })));
 const BuildingSearch = lazy(() => import('./pages/BuildingSearch').then((m) => ({ default: m.BuildingSearch })));
+const City = lazy(() => import('./pages/City').then((m) => ({ default: m.City })));
 const Compound = lazy(() => import('./pages/Compound').then((m) => ({ default: m.Compound })));
 const CompoundOnly = lazy(() => import('./pages/Compound').then((m) => ({ default: m.CompoundOnly })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -19,7 +20,6 @@ const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) =>
 const MyHome = lazy(() => import('./pages/MyHome').then((m) => ({ default: m.MyHome })));
 const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.Notifications })));
 const Payments = lazy(() => import('./pages/Payments').then((m) => ({ default: m.Payments })));
-const Pricing = lazy(() => import('./pages/Pricing').then((m) => ({ default: m.Pricing })));
 const PlatformAdmin = lazy(() => import('./pages/PlatformAdmin').then((m) => ({ default: m.PlatformAdmin })));
 const Policy = lazy(() => import('./pages/Policy').then((m) => ({ default: m.Policy })));
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
@@ -62,7 +62,7 @@ export default function App() {
         <Route path="how-it-works" element={<Landing />} />
         <Route path="about" element={<Landing />} />
         <Route path="policy" element={<Policy />} />
-        <Route path="pricing" element={<Pricing />} />
+        <Route path="city" element={<City />} />
         <Route path="r/:token" element={<SharedReport />} />
         <Route path="unit/:buildingId/:unitNumber/:code" element={<UnitPublicPage />} />
         <Route path="search" element={<BuildingSearch />} />

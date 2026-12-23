@@ -9,7 +9,6 @@ import { useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL, type Role } from '../types';
-import { fetchMyPlan, PLAN_LABEL, upgradeUrl, type Plan } from '../services/plans';
 import { useToday } from '../lib/today';
 
 interface Row {
@@ -67,7 +66,6 @@ function useLocalRows(enabled: boolean): Row[] {
 export function Portfolio() {
   const remote = !!supabase;
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(null);
   const [err, setErr] = useState('');
   const [compoundOf, setCompoundOf] = useState<Record<string, string>>({});
   const localRows = useLocalRows(!remote);
@@ -78,13 +76,12 @@ export function Portfolio() {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    Promise.all([supabase.rpc('portfolio_summary'), fetchMyPlan(), supabase.from('buildings').select('id, compounds(name)').not('compound_id', 'is', null)]).then(([{ data, error }, p, c]) => {
+    Promise.all([supabase.rpc('portfolio_summary'), supabase.from('buildings').select('id, compounds(name)').not('compound_id', 'is', null)]).then(([{ data, error }, c]) => {
       if (!alive) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setCompoundOf(Object.fromEntries((c.data ?? []).map((b: any) => [b.id, b.compounds?.name ?? ''])));
       if (error) setErr(error.message);
       setRows(((data as Row[]) ?? []).map((r) => ({ ...r, opening: +r.opening, income: +r.income, expense: +r.expense, month_income: +r.month_income, month_expense: +r.month_expense, unpaid: +r.unpaid })));
-      setPlan(p);
     });
     return () => {
       alive = false;
@@ -114,8 +111,6 @@ export function Portfolio() {
     navigate(to);
   }
 
-  const atLimit = plan && plan.buildings_used >= plan.max_buildings;
-
   return (
     <section>
       <header className="page-head">
@@ -123,21 +118,8 @@ export function Portfolio() {
           <h1>كل العمارات</h1>
           <p className="page-head-sub">
             <span className="num">{list.length}</span> عمارة · <span className="num">{totals.units}</span> وحدة
-            {plan && (
-              <>
-                {' '}
-                · الباقة {PLAN_LABEL[plan.plan]} (<span className="num">{plan.buildings_used}</span> من{' '}
-                <span className="num">{plan.max_buildings}</span> عمارة
-                {plan.active_until ? <> حتى <span className="num">{plan.active_until}</span></> : null})
-              </>
-            )}
           </p>
         </div>
-        {atLimit && (
-          <a className="button" href={upgradeUrl('باقة لعمارات أكتر')} target="_blank" rel="noreferrer">
-            ترقية الباقة
-          </a>
-        )}
       </header>
       {err && <p className="error">{err}</p>}
 
@@ -239,7 +221,7 @@ export function Portfolio() {
       )}
       {!remote && (
         <p className="muted small" style={{ marginTop: '1rem' }}>
-          في الوضع التجريبي بتظهر عمارة واحدة. بعد تسجيل الدخول بتظهر كل العمارات اللي بتديرها. <Link to="/pricing">الباقات</Link>
+          في الوضع التجريبي بتظهر عمارة واحدة. بعد تسجيل الدخول بتظهر كل العمارات اللي بتديرها.
         </p>
       )}
     </section>

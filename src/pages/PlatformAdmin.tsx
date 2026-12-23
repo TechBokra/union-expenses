@@ -1,141 +1,104 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
+import { CityPhotosEditor } from '../components/CityPhotosEditor';
 import { supabase } from '../data/supabase';
-import { PLAN_LABEL, type Plan } from '../services/plans';
+
 
 interface Account {
-  user_id: string;
   email: string;
   name: string;
-  plan: Plan['plan'];
   max_buildings: number;
-  active_until: string | null;
   buildings_used: number;
   notes: string;
 }
 
-const DEFAULT_MAX: Record<Plan['plan'], number> = { free: 1, pro: 5, company: 50 };
+/** Every account gets this many; it only stops abuse. */
+const DEFAULT_MAX = 20;
 
-/** TechBokra staff only: activate a customer's plan after they pay by transfer. */
+/** Site staff only: city pictures, users' notes, and a higher building cap for an account that needs it. */
 export function PlatformAdmin() {
   const [allowed, setAllowed] = useState<boolean | null>(supabase ? null : false);
-  const [email, setEmail] = useState('');
-  const [acc, setAcc] = useState<Account | null>(null);
-  const [form, setForm] = useState({ plan: 'pro' as Plan['plan'], max: 5, until: '', notes: '' });
-  const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
-
   useEffect(() => {
     supabase?.rpc('is_platform_admin').then(({ data }) => setAllowed(!!data));
   }, []);
 
   if (allowed === null) return <p className="center">جارٍ التحميل...</p>;
   if (!allowed) return <Navigate to="/" replace />;
+  return (
+    <section>
+      <header className="page-head">
+        <div>
+          <h1>إدارة الموقع</h1>
+          <p className="page-head-sub">الصفحة دي بتظهر لفريق الأداة بس.</p>
+        </div>
+      </header>
+      <CityPhotosEditor />
+      <FeedbackInbox />
+      <BuildingCap />
+    </section>
+  );
+}
+
+function BuildingCap() {
+  const [email, setEmail] = useState('');
+  const [acc, setAcc] = useState<Account | null>(null);
+  const [max, setMax] = useState(DEFAULT_MAX);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function lookup(e: FormEvent) {
     e.preventDefault();
-    setMsg('');
+    setMsg(null);
     setAcc(null);
     const { data, error } = await supabase!.rpc('plan_lookup', { p_email: email });
-    if (error) return setMsg(error.message);
+    if (error) return setMsg({ ok: false, text: error.message });
     const a = (data as Account[])?.[0];
-    if (!a) return setMsg('مفيش حساب بالإيميل ده. لازم العميل يسجّل الأول.');
+    if (!a) return setMsg({ ok: false, text: 'مفيش حساب بالإيميل ده.' });
     setAcc(a);
-    const nextYear = new Date();
-    nextYear.setFullYear(nextYear.getFullYear() + 1);
-    setForm({
-      plan: a.plan === 'free' ? 'pro' : a.plan,
-      max: a.plan === 'free' ? DEFAULT_MAX.pro : a.max_buildings,
-      until: a.active_until ?? nextYear.toISOString().slice(0, 10),
-      notes: a.notes,
-    });
+    setMax(a.max_buildings);
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!acc) return;
     setBusy(true);
-    setMsg('');
     const { error } = await supabase!.rpc('set_plan', {
       p_email: acc.email,
-      p_plan: form.plan,
-      p_max_buildings: form.plan === 'free' ? 1 : form.max,
-      p_until: form.plan === 'free' || !form.until ? null : form.until,
-      p_notes: form.notes,
+      p_plan: max > DEFAULT_MAX ? 'company' : 'free',
+      p_max_buildings: max,
+      p_until: null,
+      p_notes: acc.notes,
     });
     setBusy(false);
-    if (error) return setMsg(error.message);
-    setMsg(`تم: ${acc.email} على باقة ${PLAN_LABEL[form.plan]}.`);
-    const { data } = await supabase!.rpc('plan_lookup', { p_email: acc.email });
-    setAcc((data as Account[])?.[0] ?? acc);
+    if (error) return setMsg({ ok: false, text: error.message });
+    setAcc({ ...acc, max_buildings: max });
+    setMsg({ ok: true, text: `تم: ${acc.email} يقدر يسجل لحد ${max} عمارة.` });
   }
 
   return (
-    <section>
-      <header className="page-head">
-        <div>
-          <h1>تفعيل الباقات</h1>
-          <p className="page-head-sub">لفريق تيك بكرة فقط. فعّل الباقة بعد ما يوصلك التحويل.</p>
-        </div>
-      </header>
-
-      <form onSubmit={lookup} className="actions" style={{ alignItems: 'flex-end', marginBottom: '1rem' }}>
+    <div className="panel inline" style={{ marginTop: '1.5rem' }}>
+      <h2 style={{ marginTop: 0 }}>زيادة عدد العمارات لحساب</h2>
+      <p className="muted">كل حساب يقدر يسجل {DEFAULT_MAX} عمارة مجاناً. زوّد الرقم لو حد محتاج أكتر.</p>
+      <form onSubmit={lookup} className="actions" style={{ alignItems: 'flex-end' }}>
         <label style={{ flex: 1 }}>
-          إيميل العميل
+          إيميل الحساب
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" />
         </label>
         <button type="submit">بحث</button>
       </form>
-      {msg && <p className={msg.startsWith('تم') ? 'success' : 'error'}>{msg}</p>}
-
+      {msg && <p className={msg.ok ? 'success' : 'error'} role="status">{msg.text}</p>}
       {acc && (
-        <form onSubmit={save} className="panel" style={{ display: 'grid', gap: '0.75rem', maxWidth: 520 }}>
-          <p style={{ margin: 0 }}>
-            <strong>{acc.name || acc.email}</strong> <span className="muted" dir="ltr">{acc.email}</span>
-            <br />
-            <small className="muted num">
-              الباقة الحالية: {PLAN_LABEL[acc.plan]} · {acc.buildings_used} من {acc.max_buildings} عمارة
-              {acc.active_until ? ` · حتى ${acc.active_until}` : ''}
-            </small>
-          </p>
+        <form onSubmit={save} className="actions" style={{ alignItems: 'flex-end' }}>
           <label>
-            الباقة
-            <select
-              value={form.plan}
-              onChange={(e) => {
-                const plan = e.target.value as Plan['plan'];
-                setForm({ ...form, plan, max: DEFAULT_MAX[plan] });
-              }}
-            >
-              <option value="free">المجانية (عمارة واحدة)</option>
-              <option value="pro">المميزة</option>
-              <option value="company">الشركات</option>
-            </select>
-          </label>
-          {form.plan !== 'free' && (
-            <>
-              <label>
-                أقصى عدد عمارات
-                <input type="number" min={1} value={form.max} onChange={(e) => setForm({ ...form, max: Math.max(1, +e.target.value) })} />
-              </label>
-              <label>
-                سارية حتى
-                <input type="date" value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} />
-              </label>
-            </>
-          )}
-          <label>
-            ملاحظات (رقم التحويل، المبلغ...)
-            <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            {acc.name || acc.email}: مسجل {acc.buildings_used}، والحد الأقصى
+            <input type="number" min={DEFAULT_MAX} max={1000} required value={max} onChange={(e) => setMax(Number(e.target.value))} />
           </label>
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'جارٍ الحفظ...' : 'حفظ الباقة'}
+            حفظ
           </button>
         </form>
       )}
-
-      <FeedbackInbox />
-    </section>
+    </div>
   );
 }
 
