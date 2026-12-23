@@ -4,7 +4,7 @@ import { FilterBar } from '../components/FilterBar';
 import { ImportCsv } from '../components/ImportCsv';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
-import { api } from '../data';
+import { isDemo } from '../demo/mode';
 import { num } from '../lib/dates';
 import { useTransactions } from '../hooks';
 import { useFilters } from '../store/filters';
@@ -15,7 +15,7 @@ export function Transactions() {
   const { role, userId } = useSession();
   const rawRows = useTransactions(filters);
   const rows =
-    role === 'Contractor' && api.mode === 'local'
+    role === 'Contractor' && isDemo // the server leaves these out by itself
       ? rawRows.filter((t) => t.contractorId === userId)
       : rawRows;
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);

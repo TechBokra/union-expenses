@@ -23,6 +23,7 @@
   --bad-soft: #fdecea;
   --wa: #15703a;
   --wa-soft: #e5f5ea;
+  --demo-bar: 0px; /* height of the demo's bar, when it is there */
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
@@ -147,6 +148,22 @@ input:focus, select:focus, textarea:focus {
 textarea { min-height: 84px; resize: vertical; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem; font-weight: 600; color: var(--muted); }
 
+/* ---------- Demo (/demo) ---------- */
+:root:has(.demo-bar) { --demo-bar: 48px; }
+.demo-bar { position: sticky; top: 0; z-index: 26; height: 48px; display: flex; align-items: center; gap: 0.9rem; padding: 0 1rem; background: var(--lamp); color: var(--lamp-ink); font-size: 0.9rem; white-space: nowrap; }
+.demo-bar strong { font-family: var(--display); }
+.demo-bar label { flex-direction: row; align-items: center; gap: 0.4rem; margin-inline-start: auto; color: inherit; }
+.demo-bar select { width: auto; min-height: 36px; padding-block: 0.2rem; background-color: var(--panel); }
+.demo-bar a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; padding: 0.6rem 0.25rem; }
+.demo-bar .demo-note + a { margin-inline-start: auto; }
+.demo-start { min-height: calc(100dvh - var(--demo-bar)); }
+.auth.demo-start .panel { max-width: 560px; }
+.demo-start h1 { font-size: 1.55rem; margin: 0; }
+.demo-start .muted { margin: 0; line-height: 1.8; }
+.demo-start .doors { grid-template-columns: minmax(0, 1fr); margin-top: 0.5rem; max-width: none; }
+.demo-start .doors button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.9rem 1.15rem; text-align: start; border-radius: var(--radius-lg); }
+.demo-start .doors button:first-child { background: var(--lamp); color: var(--lamp-ink); border-color: var(--lamp); }
+
 /* ---------- Workspace Shell ---------- */
 .shell { display: flex; min-height: 100vh; background: var(--bg); }
 .sidebar {
@@ -159,10 +176,10 @@ label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem;
   flex-direction: column;
   gap: 0.85rem;
   position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100dvh;
-  max-height: 100dvh;
+  top: var(--demo-bar);
+  height: calc(100vh - var(--demo-bar));
+  height: calc(100dvh - var(--demo-bar));
+  max-height: calc(100dvh - var(--demo-bar));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -492,7 +509,7 @@ td select { min-width: 124px; }
 .pub { background: var(--panel); min-height: 100vh; color: var(--ink); }
 .pub-head {
   position: sticky;
-  top: 0;
+  top: var(--demo-bar);
   z-index: 20;
   display: flex;
   justify-content: space-between;
@@ -549,6 +566,9 @@ td select { min-width: 124px; }
 .doors a { border-radius: var(--radius-lg); padding: 1.1rem 1.25rem; background: #0d5054; color: #ffffff; display: flex; flex-direction: column; gap: 0.15rem; border: 1px solid rgba(255, 255, 255, 0.18); }
 .doors a:first-child { background: var(--lamp); color: var(--lamp-ink); border-color: var(--lamp); }
 .doors a:hover { filter: brightness(1.06); }
+.try-demo { align-self: flex-start; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; min-height: 44px; margin-top: 1rem; padding: 0.5rem 0; color: #ffffff; }
+.try-demo strong { color: var(--lamp); text-decoration: underline; text-underline-offset: 6px; font-size: 1.05rem; }
+.try-demo span { color: #d3e6e3; font-size: 0.92rem; }
 .doors strong { font-family: var(--display); font-size: 1.15rem; }
 .doors span { font-weight: 400; font-size: 0.92rem; }
 .pub-hero-media { position: relative; min-height: 460px; }
@@ -890,6 +910,8 @@ details.period { margin: -0.75rem 0 0.75rem; }
 .menu-sheet .role { display: flex; flex-direction: column; }
 
 @media (max-width: 820px) {
+  .demo-bar { gap: 0.6rem; font-size: 0.85rem; }
+  .demo-note { display: none; }
   .shell { flex-direction: column; }
   .sidebar { display: none; }
   .topbar { display: flex; align-items: center; gap: 0.7rem; padding: calc(0.6rem + env(safe-area-inset-top)) 1rem 0.6rem; background: var(--sidebar); color: #ffffff; }

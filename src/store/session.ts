@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { appStorage } from '../demo/mode';
 import type { OccupantType, Role } from '../types';
 
 /**
- * Local mode: no login, the role switcher only hides admin buttons (demo).
- * Supabase mode: role and building come from the signed-in user's profile, and RLS enforces them on the server.
+ * In the demo the visitor picks a role (demo/roles.ts), which only hides buttons.
+ * Otherwise role and building come from the signed-in user's profile, and RLS enforces them on the server.
  */
 export interface BuildingRef {
   id: string;
@@ -28,7 +29,6 @@ interface SessionState {
   /** The unit on screen in each building, for people with more than one. */
   unitOf: Record<string, string>;
   setUnit: (buildingId: string, unitNumber: string) => void;
-  setRole: (role: Role, asAuditor?: boolean) => void;
   setProfile: (p: { userId: string; name: string; buildings: BuildingRef[] }) => void;
   switchBuilding: (id: string) => void;
 }
@@ -36,20 +36,14 @@ interface SessionState {
 export const useSession = create<SessionState>()(
   persist(
     (set) => ({
-      userId: 'u-admin',
-      role: 'UnionAdmin',
+      userId: '',
+      role: 'Resident',
       isAuditor: false,
-      buildingId: 'b-1', // demo building id in local mode (see seed.ts)
+      buildingId: '',
       name: '',
       buildings: [],
       unitOf: {},
       setUnit: (buildingId, unitNumber) => set((s) => ({ unitOf: { ...s.unitOf, [buildingId]: unitNumber } })),
-      setRole: (role, asAuditor = false) =>
-        set({
-          role,
-          isAuditor: asAuditor,
-          userId: role === 'UnionAdmin' ? 'u-admin' : role === 'Contractor' ? 'u-contractor' : asAuditor ? 'u-auditor' : 'u-res-1',
-        }),
       setProfile: ({ userId, name, buildings }) =>
         set((s) => {
           const current = buildings.find((b) => b.id === s.buildingId) ?? buildings[0];
@@ -61,7 +55,7 @@ export const useSession = create<SessionState>()(
           return b ? { buildingId: b.id, role: b.role, isAuditor: !!b.isAuditor } : {};
         }),
     }),
-    { name: 'union-session' },
+    { name: 'union-session', storage: createJSONStorage(appStorage) },
   ),
 );
 
@@ -72,9 +66,8 @@ export const useCanInspectAll = () => useSession((s) => s.role === 'UnionAdmin' 
 export function useMyUnits() {
   const buildingId = useSession((s) => s.buildingId);
   const me = useSession((s) => s.buildings.find((b) => b.id === s.buildingId));
-  const isLocal = useSession((s) => !s.buildings.length); // local demo: unit 1
   const chosen = useSession((s) => s.unitOf[s.buildingId]);
   const units = me?.units ?? (me?.unitNumber ? [{ unitNumber: me.unitNumber, occupantType: me.occupantType }] : []);
   const current = units.find((u) => u.unitNumber === chosen) ?? units[0];
-  return { buildingId, units, unit: current?.unitNumber ?? (isLocal ? '1' : undefined), occupantType: current?.occupantType };
+  return { buildingId, units, unit: current?.unitNumber, occupantType: current?.occupantType };
 }

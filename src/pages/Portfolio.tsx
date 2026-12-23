@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
-import { useBuilding, useTransactions } from '../hooks';
 import { money } from '../services/export';
-import { summarize } from '../services/reports';
-import { useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL, type Role } from '../types';
@@ -30,52 +27,26 @@ interface Row {
   last_activity: string | null;
 }
 
-/** Local demo mode: one building, computed in the browser. */
-function useLocalRows(enabled: boolean): Row[] {
-  const building = useBuilding();
-  const all = useTransactions();
-  const buildingId = useSession((s) => s.buildingId);
-  const ops = useBuildingOps(buildingId);
-  const { month } = useToday();
-  if (!enabled || !building) return [];
-  const s = summarize(all);
-  const m = summarize(all.filter((t) => t.date.startsWith(month)));
-  return [
-    {
-      building_id: building.id,
-      name: building.name,
-      address: building.address,
-      unit_count: building.unitCount,
-      role: 'UnionAdmin',
-      is_auditor: false,
-      opening: ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance,
-      income: s.income,
-      expense: s.expense,
-      month_income: m.income,
-      month_expense: m.expense,
-      unpaid: s.unpaid,
-      pending_requests: ops.paymentRequests.filter((r) => r.status === 'pending').length,
-      open_tickets: ops.maintenanceTickets.filter((t) => t.status !== 'resolved').length,
-      members: 0,
-      last_activity: all.map((t) => t.date).sort().pop() ?? null,
-    },
-  ];
-}
-
 /** One screen with every building the user manages or audits, for companies and multi-building managers. */
 export function Portfolio() {
-  const remote = !!supabase;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState('');
   const [compoundOf, setCompoundOf] = useState<Record<string, string>>({});
-  const localRows = useLocalRows(!remote);
+  const { month } = useToday();
   const switchBuilding = useSession((s) => s.switchBuilding);
   const clear = useFilters((s) => s.clear);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!supabase) return;
     let alive = true;
+    if (!supabase) {
+      import('../demo/queries').then((d) => {
+        const mine = d.portfolio(month);
+        setCompoundOf(Object.fromEntries(mine.map((r) => [r.building_id, r.compound])));
+        setRows(mine);
+      });
+      return;
+    }
     Promise.all([supabase.rpc('portfolio_summary'), supabase.from('buildings').select('id, compounds(name)').not('compound_id', 'is', null)]).then(([{ data, error }, c]) => {
       if (!alive) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -86,9 +57,9 @@ export function Portfolio() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [month]);
 
-  const list = remote ? rows : localRows;
+  const list = rows;
   if (!list) return <p className="center">جارٍ التحميل...</p>;
 
   const totals = list.reduce(
@@ -185,7 +156,7 @@ export function Portfolio() {
                   <span>الوحدات / الأعضاء</span>
                   <span className="num">
                     {r.unit_count}
-                    {remote ? ` / ${r.members}` : ''}
+                    {` / ${r.members}`}
                   </span>
                 </div>
                 <div className="row">
@@ -218,11 +189,6 @@ export function Portfolio() {
             );
           })}
         </div>
-      )}
-      {!remote && (
-        <p className="muted small" style={{ marginTop: '1rem' }}>
-          في الوضع التجريبي بتظهر عمارة واحدة. بعد تسجيل الدخول بتظهر كل العمارات اللي بتديرها.
-        </p>
       )}
     </section>
   );

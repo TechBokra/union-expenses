@@ -9,6 +9,7 @@ import { SummaryCards } from '../components/SummaryCards';
 import { TxTable } from '../components/TxTable';
 import { UnitStatementModal } from '../components/UnitStatementModal';
 import { api } from '../data';
+import { appUrl } from '../demo/mode';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import {
   buildWhatsAppReminderUrl,
@@ -101,7 +102,7 @@ export function Reports() {
     `• رصيد صندوق الإقامة (الشاغلين): ${money(funds.residency.balance)}`,
     `• رصيد صندوق العمارة (الملاك): ${money(funds.building.balance)}`,
     `إجمالي المديونيات المتأخرة: ${money(arrears.totalCumulativeArrears)}`,
-    `التفاصيل: ${location.origin}/reports`,
+    `التفاصيل: ${appUrl('/reports')}`,
   ].join('\n');
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
 

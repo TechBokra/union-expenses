@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { appUrl } from '../demo/mode';
 import { money } from '../services/export';
 import { elementToPdf } from '../services/pdf';
 import { unitPublicUrl } from '../services/arrears';
@@ -31,7 +32,7 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
   const verifyLink =
     tx.unitNumber && unitAccessCode
       ? unitPublicUrl(tx.buildingId, tx.unitNumber, unitAccessCode)
-      : `${location.origin}/reports`;
+      : appUrl('/reports');
 
   useEffect(() => {
     const payload = [

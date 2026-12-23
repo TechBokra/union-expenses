@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './services/install';
-import { api } from './data';
+import { isDemo } from './demo/mode';
 
-(api.mode === 'local' ? import('./seed').then((m) => m.seedIfEmpty()) : Promise.resolve()).finally(() => {
+(isDemo ? import('./demo/store').then((m) => m.startDemo()) : Promise.resolve()).finally(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

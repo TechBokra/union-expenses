@@ -1,4 +1,5 @@
 import type { ExpenseCategory, SpecialAssessment, Transaction, Unit, UnitOccupancy, UnitType } from '../types';
+import { appStorage, appUrl } from '../demo/mode';
 import { getBuildingOps, opsAreRemote, updateBuildingOps } from './unionOps';
 
 export type MonthPayState = 'paid' | 'partial' | 'unpaid' | 'unset';
@@ -272,7 +273,7 @@ export function getBillingStartMonth(buildingId: string): string {
     return isValidMonth(ym) ? ym : '';
   }
   try {
-    const map = JSON.parse(localStorage.getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
+    const map = JSON.parse(appStorage().getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
     return isValidMonth(map[buildingId]) ? map[buildingId] : '';
   } catch {
     return '';
@@ -285,10 +286,10 @@ export function setBillingStartMonth(buildingId: string, ym: string) {
     return;
   }
   try {
-    const map = JSON.parse(localStorage.getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
+    const map = JSON.parse(appStorage().getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
     if (isValidMonth(ym)) map[buildingId] = ym;
     else delete map[buildingId];
-    localStorage.setItem(STORAGE_START_KEY, JSON.stringify(map));
+    appStorage().setItem(STORAGE_START_KEY, JSON.stringify(map));
   } catch {
     /* ignore storage errors */
   }
@@ -297,7 +298,7 @@ export function setBillingStartMonth(buildingId: string, ym: string) {
 export function getUnitMetaMap(buildingId: string): Record<string, UnitMeta> {
   if (opsAreRemote) return getBuildingOps(buildingId).unitMeta;
   try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
+    const all = JSON.parse(appStorage().getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
     return all[buildingId] ?? {};
   } catch {
     return {};
@@ -316,9 +317,9 @@ export function saveUnitMetaMap(buildingId: string, meta: Record<string, UnitMet
     return;
   }
   try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
+    const all = JSON.parse(appStorage().getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
     all[buildingId] = meta;
-    localStorage.setItem(STORAGE_META_KEY, JSON.stringify(all));
+    appStorage().setItem(STORAGE_META_KEY, JSON.stringify(all));
   } catch {
     /* ignore storage errors */
   }
@@ -327,7 +328,7 @@ export function saveUnitMetaMap(buildingId: string, meta: Record<string, UnitMet
 export function getUnitPhones(buildingId: string): Record<string, string> {
   if (opsAreRemote) return getBuildingOps(buildingId).unitPhones;
   try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
+    const all = JSON.parse(appStorage().getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
     return all[buildingId] ?? {};
   } catch {
     return {};
@@ -345,42 +346,15 @@ export function setUnitPhone(buildingId: string, unitNumber: string, phone: stri
     return;
   }
   try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
+    const all = JSON.parse(appStorage().getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
     const current = { ...(all[buildingId] ?? {}) };
     const clean = phone.trim();
     if (clean) current[unitNumber] = clean;
     else delete current[unitNumber];
     all[buildingId] = current;
-    localStorage.setItem(STORAGE_PHONES_KEY, JSON.stringify(all));
+    appStorage().setItem(STORAGE_PHONES_KEY, JSON.stringify(all));
   } catch {
     /* ignore storage errors */
-  }
-}
-
-export function exportUnitStorageSnapshot() {
-  try {
-    return {
-      billingStart: JSON.parse(localStorage.getItem(STORAGE_START_KEY) || '{}') as Record<string, string>,
-      unitPhones: JSON.parse(localStorage.getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>,
-      unitMeta: JSON.parse(localStorage.getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>,
-    };
-  } catch {
-    return { billingStart: {}, unitPhones: {}, unitMeta: {} };
-  }
-}
-
-export function importUnitStorageSnapshot(snap?: {
-  billingStart?: Record<string, string>;
-  unitPhones?: Record<string, Record<string, string>>;
-  unitMeta?: Record<string, Record<string, UnitMeta>>;
-}) {
-  if (!snap) return;
-  try {
-    if (snap.billingStart) localStorage.setItem(STORAGE_START_KEY, JSON.stringify(snap.billingStart));
-    if (snap.unitPhones) localStorage.setItem(STORAGE_PHONES_KEY, JSON.stringify(snap.unitPhones));
-    if (snap.unitMeta) localStorage.setItem(STORAGE_META_KEY, JSON.stringify(snap.unitMeta));
-  } catch {
-    /* ignore */
   }
 }
 
@@ -394,7 +368,7 @@ function normalizeWhatsAppPhone(raw?: string): string {
 }
 
 export function unitPublicUrl(buildingId: string, unitNumber: string, accessCode: string): string {
-  return `${location.origin}/unit/${encodeURIComponent(buildingId)}/${encodeURIComponent(unitNumber)}/${encodeURIComponent(accessCode)}`;
+  return appUrl(`/unit/${encodeURIComponent(buildingId)}/${encodeURIComponent(unitNumber)}/${encodeURIComponent(accessCode)}`);
 }
 
 export function buildWhatsAppReminderUrl(opts: {

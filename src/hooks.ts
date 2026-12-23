@@ -3,6 +3,8 @@ import { supabase } from './data/supabase';
 import { getUnitMetaMap } from './services/arrears';
 import { opsAreRemote } from './services/unionOps';
 import { sumFees } from './services/budget';
+
+const demo = () => import('./demo/queries');
 import { useCanInspectAll, useSession } from './store/session';
 import type { OccupantType, UnitOccupancy, UnitType } from './types';
 
@@ -93,12 +95,12 @@ export function useMonthlyFees(units: ExtendedUnit[]): number | null {
   return ask ? total : sumFees(units);
 }
 
-/** Contractors of the active building (Supabase mode only). */
+/** Contractors of the active building. */
 export function useContractors() {
   const buildingId = useSession((s) => s.buildingId);
   return useQuery(
     async () => {
-      if (!supabase) return [];
+      if (!supabase) return demo().then((d) => d.contractors());
       const { data } = await supabase
         .from('memberships')
         .select('user_id, profiles(name)')
@@ -117,11 +119,11 @@ export function useTransactions(filters = {}) {
   return useQuery(() => api.listTransactions(buildingId, filters), [buildingId, JSON.stringify(filters)], []);
 }
 
-/** Signed URL of the active building's photo (Supabase mode). */
+/** Signed URL of the active building's photo. */
 export function useBuildingPhoto() {
   const building = useBuilding();
   const path = building?.photoPath;
-  return useQuery(() => (path && api.buildingPhotoUrl ? api.buildingPhotoUrl(path) : Promise.resolve(undefined)), [path], undefined as string | undefined);
+  return useQuery(() => (path ? api.buildingPhotoUrl(path) : Promise.resolve(undefined)), [path], undefined as string | undefined);
 }
 
 export interface AppNotification {
@@ -138,7 +140,7 @@ export function useNotifications() {
   const userId = useSession((s) => s.userId);
   return useQuery(
     async () => {
-      if (!supabase) return { list: [] as AppNotification[], seenAt: '', unread: 0 };
+      if (!supabase) return demo().then((d) => d.myNotifications(buildingId));
       const [{ data: list }, { data: mem }] = await Promise.all([
         supabase.from('notifications').select('id, title, body, created_at, unit_number').eq('building_id', buildingId).order('created_at', { ascending: false }).limit(50),
         supabase.from('memberships').select('notifications_seen_at').eq('building_id', buildingId).eq('user_id', userId).maybeSingle(),
@@ -152,12 +154,12 @@ export function useNotifications() {
   );
 }
 
-/** Members linked to units with their occupant type (Supabase mode, admins see everyone). */
+/** Members linked to units with their occupant type (admins see everyone). */
 export function useOccupants() {
   const buildingId = useSession((s) => s.buildingId);
   return useQuery(
     async () => {
-      if (!supabase) return [];
+      if (!supabase) return demo().then((d) => d.occupants(buildingId));
       const { data } = await supabase
         .from('membership_units')
         .select('unit_number, occupant_type, memberships(profiles(name))')
@@ -176,7 +178,7 @@ export function useMemberNames(enabled: boolean) {
   return useQuery(
     async () => {
       if (!enabled) return {};
-      if (!supabase) return { 'u-admin': 'مدير الاتحاد' };
+      if (!supabase) return demo().then((d) => d.memberNames());
       const { data } = await supabase.from('memberships').select('user_id, profiles(name)').eq('building_id', buildingId);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return Object.fromEntries((data ?? []).map((m: any) => [m.user_id as string, (m.profiles?.name as string) || '']));

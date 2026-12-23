@@ -67,12 +67,15 @@ function ok<T>(res: Res<T>): T {
   return res.data as T;
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> => ok((await supabase!.rpc(fn, args)) as Res<any>);
+const demo = () => import('../demo/compounds');
+const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> =>
+  supabase ? ok((await supabase.rpc(fn, args)) as Res<any>) : ((await demo()).callDemo(fn, args) as T);
 
-export const listCompounds = async () => (supabase ? ((await rpc<Compound[]>('my_compounds')) ?? []) : []);
+export const listCompounds = async () => (await rpc<Compound[]>('my_compounds')) ?? [];
 export const createCompound = (c: { name: string; area: string; address: string; contact: string }) =>
   rpc<string>('create_compound', { p_name: c.name, p_area: c.area, p_address: c.address, p_contact: c.contact });
 export async function updateCompound(id: string, c: Pick<Compound, 'name' | 'area' | 'address' | 'contact' | 'default_split'>) {
+  if (!supabase) return (await demo()).updateCompound(c);
   ok(
     await supabase!
       .from('compounds')
@@ -81,6 +84,7 @@ export async function updateCompound(id: string, c: Pick<Compound, 'name' | 'are
   );
 }
 export async function deleteCompound(id: string) {
+  if (!supabase) return (await demo()).deleteCompound();
   ok(await supabase!.from('compounds').delete().eq('id', id));
 }
 export const compoundJoinCode = (id: string) => rpc<string>('compound_join_code', { p_compound: id });
@@ -105,6 +109,7 @@ export async function createBuilding(b: { name: string; area: string; address: s
 }
 
 export async function listServices(compound: string): Promise<CompoundService[]> {
+  if (!supabase) return (await demo()).services();
   const rows = ok(
     await supabase!
       .from('compound_services')
@@ -115,6 +120,7 @@ export async function listServices(compound: string): Promise<CompoundService[]>
   return rows.map((r) => ({ ...r, monthly_cost: Number(r.monthly_cost) }));
 }
 export async function saveService(compound: string, s: Omit<CompoundService, 'id'> & { id?: string }) {
+  if (!supabase) return (await demo()).saveService(s);
   const { id, ...rest } = s;
   ok(
     id
@@ -123,10 +129,12 @@ export async function saveService(compound: string, s: Omit<CompoundService, 'id
   );
 }
 export async function deleteService(id: string) {
+  if (!supabase) return (await demo()).deleteService(id);
   ok(await supabase!.from('compound_services').delete().eq('id', id));
 }
 
 export async function listExpenses(compound: string): Promise<CompoundExpense[]> {
+  if (!supabase) return (await demo()).expenses();
   const rows = ok(
     await supabase!
       .from('compound_expenses')
@@ -155,6 +163,7 @@ export const setChargePaid = (id: string, paid: boolean) => rpc<void>('set_compo
 
 /** The shares of one building, newest first. */
 export async function buildingCharges(building: string): Promise<BuildingCharge[]> {
+  if (!supabase) return (await demo()).buildingCharges(building);
   const rows = ok(
     await supabase!
       .from('compound_charges')

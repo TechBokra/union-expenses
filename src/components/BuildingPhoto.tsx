@@ -8,7 +8,6 @@ export function BuildingPhoto() {
   const isAdmin = useIsAdmin();
   const buildingId = useSession((s) => s.buildingId);
   const [msg, setMsg] = useState('');
-  if (!api.uploadBuildingPhoto) return null;
   return (
     <div className="panel inline">
       <h3 style={{ marginTop: 0 }}>صورة العمارة</h3>
@@ -24,7 +23,7 @@ export function BuildingPhoto() {
               if (!f) return;
               setMsg('جارٍ الرفع...');
               try {
-                await mutate(() => api.uploadBuildingPhoto!(buildingId, f));
+                await mutate(() => api.uploadBuildingPhoto(buildingId, f));
                 setMsg('تم');
               } catch (err) {
                 setMsg((err as Error).message);

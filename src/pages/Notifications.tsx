@@ -44,7 +44,8 @@ export function Notifications() {
   if (firstSeen === null && seenAt) setFirstSeen(seenAt);
 
   useEffect(() => {
-    supabase?.rpc('mark_notifications_seen', { p_building: buildingId }).then(() => setTimeout(invalidate, 300));
+    if (supabase) supabase.rpc('mark_notifications_seen', { p_building: buildingId }).then(() => setTimeout(invalidate, 300));
+    else import('../demo/queries').then((d) => d.markNotificationsSeen(buildingId)).then(() => setTimeout(invalidate, 300));
   }, [buildingId]);
 
   async function postAnnouncement(e: FormEvent) {
@@ -356,11 +357,6 @@ export function Notifications() {
 
       {tab === 'alerts' && (
         <>
-          {!supabase && (
-            <div className="empty-state">
-              <p>الإشعارات الفورية متاحة عند ربط النسخة المتصلة بالإنترنت (Supabase). يمكنك استخدام الإعلانات والمحاضر هنا محلياً بشكل كامل.</p>
-            </div>
-          )}
           {list.map((n) => (
             <article key={n.id} className={`notif ${firstSeen && n.created_at > firstSeen ? 'unread' : ''}`}>
               <strong>{n.title}</strong>
@@ -368,7 +364,7 @@ export function Notifications() {
               {n.body && <p>{n.body}</p>}
             </article>
           ))}
-          {supabase && !list.length && (
+          {!list.length && (
             <div className="empty-state">
               <p>لا توجد إشعارات مسجّلة حتى الآن.</p>
             </div>

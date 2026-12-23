@@ -20,6 +20,7 @@ export function PublicHeader() {
         اتحاد الشاغلين
       </Link>
       <nav aria-label="التنقل العام">
+        <a href="/demo">جرّب الأداة</a>
         <Link to="/search">ابحث عن عمارتك</Link>
         <Link to="/city">أحياء المدينة</Link>
         <Link to="/law">القانون</Link>
@@ -61,6 +62,7 @@ export function PublicFooter() {
         {tagline && ` · ${tagline}`}
       </div>
       <div className="pub-foot-links">
+        <a href="/demo">جرّب الأداة</a>
         <Link to="/city">أحياء المدينة</Link>
         <Link to="/law">قانون الاتحاد</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
@@ -106,6 +108,11 @@ export function Landing() {
               <span>أدير العمارة أو أسجل واحدة</span>
             </Link>
           </div>
+          {/* A plain link on purpose: the demo is a separate copy that starts with a fresh page. */}
+          <a href="/demo" className="try-demo">
+            <strong>جرّب الأداة دلوقتي</strong>
+            <span>من غير تسجيل، ببيانات تجريبية</span>
+          </a>
         </div>
         <div className="pub-hero-media">
           {hero && <img src={hero.url} alt={hero.caption || CITY} />}

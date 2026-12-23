@@ -3,7 +3,7 @@ import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, 
 
 export type TxInput = Omit<Transaction, 'id' | 'createdAt'>;
 
-/** One interface, two backends: local IndexedDB (demo/offline) and Supabase. */
+/** One interface, two backends: the demo's data in this tab and Supabase. */
 export interface Api {
   mode: 'local' | 'supabase';
   getBuilding(id: string): Promise<Building | undefined>;
@@ -22,9 +22,8 @@ export interface Api {
   deleteAnnouncement(id: string): Promise<void>;
   listUnits(buildingId: string): Promise<Unit[]>;
   saveUnits(units: Omit<Unit, 'id'>[]): Promise<void>;
-  /** Supabase mode only. */
-  buildingPhotoUrl?(path: string): Promise<string | undefined>;
-  uploadBuildingPhoto?(buildingId: string, file: File): Promise<void>;
+  buildingPhotoUrl(path: string): Promise<string | undefined>;
+  uploadBuildingPhoto(buildingId: string, file: File): Promise<void>;
 }
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;

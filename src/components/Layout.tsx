@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../data';
+import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
+import { isDemo } from '../demo/mode';
 import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
 import { useAppLang } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -184,7 +185,7 @@ function OfflineBanner() {
 export function Layout(): ReactNode {
   const building = useBuilding();
   const photo = useBuildingPhoto();
-  const { role, isAuditor, setRole, name } = useSession();
+  const { role, isAuditor, name } = useSession();
   const { unread } = useNotifications();
   const [lang, setLang] = useAppLang();
   const navigate = useNavigate();
@@ -201,7 +202,7 @@ export function Layout(): ReactNode {
     };
   }, [lang]);
 
-  const showCompound = api.mode === 'supabase' && (role === 'UnionAdmin' || !!building?.compoundId);
+  const showCompound = role === 'UnionAdmin' || !!building?.compoundId;
   const links = linksFor(role, isAuditor).filter((l) => l !== COMPOUND_LINK || showCompound);
 
   const portalSubtitle =
@@ -221,29 +222,32 @@ export function Layout(): ReactNode {
             ? 'بوابة المقاول'
             : 'بوابة الساكن والمالك';
 
-  const localSwitcherValue = isAuditor ? 'Auditor' : role;
   const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);
   const badge = (l: NavItem) => l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>;
   const restHasUnread = unread > 0 && links.slice(TAB_COUNT).some((l) => l.to === '/notifications');
 
   const account =
-    api.mode === 'local' ? (
-      <label className="role">
-        الدور (وضع تجريبي محلي)
-        <select
-          value={localSwitcherValue}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v === 'Auditor') setRole('Resident', true);
-            else setRole(v as Role, false);
+    isDemo ? (
+      <div className="role">
+        <span>{name}</span>
+        <small>شخصية متألفة للتجربة</small>
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            import('../demo/store').then((d) => {
+              d.resetDemo();
+              invalidate();
+              navigate('/');
+            });
           }}
         >
-          <option value="UnionAdmin">مدير الاتحاد</option>
-          <option value="Auditor">مراجع حسابات (للاطلاع فقط)</option>
-          <option value="Resident">ساكن / مالك</option>
-          <option value="Contractor">مقاول</option>
-        </select>
-      </label>
+          ابدأ التجربة من الأول
+        </button>
+        <a href="/admin" className="link">
+          سجّل عمارتك الحقيقية
+        </a>
+      </div>
     ) : (
       <div className="role">
         <span>{name}</span>
@@ -278,7 +282,7 @@ export function Layout(): ReactNode {
             </div>
           </div>
         </div>
-        {api.mode === 'supabase' && <BuildingSwitcher />}
+        <BuildingSwitcher />
         <nav aria-label="القائمة الرئيسية">
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
@@ -342,7 +346,7 @@ export function Layout(): ReactNode {
                 </NavLink>
               ))}
             </nav>
-            {api.mode === 'supabase' && <BuildingSwitcher />}
+            <BuildingSwitcher />
             {account}
             {langToggle}
           </div>

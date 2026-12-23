@@ -1,4 +1,5 @@
-import { db } from '../db';
+import { changeDemo, demoData } from '../demo/store';
+import { shrinkImage } from '../lib/image';
 import type { Attachment, Transaction } from '../types';
 import { applyFilters, attachmentType, validateTx, type Api } from './api';
 
@@ -12,52 +13,58 @@ const toAtts = (transactionId: string, files: File[]): Attachment[] =>
     blob: f,
   }));
 
+/** The demo's data layer: the same calls as the server's, answered from this tab. */
 export const localApi: Api = {
   mode: 'local',
-  getBuilding: (id) => db.buildings.get(id),
-  updateBuilding: async (b) => void (await db.buildings.put(b)),
-  listCategories: () => db.categories.toArray(),
-  async listTransactions(buildingId, f) {
-    return applyFilters(await db.transactions.where('buildingId').equals(buildingId).toArray(), f);
-  },
+  getBuilding: async (id) => demoData().buildings.find((b) => b.id === id),
+  updateBuilding: async (b) => changeDemo((d) => void (d.buildings = d.buildings.map((x) => (x.id === b.id ? b : x)))),
+  listCategories: async () => demoData().categories,
+  listTransactions: async (buildingId, f) => applyFilters(demoData().transactions.filter((t) => t.buildingId === buildingId), f),
   async addTransaction(input, files = []) {
     validateTx(input, files);
     const tx: Transaction = { ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-    const atts = toAtts(tx.id, files);
-    await db.transaction('rw', db.transactions, db.attachments, async () => {
-      await db.transactions.add(tx);
-      if (atts.length) await db.attachments.bulkAdd(atts);
+    changeDemo((d) => {
+      d.transactions.push(tx);
+      d.attachments.push(...toAtts(tx.id, files));
     });
     return tx;
   },
   async updateTransaction(id, input, files = []) {
     validateTx(input, files);
-    const atts = toAtts(id, files);
-    await db.transaction('rw', db.transactions, db.attachments, async () => {
-      await db.transactions.update(id, input);
-      if (atts.length) await db.attachments.bulkAdd(atts);
+    changeDemo((d) => {
+      d.transactions = d.transactions.map((t) => (t.id === id ? { ...t, ...input } : t));
+      d.attachments.push(...toAtts(id, files));
     });
   },
-  async deleteTransaction(id) {
-    await db.transaction('rw', db.transactions, db.attachments, async () => {
-      await db.attachments.where('transactionId').equals(id).delete();
-      await db.transactions.delete(id);
-    });
-  },
-  setStatus: async (id, status) => void (await db.transactions.update(id, { status })),
-  listAttachments: (transactionId) => db.attachments.where('transactionId').equals(transactionId).toArray(),
-  deleteAttachment: (a) => db.attachments.delete(a.id),
+  deleteTransaction: async (id) =>
+    changeDemo((d) => {
+      d.transactions = d.transactions.filter((t) => t.id !== id);
+      d.attachments = d.attachments.filter((a) => a.transactionId !== id);
+      for (const c of d.compound.charges) if (c.transaction_id === id) c.transaction_id = null;
+    }),
+  setStatus: async (id, status) => changeDemo((d) => void (d.transactions = d.transactions.map((t) => (t.id === id ? { ...t, status } : t)))),
+  listAttachments: async (transactionId) => demoData().attachments.filter((a) => a.transactionId === transactionId),
+  deleteAttachment: async (a) => changeDemo((d) => void (d.attachments = d.attachments.filter((x) => x.id !== a.id))),
   attachmentUrl: async (a) => (a.blob ? URL.createObjectURL(a.blob) : undefined),
-  listAnnouncements: (buildingId) => db.announcements.where('buildingId').equals(buildingId).reverse().sortBy('date'),
-  addAnnouncement: async (a) => void (await db.announcements.add({ ...a, id: crypto.randomUUID() })),
-  deleteAnnouncement: (id) => db.announcements.delete(id),
-  listUnits: (buildingId) => db.units.where('buildingId').equals(buildingId).toArray(),
-  async saveUnits(units) {
-    await db.transaction('rw', db.units, async () => {
+  listAnnouncements: async (buildingId) =>
+    demoData()
+      .announcements.filter((a) => a.buildingId === buildingId)
+      .sort((a, b) => b.date.localeCompare(a.date)),
+  addAnnouncement: async (a) => changeDemo((d) => void d.announcements.unshift({ ...a, id: crypto.randomUUID() })),
+  deleteAnnouncement: async (id) => changeDemo((d) => void (d.announcements = d.announcements.filter((a) => a.id !== id))),
+  listUnits: async (buildingId) => demoData().units.filter((u) => u.buildingId === buildingId),
+  saveUnits: async (units) =>
+    changeDemo((d) => {
       for (const u of units) {
-        const cur = await db.units.where('[buildingId+unitNumber]').equals([u.buildingId, u.unitNumber]).first();
-        await db.units.put({ ...u, id: cur?.id ?? crypto.randomUUID() });
+        const cur = d.units.find((x) => x.buildingId === u.buildingId && x.unitNumber === u.unitNumber);
+        if (cur) Object.assign(cur, u);
+        else d.units.push({ ...u, id: crypto.randomUUID() });
       }
-    });
+    }),
+  // The picture itself stands in for its storage path.
+  buildingPhotoUrl: async (path) => path,
+  async uploadBuildingPhoto(buildingId, file) {
+    const photoPath = URL.createObjectURL(await shrinkImage(file));
+    changeDemo((d) => void (d.buildings = d.buildings.map((b) => (b.id === buildingId ? { ...b, photoPath } : b))));
   },
 };
