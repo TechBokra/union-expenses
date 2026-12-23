@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { redeemInvite, refreshMemberships, setPending, useAuth } from '../components/AuthGate';
+import { redeemInvite, refreshMemberships, setPending, Unreachable, useAuth } from '../components/AuthGate';
 import { AreaPicker } from '../components/AreaPicker';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
@@ -259,6 +259,7 @@ export function ResidentLogin() {
   const [submitted, setSubmitted] = useState(false);
 
   if (!supabase) return <Navigate to="/" replace />;
+  if (status === 'offline') return <Unreachable />;
   const signedIn = status === 'ready' || status === 'none';
   if (signedIn && (!code || submitted)) return <Navigate to="/" replace />;
 
@@ -298,6 +299,7 @@ export function AdminLogin() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   if (!supabase || ((status === 'ready' || (status === 'none' && managesCompound)) && !busy)) return <Navigate to="/" replace />;
+  if (status === 'offline') return <Unreachable />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -308,11 +310,12 @@ export function AdminLogin() {
       if (err) setMsg(err);
       else {
         const uid = (await supabase!.auth.getUser()).data.user?.id ?? '';
-        const [{ data }, { data: compounds }] = await Promise.all([
+        const [{ data, error }, { data: compounds, error: compoundsError }] = await Promise.all([
           supabase!.from('memberships').select('role').eq('user_id', uid).eq('role', 'UnionAdmin').limit(1),
           supabase!.from('compound_admins').select('compound_id').eq('user_id', uid).limit(1),
         ]);
-        if (!data?.length && !compounds?.length) {
+        // A failed read doesn't mean this isn't an admin; the no-internet screen takes over.
+        if (!error && !compoundsError && !data?.length && !compounds?.length) {
           await supabase!.auth.signOut();
           setMsg('هذا الحساب ليس حساب إدارة. السكان يدخلون من صفحة دخول السكان.');
         }
