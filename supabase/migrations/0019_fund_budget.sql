@@ -151,7 +151,11 @@ revoke execute on function public.keep_recorder() from anon, authenticated, publ
 create or replace function public.drop_stale_approval() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from public.expense_approvals where tx_id = new.id;
+  if tg_table_name = 'tx_meta' then
+    delete from public.expense_approvals where tx_id = new.tx_id;
+  else
+    delete from public.expense_approvals where tx_id = new.id;
+  end if;
   return null;
 end $$;
 create trigger transactions_drop_approval after update on public.transactions
@@ -159,7 +163,32 @@ create trigger transactions_drop_approval after update on public.transactions
     (old.amount, old.type, old.date, old.description, old.category_id)
     is distinct from (new.amount, new.type, new.date, new.description, new.category_id))
   execute function public.drop_stale_approval();
+-- What it was for and who was paid live in tx_meta. Where it was paid from may change: that happens on payment.
+create trigger tx_meta_drop_approval after update on public.tx_meta
+  for each row when (
+    (coalesce(old.item, ''), coalesce(old.supplier, '')) is distinct from (coalesce(new.item, ''), coalesce(new.supplier, '')))
+  execute function public.drop_stale_approval();
+create trigger tx_meta_new_drop_approval after insert on public.tx_meta
+  for each row when (coalesce(new.item, '') <> '' or coalesce(new.supplier, '') <> '')
+  execute function public.drop_stale_approval();
 revoke execute on function public.drop_stale_approval() from anon, authenticated, public;
+
+-- Residents can't read the fees of other units, but they see whether the fees cover the budget:
+-- they get one total for the whole building.
+create or replace function public.monthly_fees_total(p_building uuid) returns numeric
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_member_of(p_building) or public.role_in(p_building) = 'Contractor' then raise exception 'not allowed'; end if;
+  return (
+    select coalesce(sum(coalesce(u.monthly_fee, 0) + coalesce(d.owner_fee, 0)), 0)
+    from public.buildings b
+    cross join generate_series(1, b.unit_count) g
+    left join public.units u on u.building_id = b.id and u.unit_number = g::text
+    left join public.unit_details d on d.building_id = b.id and d.unit_number = g::text
+    where b.id = p_building);
+end $$;
+revoke execute on function public.monthly_fees_total(uuid) from anon, public;
+grant execute on function public.monthly_fees_total(uuid) to authenticated;
 
 -- ---------- 7) Who sees and does what ----------
 alter table public.vault_transfers enable row level security;

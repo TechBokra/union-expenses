@@ -42,12 +42,15 @@ export function feeMonthsIn(year: number, billingStart: string): number {
   return 13 - Number(billingStart.slice(5, 7));
 }
 
+export const sumFees = (units: { monthlyFee: number; ownerFee: number }[]) => round2(units.reduce((s, u) => s + u.monthlyFee + u.ownerFee, 0));
+
 export function budgetReport(p: {
   year: number;
   budget?: Pick<Budget, 'lines' | 'otherIncome'>;
   transactions: Transaction[];
   meta: Record<string, TxMeta>;
-  units: { monthlyFee: number; ownerFee: number }[];
+  /** The monthly fees of all units together. */
+  monthlyFees: number;
   billingStart: string;
 }): BudgetReport {
   const inYear = p.transactions.filter((t) => t.date.startsWith(`${p.year}-`));
@@ -83,7 +86,7 @@ export function budgetReport(p: {
   const sum = (f: (l: BudgetLine) => number) => round2(lines.reduce((s, l) => s + f(l), 0));
   const planned = sum((l) => l.planned);
   const feeMonths = feeMonthsIn(p.year, p.billingStart);
-  const feesExpected = round2(p.units.reduce((s, u) => s + u.monthlyFee + u.ownerFee, 0) * feeMonths);
+  const feesExpected = round2(p.monthlyFees * feeMonths);
   const incomeExpected = round2(feesExpected + (p.budget?.otherIncome ?? 0));
   return {
     lines,

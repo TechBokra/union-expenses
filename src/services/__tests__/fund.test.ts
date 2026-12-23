@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fetchAll } from '../../data/fetchAll';
 import type { BuildingFinanceConfig, ExpenseCategory, RecurringExpense, Transaction, TxMeta, VaultTransfer } from '../../types';
-import { budgetReport, feeMonthsIn, suggestBudget } from '../budget';
+import { budgetReport, sumFees, feeMonthsIn, suggestBudget } from '../budget';
 import { guessItem, itemOf } from '../expenseItems';
 import { dueMonths, fundMovements, fundPosition, pendingRecurring, spendingByItem, supplierDebts } from '../fund';
 import { summarizeByFund, summarizePeriod } from '../reports';
@@ -166,7 +166,7 @@ describe('budget', () => {
         tx({ type: 'income', amount: 400 }),
       ],
       meta: {},
-      units,
+      monthlyFees: sumFees(units),
       billingStart: '2026-01',
     });
     const line = (k: string) => r.lines.find((l) => l.item === k);
@@ -177,7 +177,7 @@ describe('budget', () => {
     expect(r).toMatchObject({ planned: 1300, feesExpected: 3000, incomeExpected: 3100, incomeReceived: 400, gap: 1800 });
   });
   it('spending exactly the plan is not over it', () => {
-    const r = budgetReport({ year: 2026, budget: { lines: { cleaning: 100 }, otherIncome: 0 }, transactions: [tx({ amount: 100 })], meta: {}, units, billingStart: '' });
+    const r = budgetReport({ year: 2026, budget: { lines: { cleaning: 100 }, otherIncome: 0 }, transactions: [tx({ amount: 100 })], meta: {}, monthlyFees: 0, billingStart: '' });
     expect(r.lines[0].state).toBe('near');
   });
   it('suggests known repeating costs, and last year plus 10% for the rest', () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ExtendedUnit } from '../../hooks';
+import { useMonthlyFees, type ExtendedUnit } from '../../hooks';
 import { fmtDay, num } from '../../lib/dates';
 import { useToday } from '../../lib/today';
 import { budgetReport, suggestBudget, type BudgetLine } from '../../services/budget';
@@ -67,8 +67,9 @@ export function BudgetTab({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
+  const monthlyFees = useMonthlyFees(units);
   const saved = ops.budgets.find((b) => b.year === year);
-  const report = budgetReport({ year, budget: draft ?? saved, transactions: rows, meta: ops.txMeta, units, billingStart });
+  const report = budgetReport({ year, budget: draft ?? saved, transactions: rows, meta: ops.txMeta, monthlyFees: monthlyFees ?? 0, billingStart });
   const years = [...new Set([thisYear + 1, thisYear, ...ops.budgets.map((b) => b.year)])].sort((a, b) => b - a);
   const plainYear = (y: number) => num(y).replace(/٬/g, '');
 
@@ -235,7 +236,7 @@ export function BudgetTab({
               </div>
             );
           })}
-          {saved && coverage}
+          {saved && monthlyFees !== null && coverage}
         </>
       )}
       <p className="muted small">

@@ -14,7 +14,7 @@ import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { localDate, useToday } from '../lib/today';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
-import { budgetReport } from '../services/budget';
+import { budgetReport, sumFees } from '../services/budget';
 import { itemInfo } from '../services/expenseItems';
 import { fundPosition, pendingRecurring } from '../services/fund';
 import { summarize, summarizeByFund } from '../services/reports';
@@ -50,7 +50,7 @@ export function Dashboard() {
   const unpaid = summarize(all).unpaid;
   const budget = ops.budgets.find((b) => b.year === Number(year));
   const over = budget
-    ? budgetReport({ year: budget.year, budget, transactions: all, meta: ops.txMeta, units, billingStart: getBillingStartMonth(buildingId) }).lines.filter((l) => l.state === 'over')
+    ? budgetReport({ year: budget.year, budget, transactions: all, meta: ops.txMeta, monthlyFees: sumFees(units), billingStart: getBillingStartMonth(buildingId) }).lines.filter((l) => l.state === 'over')
     : [];
   const dueNow = pendingRecurring(ops.recurringExpenses, ops.txMeta, month).length;
 
