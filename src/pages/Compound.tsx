@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { AccountRequests } from '../components/AccountRequests';
 import { AreaPicker } from '../components/AreaPicker';
 import { refreshMemberships } from '../components/AuthGate';
-import { invalidate, useQuery } from '../data';
+import { api, invalidate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
+import { appUrl, isDemo } from '../demo/mode';
 import { localDate } from '../lib/today';
 import {
   addCompoundAdmin,
@@ -82,18 +83,13 @@ export function Compound() {
   const compounds = useQuery<CompoundInfo[] | null>(listCompounds, [], null);
   const active = useSession((s) => (s.buildings.some((b) => b.id === s.buildingId) ? s.buildingId : ''));
   const inBuilding = useQuery(
-    async () => {
-      if (!supabase || !active) return '';
-      const { data } = await supabase.from('buildings').select('compound_id').eq('id', active).maybeSingle();
-      return (data?.compound_id as string) ?? '';
-    },
+    async () => (active ? ((await api.getBuilding(active))?.compoundId ?? '') : ''),
     [active],
     '',
   );
   const [picked, setPicked] = useState('');
   const [creating, setCreating] = useState(false);
 
-  if (!supabase) return <p className="muted">الكمبوندات متاحة في النسخة المتصلة بالإنترنت بعد تسجيل الدخول.</p>;
   if (!compounds) return <p className="center">جارٍ التحميل...</p>;
   const current = compounds.find((c) => c.id === picked) ?? compounds.find((c) => c.id === inBuilding) ?? compounds[0];
 
@@ -125,7 +121,7 @@ export function Compound() {
                     {c.name}
                   </button>
                 ))}
-              {current.is_admin && (
+              {current.is_admin && !isDemo && (
                 <button type="button" className="link" onClick={() => setCreating(true)}>
                   + كمبوند تاني
                 </button>
@@ -647,8 +643,8 @@ function Buildings({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuild
     async () => {
       const ids = refs.filter((r) => r.role === 'UnionAdmin').map((r) => r.id);
       if (!c.is_admin || !ids.length) return [];
-      const { data } = await supabase!.from('buildings').select('id, name').in('id', ids).is('compound_id', null).order('name');
-      return (data ?? []) as { id: string; name: string }[];
+      const own = await Promise.all(ids.map((id) => api.getBuilding(id)));
+      return own.filter((b) => !!b && !b.compoundId).map((b) => ({ id: b!.id, name: b!.name }));
     },
     [refs.map((r) => r.id).join(), c.is_admin],
     [],
@@ -706,7 +702,7 @@ function Buildings({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuild
                 className="button"
                 target="_blank"
                 rel="noreferrer"
-                href={`https://wa.me/?text=${encodeURIComponent(`كود الانضمام لكمبوند «${c.name}» على اتحاد الشاغلين: ${code}\nاكتبه في صفحة «العمارة والوحدات» في خانة كود الكمبوند: ${location.origin}/building`)}`}
+                href={`https://wa.me/?text=${encodeURIComponent(`كود الانضمام لكمبوند «${c.name}» على اتحاد الشاغلين: ${code}\nاكتبه في صفحة «العمارة والوحدات» في خانة كود الكمبوند: ${appUrl('/building')}`)}`}
               >
                 واتساب
               </a>

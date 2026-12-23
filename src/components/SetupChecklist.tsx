@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '../data';
 import { supabase } from '../data/supabase';
+import { appStorage } from '../demo/mode';
 import { useBuilding, useOccupants, useTransactions, useUnits } from '../hooks';
 import { setupSteps } from '../services/setup';
 import { useSession } from '../store/session';
@@ -23,7 +24,7 @@ export function SetupChecklist({ onAddIncome }: { onAddIncome: () => void }) {
     0,
   );
   const key = `setup-hidden-${buildingId}`;
-  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1');
+  const [hidden, setHidden] = useState(() => appStorage().getItem(key) === '1');
 
   const steps = setupSteps({
     hasPhoto: Boolean(building?.photoPath),
@@ -64,7 +65,7 @@ export function SetupChecklist({ onAddIncome }: { onAddIncome: () => void }) {
           type="button"
           className="link"
           onClick={() => {
-            localStorage.setItem(key, '1');
+            appStorage().setItem(key, '1');
             setHidden(true);
           }}
         >

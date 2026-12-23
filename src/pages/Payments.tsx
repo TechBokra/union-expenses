@@ -22,7 +22,6 @@ import {
   markPaymentRequestApproved,
   rejectPaymentRequest,
   useBuildingOps,
-  opsAreRemote,
   sendArrearsReminders,
 } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -343,7 +342,7 @@ export function Payments() {
           </button>
         </div>
       </div>
-      {opsAreRemote && arrears.rows.some((r) => r.cumulativeArrears > 0) && (
+      {arrears.rows.some((r) => r.cumulativeArrears > 0) && (
         <AdminOnly>
           <p style={{ margin: '0.5rem 0' }}>
             <button type="button" disabled={reminding} onClick={remindLate}>

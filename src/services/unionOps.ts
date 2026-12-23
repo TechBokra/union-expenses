@@ -3,6 +3,7 @@ import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
+import { appStorage } from '../demo/mode';
 import type { UnitMeta } from './arrears';
 import type {
   AnnouncementComment,
@@ -101,7 +102,7 @@ function emptyBuildingOps(): BuildingOpsData {
 
 function readAllOps(): Record<string, BuildingOpsData> {
   try {
-    return JSON.parse(localStorage.getItem(OPS_KEY) || '{}') as Record<string, BuildingOpsData>;
+    return JSON.parse(appStorage().getItem(OPS_KEY) || '{}') as Record<string, BuildingOpsData>;
   } catch {
     return {};
   }
@@ -109,7 +110,7 @@ function readAllOps(): Record<string, BuildingOpsData> {
 
 function writeAllOps(all: Record<string, BuildingOpsData>) {
   try {
-    localStorage.setItem(OPS_KEY, JSON.stringify(all));
+    appStorage().setItem(OPS_KEY, JSON.stringify(all));
   } catch {
     /* ignore storage quota errors */
   }
@@ -170,15 +171,6 @@ export function updateBuildingOps(
   all[buildingId] = updater(getBuildingOps(buildingId));
   writeAllOps(all);
   onSaved?.();
-}
-
-export function exportAllOpsData(): Record<string, BuildingOpsData> {
-  return opsAreRemote ? Object.fromEntries(remoteCache) : readAllOps();
-}
-
-export function importAllOpsData(data: Record<string, BuildingOpsData>) {
-  if (!data || typeof data !== 'object' || opsAreRemote) return;
-  writeAllOps(data);
 }
 
 export function useBuildingOps(buildingId: string): BuildingOpsData {
@@ -448,34 +440,33 @@ async function attachSignedImageUrls(data: BuildingOpsData) {
   }
 }
 
-/** Supabase only: an in-app notification to one unit (or the whole building when unitNumber is empty). */
-export async function sendInAppNotification(buildingId: string, unitNumber: string | undefined, title: string, body: string) {
-  if (!opsAreRemote) return;
-  check(await supabase!.from('notifications').insert({ building_id: buildingId, unit_number: unitNumber || null, title, body }));
+async function saveNotifications(rows: { buildingId: string; unitNumber?: string; title: string; body: string }[]) {
+  if (supabase) check(await supabase.from('notifications').insert(rows.map((r) => ({ building_id: r.buildingId, unit_number: r.unitNumber || null, title: r.title, body: r.body }))));
+  else (await import('../demo/store')).addDemoNotifications(rows);
   invalidate();
 }
 
-/** Supabase only: one reminder per unit that owes money. Returns how many were sent. */
+/** An in-app notification to one unit (or the whole building when unitNumber is empty). */
+export const sendInAppNotification = (buildingId: string, unitNumber: string | undefined, title: string, body: string) =>
+  saveNotifications([{ buildingId, unitNumber, title, body }]);
+
+/** One reminder per unit that owes money. Returns how many were sent. */
 export async function sendArrearsReminders(
   buildingId: string,
   rows: { unitNumber: string; cumulativeArrears: number; overdueMonths: number }[],
 ): Promise<number> {
-  if (!opsAreRemote) return 0;
   const late = rows.filter((r) => r.cumulativeArrears > 0);
   if (!late.length) return 0;
-  check(
-    await supabase!.from('notifications').insert(
-      late.map((r) => ({
-        building_id: buildingId,
-        unit_number: r.unitNumber,
-        title: 'تذكير بسداد المستحقات',
-        body: `على وحدتك رقم ${r.unitNumber} مستحقات متأخرة قدرها ${r.cumulativeArrears.toLocaleString('ar-EG')} ج.م${
+  await saveNotifications(
+    late.map((r) => ({
+      buildingId,
+      unitNumber: r.unitNumber,
+      title: 'تذكير بسداد المستحقات',
+      body: `على وحدتك رقم ${r.unitNumber} مستحقات متأخرة قدرها ${r.cumulativeArrears.toLocaleString('ar-EG')} ج.م${
           r.overdueMonths > 0 ? ` عن ${r.overdueMonths} شهر` : ''
         }. يمكنك السداد وإرسال إثبات التحويل من صفحة «بيتي».`,
-      })),
-    ),
+    })),
   );
-  invalidate();
   return late.length;
 }
 
@@ -1111,141 +1102,6 @@ export function addAnnouncementComment(
       { ...comment, id: crypto.randomUUID(), buildingId, createdAt: new Date().toISOString() },
     ],
   }));
-}
-
-/* ---------- Demo Seed for Rich Initial Showcase ---------- */
-export function seedUnionOpsIfEmpty(buildingId: string) {
-  const all = readAllOps();
-  if (all[buildingId]) return;
-  const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  const seeded: BuildingOpsData = {
-    financeConfig: {
-      residencyOpeningBalance: 1200,
-      buildingOpeningBalance: 4500,
-      vaultOpening: {
-        cash_drawer: 1700,
-        bank_instapay: 1500,
-        emergency_reserve: 2500,
-      },
-      instapayHandle: 'union.example@instapay',
-      vodafoneCashNumber: '01000000000',
-      bankAccountInfo: 'حساب اتحاد الشاغلين — رقم تجريبي 0000-123456',
-    },
-    txMeta: {},
-    receiptSeq: 3,
-    paymentRequests: [
-      {
-        id: 'req-demo-1',
-        buildingId,
-        unitNumber: '3',
-        fundKey: 'internal_residents',
-        amount: 450,
-        paymentMethod: 'instapay',
-        vault: 'bank_instapay',
-        referenceCode: 'IP-984210',
-        month: today.slice(0, 7),
-        notes: 'تحويل اشتراك الشهر عبر إنستاباي',
-        submittedBy: 'ساكن شقة 3',
-        status: 'pending',
-        createdAt: now.toISOString(),
-      },
-    ],
-    specialAssessments: [],
-    maintenanceTickets: [
-      {
-        id: 'mnt-demo-1',
-        buildingId,
-        unitNumber: '4',
-        category: 'elevator',
-        priority: 'urgent',
-        title: 'اهتزاز خفيف عند توقف المصعد بالدور الرابع',
-        description: 'المصعد يصدر صوت احتكاك بسيط عند التوقف، يرجى المراجعة مع فني الصيانة.',
-        status: 'in_progress',
-        contractorName: 'شركة النيل للمصاعد',
-        estimatedCost: 650,
-        reportedBy: 'شقة 4',
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-      },
-      {
-        id: 'mnt-demo-2',
-        buildingId,
-        category: 'electricity',
-        priority: 'normal',
-        title: 'تغيير كشاف إنارة المدخل الرئيسي',
-        description: 'الكشاف العلوي بجانب البوابة يحتاج لاستبدال.',
-        status: 'new',
-        reportedBy: 'شقة 1',
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-      },
-    ],
-    serviceContacts: [
-      { id: 'srv-1', buildingId, name: 'الأسطى حسن — سباك العمارة', specialty: 'سباكة وصرف', phone: '01011223344', notes: 'متاح يومياً من 9 ص إلى 9 م' },
-      { id: 'srv-2', buildingId, name: 'مهندس كريم — فني كهرباء', specialty: 'كهرباء وإنارة ومواتير', phone: '01122334455', notes: 'صيانة لوحة الكهرباء والموتور' },
-      { id: 'srv-3', buildingId, name: 'طوارئ المصعد (شركة النيل)', specialty: 'صيانة مصاعد', phone: '01233445566', notes: 'استجابة للأعطال الطارئة خلال ساعة', isEmergency: true },
-      { id: 'srv-4', buildingId, name: 'طوارئ الغاز الطبيعي', specialty: 'طوارئ عامة', phone: '129', notes: 'الخط الساخن لطوارئ الغاز', isEmergency: true },
-    ],
-    boardMembers: [
-      { id: 'brd-1', buildingId, name: 'أ. طارق محمود', title: 'president', unitNumber: '1', phone: '01000000001', sinceDate: '2025-01-01' },
-      { id: 'brd-2', buildingId, name: 'م. سلمى عبد الرحمن', title: 'treasurer', unitNumber: '2', phone: '01000000002', sinceDate: '2025-01-01' },
-      { id: 'brd-3', buildingId, name: 'أ. خالد إبراهيم', title: 'auditor', unitNumber: '5', phone: '01000000005', sinceDate: '2025-01-01' },
-    ],
-    meetingDecisions: [
-      {
-        id: 'dec-1',
-        buildingId,
-        title: 'محضر الجمعية العمومية — خطة صيانة الواجهة والمدخل',
-        meetingDate: today,
-        attendeesSummary: 'حضور 9 وحدات من أصل 12 وحدة',
-        decisionsText: '1. فصل صندوق الإقامة والتشغيل عن صندوق صيانة الأصول.\n2. تفعيل التحصيل عبر إنستاباي وإصدار إيصالات رقمية برمز QR.\n3. تخصيص احتياطي شهري للمصعد.',
-        pollQuestion: 'هل توافق على تركيب كاميرا إضافية في الجراج من فائض صندوق الملاك؟',
-        votes: { '1': 'yes', '2': 'yes', '5': 'abstain' },
-        createdBy: 'رئيس الاتحاد',
-        createdAt: now.toISOString(),
-      },
-    ],
-    announcementComments: [],
-    vaultTransfers: [],
-    cashCounts: [],
-    approvals: {},
-    budgets: [
-      {
-        id: 'bud-demo-1',
-        buildingId,
-        year: now.getFullYear(),
-        lines: { guard: 30000, cleaning: 9000, electricity: 5000, elevator: 14400, plumbing: 4000 },
-        otherIncome: 0,
-        approvedOn: null,
-      },
-    ],
-    recurringExpenses: [
-      { id: 'rec-demo-1', buildingId, name: 'أجر البواب', item: 'guard', categoryKey: 'internal_residents', amount: 2500, everyMonths: 1, startMonth: today.slice(0, 7), supplier: '', active: true, createdAt: now.toISOString() },
-      { id: 'rec-demo-2', buildingId, name: 'عقد صيانة المصعد', item: 'elevator', categoryKey: 'building_obligations', amount: 1200, everyMonths: 1, startMonth: today.slice(0, 7), supplier: 'شركة النيل للمصاعد', active: true, createdAt: now.toISOString() },
-    ],
-    unitMeta: {},
-    unitPhones: {},
-    billingStart: '',
-    auditLogs: [
-      {
-        id: 'aud-1',
-        buildingId,
-        actorName: 'مدير الاتحاد',
-        actorRole: 'رئيس الاتحاد',
-        action: 'تأسيس سجل العمارة المالي',
-        target: 'عمارة النموذج',
-        details: 'ضبط الأرصدة الافتتاحية وتفعيل الفصل بين صندوق الإقامة وصندوق الملاك',
-        createdAt: now.toISOString(),
-      },
-    ],
-  };
-  all[buildingId] = seeded;
-  try {
-    localStorage.setItem(OPS_KEY, JSON.stringify(all));
-  } catch {
-    /* ignore */
-  }
 }
 
 /** A picture picked on the phone, made small enough to upload. */

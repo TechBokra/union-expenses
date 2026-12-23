@@ -4,12 +4,11 @@ import type { Api } from './api';
 import { supabase } from './supabase';
 import { makeSupabaseApi } from './supabaseApi';
 
-/** Local (demo) mode loads IndexedDB code only when it is used, so the online app stays small. */
-const SUPABASE_ONLY = new Set(['buildingPhotoUrl', 'uploadBuildingPhoto']);
+/** The demo's code is loaded only when it is used, so the online app stays small. */
 const lazyLocalApi = new Proxy({} as Api, {
   get(_t, key: string) {
     if (key === 'mode') return 'local';
-    if (SUPABASE_ONLY.has(key) || key === 'then') return undefined;
+    if (key === 'then') return undefined;
     return async (...args: unknown[]) => {
       const { localApi } = await import('./localApi');
       return (localApi as unknown as Record<string, (...a: unknown[]) => unknown>)[key](...args);

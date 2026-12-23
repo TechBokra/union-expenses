@@ -201,7 +201,7 @@ export function BuildingPage() {
         </div>
       </div>
 
-      {api.uploadBuildingPhoto && <BuildingPhoto />}
+      <BuildingPhoto />
       <AdminOnly>
         <BuildingLinkCard />
       </AdminOnly>

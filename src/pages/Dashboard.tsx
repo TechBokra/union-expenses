@@ -9,6 +9,7 @@ import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
 import { UnitWindows } from '../components/UnitWindows';
 import { api, mutate, useQuery } from '../data';
+import { appStorage } from '../demo/mode';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { localDate, useToday } from '../lib/today';
@@ -70,7 +71,7 @@ export function Dashboard() {
   ].filter((x) => !!x);
 
   useEffect(() => {
-    if (announcements.length) localStorage.setItem(`ann-seen-${buildingId}`, announcements[0].date);
+    if (announcements.length) appStorage().setItem(`ann-seen-${buildingId}`, announcements[0].date);
   }, [announcements, buildingId]);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   const [collect, setCollect] = useState<null | { unit?: string }>(null);

@@ -1,11 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
-import { api, invalidate, useQuery } from '../data';
-import { useBuilding } from '../hooks';
+import { api, useQuery } from '../data';
+import { useBuilding, useOccupants } from '../hooks';
 import { buildingUrl } from '../services/compounds';
 import { supabase } from '../data/supabase';
-
-import { exportJsonBackup, importJsonBackup } from '../services/export';
 import {
   addBoardMember,
   deleteBoardMember,
@@ -504,25 +502,41 @@ function BoardStructure() {
   );
 }
 
+/** The demo has no accounts, so its people are listed without the buttons that change them. */
+function DemoMembers() {
+  const people = useOccupants();
+  return (
+    <div className="panel inline">
+      <h3 style={{ marginTop: 0 }}>السكان ({people.length})</h3>
+      <p className="muted">في عمارتك هتبعت من هنا كود دعوة لكل ساكن، وتضيف مدير تاني أو مراجع حسابات.</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم</th>
+              <th>الوحدة</th>
+              <th>الصفة</th>
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((p) => (
+              <tr key={p.unit}>
+                <td>{p.name}</td>
+                <td className="num">{p.unit}</td>
+                <td>{p.type ? OCCUPANT_LABEL[p.type] : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function Settings() {
   const isAdmin = useIsAdmin();
   const canInspect = useCanInspectAll();
   const [lang, setLang] = useAppLang();
-  const [restoreMsg, setRestoreMsg] = useState('');
-  const [restoreErr, setRestoreErr] = useState('');
-
-  async function onRestoreFile(file?: File) {
-    if (!file) return;
-    setRestoreMsg('');
-    setRestoreErr('');
-    try {
-      const res = await importJsonBackup(file);
-      invalidate();
-      setRestoreMsg(`تمت استعادة ${res.transactions} معاملة و${res.units} وحدة وكافة السجلات بنجاح.`);
-    } catch (err) {
-      setRestoreErr(err instanceof Error ? err.message : 'تعذّر استيراد الملف');
-    }
-  }
 
   return (
     <section>
@@ -530,9 +544,7 @@ export function Settings() {
         <div>
           <h1>المجلس والإعدادات</h1>
           <p className="page-head-sub">
-            {api.mode === 'supabase'
-              ? 'هيكل مجلس الإدارة والمراجعين ودعوات السكان'
-              : 'هيكل مجلس الإدارة والمراجعين والنسخ الاحتياطي للبيانات'}
+            هيكل مجلس الإدارة والمراجعين ودعوات السكان
           </p>
         </div>
         <div className="tabs" role="group" aria-label="لغة القوائم">
@@ -555,78 +567,7 @@ export function Settings() {
             <Members />
           </>
         ) : (
-          <div className="two-col even">
-            <div className="panel">
-              <h3 style={{ marginTop: 0 }}>النسخة الاحتياطية الكاملة (JSON)</h3>
-              <p className="muted">
-                تشمل جميع المعاملات، الوحدات، الأرصدة الافتتاحية، الإيصالات، بلاغات الصيانة، دليل الفنيين، المحاضر وسجل الأحداث.
-              </p>
-              <div className="actions" style={{ marginTop: '1rem' }}>
-                <button type="button" className="primary" onClick={exportJsonBackup}>
-                  تنزيل نسخة JSON
-                </button>
-                <label style={{ width: 'auto', margin: 0 }}>
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      onRestoreFile(e.target.files?.[0]);
-                      e.target.value = '';
-                    }}
-                  />
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      minHeight: 40,
-                      padding: '0.45rem 1rem',
-                      border: '1px solid var(--line-strong)',
-                      borderRadius: 'var(--radius-md)',
-                      cursor: 'pointer',
-                      fontWeight: 600,
-                      fontSize: '0.9rem',
-                      color: 'var(--ink)',
-                      background: 'var(--panel)',
-                    }}
-                  >
-                    استعادة نسخة JSON
-                  </span>
-                </label>
-              </div>
-              {restoreMsg && (
-                <p className="ok" style={{ marginTop: '0.75rem' }}>
-                  {restoreMsg}
-                </p>
-              )}
-              {restoreErr && (
-                <p className="error" style={{ marginTop: '0.75rem' }}>
-                  {restoreErr}
-                </p>
-              )}
-            </div>
-            <div className="panel">
-              <h3 style={{ marginTop: 0 }}>إعادة ضبط البيانات التجريبية</h3>
-              <p className="muted">يحذف كل المعاملات والمرفقات المسجلة في هذا المتصفح ويعيد بيانات العمارة الافتراضية.</p>
-              <div className="actions" style={{ marginTop: '1rem' }}>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={async () => {
-                    if (confirm('سيتم حذف كل البيانات في هذا المتصفح. متابعة؟')) {
-                      localStorage.removeItem('union-ops-data-v1');
-                      await (await import('../seed')).resetData();
-                      location.reload();
-                    }
-                  }}
-                >
-                  إعادة ضبط البيانات
-                </button>
-              </div>
-            </div>
-          </div>
+          <DemoMembers />
         )}
       </AdminOnly>
       {!isAdmin && canInspect && (

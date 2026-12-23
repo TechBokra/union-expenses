@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../data/supabase';
+import { isDemo } from '../demo/mode';
 import { invalidate } from '../data';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL } from '../types';
 import { Onboarding, refreshMemberships } from './AuthGate';
 
-/** Supabase mode: pick the active building, or add a new one. */
+/** Pick the active building, or add a new one. */
 export function BuildingSwitcher() {
   const { buildings, buildingId, switchBuilding } = useSession();
   const clear = useFilters((s) => s.clear);
@@ -36,9 +37,11 @@ export function BuildingSwitcher() {
           ))}
         </select>
       </label>
-      <button className="link" onClick={() => setAdding(true)}>
-        + انضم أو أضف عمارة
-      </button>
+      {!isDemo && (
+        <button className="link" onClick={() => setAdding(true)}>
+          + انضم أو أضف عمارة
+        </button>
+      )}
       {managed > 1 && (
         <Link to="/portfolio" className="link">
           كل العمارات ({managed})

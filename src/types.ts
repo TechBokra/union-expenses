@@ -129,13 +129,6 @@ export interface Unit {
   monthlyFee: number; // EGP - residency/operating fee
 }
 
-export interface User {
-  id: string;
-  name: string;
-  role: Role;
-  buildingId: string;
-}
-
 export interface Announcement {
   id: string;
   buildingId: string;
