@@ -13,7 +13,7 @@ import { FeedbackButton } from './FeedbackButton';
 import { InstallButton } from './InstallButton';
 import { Sheet } from './Sheet';
 
-type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound';
+type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law';
 
 function NavIcon({ name }: { name: IconKey }) {
   const props = {
@@ -90,6 +90,13 @@ function NavIcon({ name }: { name: IconKey }) {
           <path d="M11 10h2M11 14h2" />
         </svg>
       );
+    case 'law':
+      return (
+        <svg {...props}>
+          <path d="M12 4v16M8 20h8M5 7l7-2 7 2" />
+          <path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" />
+        </svg>
+      );
     case 'work':
     case 'wrench':
       return (
@@ -122,6 +129,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
   { to: '/notifications', label: 'الإعلانات والقرارات', enLabel: 'News & Decisions', icon: 'bell' },
   { to: '/settings', label: 'المجلس والإعدادات', enLabel: 'Board & Settings', icon: 'users' },
+  { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
   COMPOUND_LINK,
 ];
 const MEMBER_LINKS: NavItem[] = [
@@ -130,6 +138,7 @@ const MEMBER_LINKS: NavItem[] = [
   { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
   { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
+  { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
   COMPOUND_LINK,
 ];
 const CONTRACTOR_LINKS: NavItem[] = [

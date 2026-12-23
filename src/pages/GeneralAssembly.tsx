@@ -112,7 +112,7 @@ export function GeneralAssembly() {
         <div>
           <h1>تقرير الجمعية العمومية السنوي</h1>
           <p className="page-head-sub">
-            جاهز للطباعة أو الإرسال للملاك قبل الاجتماع · <Link to="/reports">رجوع للتقارير</Link>
+            جاهز للطباعة أو الإرسال للملاك قبل الاجتماع · <Link to="/law?t=assembly">شروط الاجتماع في القانون</Link> · <Link to="/reports">رجوع للتقارير</Link>
           </p>
         </div>
         <div className="actions">
