@@ -11,7 +11,7 @@ import { BuildingSwitcher } from './BuildingSwitcher';
 import { FeedbackButton } from './FeedbackButton';
 import { Sheet } from './Sheet';
 
-type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more';
+type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound';
 
 function NavIcon({ name }: { name: IconKey }) {
   const props = {
@@ -81,6 +81,13 @@ function NavIcon({ name }: { name: IconKey }) {
           <path d="M16.5 14.5c2.2.4 4.5 2 4.5 5.5" />
         </svg>
       );
+    case 'compound':
+      return (
+        <svg {...props}>
+          <path d="M3 21V10l5-3v14M8 21V4l8 3v14M16 11l5 2v8M2 21h20" />
+          <path d="M11 10h2M11 14h2" />
+        </svg>
+      );
     case 'work':
     case 'wrench':
       return (
@@ -99,6 +106,9 @@ interface NavItem {
   end?: boolean;
 }
 
+/** Admins always see it (to register a compound); everyone else only when the building is in one. */
+const COMPOUND_LINK: NavItem = { to: '/compound', label: 'الكمبوند', enLabel: 'Compound', icon: 'compound' };
+
 // On phones the first four links sit in the bottom bar and the rest open from "المزيد", so keep the most used first.
 const TAB_COUNT = 4;
 const ADMIN_LINKS: NavItem[] = [
@@ -110,6 +120,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
   { to: '/notifications', label: 'الإعلانات والقرارات', enLabel: 'News & Decisions', icon: 'bell' },
   { to: '/settings', label: 'المجلس والإعدادات', enLabel: 'Board & Settings', icon: 'users' },
+  COMPOUND_LINK,
 ];
 const MEMBER_LINKS: NavItem[] = [
   { to: '/', label: 'وحدتي', enLabel: 'My Unit', icon: 'home', end: true },
@@ -117,6 +128,7 @@ const MEMBER_LINKS: NavItem[] = [
   { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
   { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
+  COMPOUND_LINK,
 ];
 const CONTRACTOR_LINKS: NavItem[] = [
   { to: '/', label: 'أعمالي', enLabel: 'My Jobs', icon: 'work', end: true },
@@ -168,6 +180,9 @@ export function Layout(): ReactNode {
     };
   }, [lang]);
 
+  const showCompound = api.mode === 'supabase' && (role === 'UnionAdmin' || !!building?.compoundId);
+  const links = linksFor(role, isAuditor).filter((l) => l !== COMPOUND_LINK || showCompound);
+
   const portalSubtitle =
     lang === 'en'
       ? role === 'UnionAdmin'
@@ -186,7 +201,6 @@ export function Layout(): ReactNode {
             : 'بوابة الساكن والمالك';
 
   const localSwitcherValue = isAuditor ? 'Auditor' : role;
-  const links = linksFor(role, isAuditor);
   const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);
   const badge = (l: NavItem) => l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>;
   const restHasUnread = unread > 0 && links.slice(TAB_COUNT).some((l) => l.to === '/notifications');

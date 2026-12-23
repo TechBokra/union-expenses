@@ -11,15 +11,16 @@ import {
   deleteMeetingDecision,
   useBuildingOps,
 } from '../services/unionOps';
-import { useIsAdmin, useSession } from '../store/session';
+import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import { localDate } from '../lib/today';
 
 export function Notifications() {
-  const { buildingId, buildings, name: userName, userId, role } = useSession();
+  const { buildingId, name: userName, userId, role } = useSession();
   const isAdmin = useIsAdmin();
   const isContractor = role === 'Contractor';
-  const myUnit = buildings.find((b) => b.id === buildingId)?.unitNumber;
-  const voterKey = myUnit ? `وحدة ${myUnit}` : userId || 'member';
+  const { unit: myUnit, units: myUnits } = useMyUnits();
+  // One vote per unit: someone with three units votes once for each.
+  const voterKeys = myUnits.length ? myUnits.map((u) => `وحدة ${u.unitNumber}`) : [userId || 'member'];
 
   const { list, seenAt } = useNotifications();
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
@@ -279,7 +280,6 @@ export function Notifications() {
                 const yesCount = voteValues.filter((v) => v === 'yes').length;
                 const noCount = voteValues.filter((v) => v === 'no').length;
                 const absCount = voteValues.filter((v) => v === 'abstain').length;
-                const myVote = d.votes[voterKey];
 
                 return (
                   <article key={d.id} className="panel">
@@ -308,12 +308,17 @@ export function Notifications() {
                       <div className="poll-box">
                         <strong>تصويت الأعضاء: {d.pollQuestion}</strong>
                         <PollResults yes={yesCount} no={noCount} abstain={absCount} unitCount={unitCount} />
-                        {myVote && (
-                          <p className="small" style={{ margin: '0 0 0.4rem' }}>
-                            صوتك: <strong>{myVote === 'yes' ? 'موافق' : myVote === 'no' ? 'غير موافق' : 'ممتنع'}</strong> (تقدر تغيّره في أي وقت)
-                          </p>
-                        )}
-                        {!isContractor && (
+                        {!isContractor && voterKeys.map((voterKey) => {
+                          const myVote = d.votes[voterKey];
+                          return (
+                          <div key={voterKey}>
+                          {(myVote || voterKeys.length > 1) && (
+                            <p className="small" style={{ margin: '0.5rem 0 0.4rem' }}>
+                              {voterKeys.length > 1 ? `صوت ${voterKey}` : 'صوتك'}:{' '}
+                              <strong>{myVote === 'yes' ? 'موافق' : myVote === 'no' ? 'غير موافق' : myVote ? 'ممتنع' : 'لسه'}</strong>
+                              {myVote && ' (تقدر تغيّره في أي وقت)'}
+                            </p>
+                          )}
                           <div className="actions">
                             {(
                               [
@@ -332,7 +337,9 @@ export function Notifications() {
                               </button>
                             ))}
                           </div>
-                        )}
+                          </div>
+                          );
+                        })}
                       </div>
                     )}
                   </article>

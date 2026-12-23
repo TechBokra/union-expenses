@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { setPending, useAuth } from '../components/AuthGate';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { redeemInvite, refreshMemberships, setPending, useAuth } from '../components/AuthGate';
 import { supabase } from '../data/supabase';
+import { useSession } from '../store/session';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../types';
 
 interface InviteInfo {
@@ -12,7 +13,7 @@ interface InviteInfo {
   role: Role;
 }
 
-function Shell({ admin, children }: { admin?: boolean; children: React.ReactNode }) {
+export function Shell({ admin, children }: { admin?: boolean; children: React.ReactNode }) {
   return (
     <div className={`auth ${admin ? 'auth-admin' : ''}`}>
       <div className="panel">
@@ -31,30 +32,38 @@ async function signIn(email: string, password: string) {
   return error?.message === 'Invalid login credentials' ? 'البريد أو كلمة المرور غير صحيحة' : error?.message;
 }
 
-/** Residents: sign in, or register the first time with a personal invite code. */
-export function ResidentLogin() {
-  const status = useAuth((s) => s.status);
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState<'in' | 'invite'>(params.get('code') ? 'invite' : 'in');
-  const [form, setForm] = useState({ email: '', password: '', name: '', code: params.get('code')?.toUpperCase() ?? '' });
+/**
+ * Sign in, or register the first time with a personal invite code. With `link`, only codes of that building are accepted.
+ * `onRegister` runs before sign-up; `onRegisterFailed` hands back the unused code so it can be added after signing in.
+ */
+export function ResidentAuthForm({
+  initialCode = '',
+  link,
+  onRegister,
+  onRegisterFailed,
+}: {
+  initialCode?: string;
+  link?: string;
+  onRegister: () => void;
+  onRegisterFailed: (code: string) => void;
+}) {
+  const [tab, setTab] = useState<'in' | 'invite'>(initialCode ? 'invite' : 'in');
+  const [form, setForm] = useState({ email: '', password: '', name: '', code: initialCode.toUpperCase() });
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function checkCode(code = form.code) {
     setMsg('');
-    const { data } = await supabase!.rpc('invite_info', { p_code: code });
-    const row = (data as InviteInfo[] | null)?.[0] ?? null;
+    const { row, error } = await lookupInvite(code, link);
     setInfo(row);
-    if (!row) setMsg('الكود غير صحيح أو اتستخدم قبل كده. اطلب كود جديد من إدارة العمارة.');
-    else if (row.name && !form.name) setForm((f) => ({ ...f, name: row.name }));
+    if (error) setMsg(error);
+    else if (row?.name && !form.name) setForm((f) => ({ ...f, name: row.name }));
   }
   useEffect(() => {
     if (form.code.length === 8) checkCode();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  if (!supabase || status === 'ready') return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -65,6 +74,7 @@ export function ResidentLogin() {
       if (err) setMsg(err);
     } else {
       setPending({ type: 'invite', code: form.code });
+      onRegister();
       const { data, error } = await supabase!.auth.signUp({
         email: form.email,
         password: form.password,
@@ -72,24 +82,29 @@ export function ResidentLogin() {
       });
       if (error) {
         localStorage.removeItem('pending-onboarding');
-        setMsg(error.message);
+        onRegisterFailed(form.code);
+        setMsg(
+          /already registered/i.test(error.message)
+            ? 'الإيميل ده ليه حساب قبل كده. ادخل من «عندي حساب» والكود هيتضاف لحسابك.'
+            : error.message,
+        );
       } else if (!data.session) setMsg('تم إنشاء الحساب. افتح الرابط اللي وصلك على الإيميل وبعدين سجّل دخول.');
     }
     setBusy(false);
   }
 
   return (
-    <Shell>
-      <h2>دخول السكان</h2>
+    <>
       <div className="tabs">
-        <button className={tab === 'in' ? 'active' : ''} onClick={() => setTab('in')}>
+        <button type="button" className={tab === 'in' ? 'active' : ''} onClick={() => setTab('in')}>
           عندي حساب
         </button>
-        <button className={tab === 'invite' ? 'active' : ''} onClick={() => setTab('invite')}>
+        <button type="button" className={tab === 'invite' ? 'active' : ''} onClick={() => setTab('invite')}>
           أول مرة؟ معايا كود
         </button>
       </div>
       <form className="stack" onSubmit={submit}>
+        {tab === 'in' && initialCode && <p className="muted">ادخل بحسابك، وبعدها هنضيف الوحدة الجديدة ليه.</p>}
         {tab === 'invite' && (
           <>
             <p className="muted">التسجيل بيتم عن طريق إدارة العمارة بس. الإدارة بتديك كود شخصي يُستخدم مرة واحدة.</p>
@@ -111,14 +126,7 @@ export function ResidentLogin() {
                 </button>
               </div>
             </label>
-            {info && (
-              <div className="invite-info">
-                عمارة <b>{info.building_name}</b>
-                {info.unit_number && <> · شقة {info.unit_number}</>}
-                {info.occupant_type && <> · {OCCUPANT_LABEL[info.occupant_type]}</>}
-                {info.role !== 'Resident' && <> · {ROLE_LABEL[info.role]}</>}
-              </div>
-            )}
+            {info && <InviteSummary info={info} />}
           </>
         )}
         {(tab === 'in' || info) && (
@@ -144,6 +152,135 @@ export function ResidentLogin() {
         )}
         {msg && <p className="error">{msg}</p>}
       </form>
+    </>
+  );
+}
+
+function InviteSummary({ info }: { info: InviteInfo }) {
+  return (
+    <div className="invite-info">
+      <b>{info.building_name}</b>
+      {info.unit_number && <> · شقة {info.unit_number}</>}
+      {info.occupant_type && <> · {OCCUPANT_LABEL[info.occupant_type]}</>}
+      {info.role !== 'Resident' && <> · {ROLE_LABEL[info.role]}</>}
+    </div>
+  );
+}
+
+/** What an unused code is for, or why it can't be used here. */
+async function lookupInvite(code: string, link?: string): Promise<{ row: InviteInfo | null; error: string }> {
+  const [{ data }, { data: codeLink }] = await Promise.all([
+    supabase!.rpc('invite_info', { p_code: code }),
+    supabase!.rpc('invite_link', { p_code: code }),
+  ]);
+  const row = (data as InviteInfo[] | null)?.[0] ?? null;
+  if (!row) return { row: null, error: 'الكود غير صحيح أو اتستخدم قبل كده. اطلب كود جديد من إدارة العمارة.' };
+  if (link && codeLink !== link) return { row: null, error: 'الكود ده لعمارة تانية. افتح الرابط اللي وصلك مع الكود.' };
+  return { row, error: '' };
+}
+
+/** Already signed in: a code adds another unit (or building) to the same account. */
+export function RedeemForAccount({ initialCode = '', link, onDone }: { initialCode?: string; link?: string; onDone: () => void }) {
+  const session = useAuth((s) => s.session);
+  const [code, setCode] = useState(initialCode.toUpperCase());
+  const [info, setInfo] = useState<InviteInfo | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function check() {
+    setMsg('');
+    const { row, error } = await lookupInvite(code, link);
+    setInfo(row);
+    setMsg(error);
+  }
+  useEffect(() => {
+    if (code.length === 8) check();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function confirmCode() {
+    setBusy(true);
+    try {
+      await redeemInvite(code);
+      if (info?.unit_number) useSession.getState().setUnit(useSession.getState().buildingId, info.unit_number.trim());
+      await refreshMemberships();
+      onDone();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (info) confirmCode();
+        else check();
+      }}
+    >
+      <p className="muted">
+        إنت داخل بحساب <b dir="ltr">{session?.user.email}</b>. الكود هيضيف الوحدة لنفس الحساب.
+      </p>
+      <label>
+        كود الدعوة
+        <input
+          required
+          dir="ltr"
+          maxLength={8}
+          value={code}
+          onChange={(e) => {
+            setInfo(null);
+            setCode(e.target.value.toUpperCase());
+          }}
+        />
+      </label>
+      {info && <InviteSummary info={info} />}
+      {msg && <p className="error">{msg}</p>}
+      <button className="primary" disabled={busy || code.length < 8}>
+        {info ? 'إضافة لحسابي' : 'تحقق من الكود'}
+      </button>
+      <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+        مش حسابك؟ سجّل خروج
+      </button>
+    </form>
+  );
+}
+
+export function ResidentLogin() {
+  const status = useAuth((s) => s.status);
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [unusedCode, setUnusedCode] = useState('');
+  const code = unusedCode || (params.get('code') ?? '');
+  // A new account uses its code right after sign-up, so there is nothing left to confirm.
+  const [submitted, setSubmitted] = useState(false);
+
+  if (!supabase) return <Navigate to="/" replace />;
+  const signedIn = status === 'ready' || status === 'none';
+  if (signedIn && (!code || submitted)) return <Navigate to="/" replace />;
+
+  return (
+    <Shell>
+      <h2>{signedIn ? 'إضافة وحدة لحسابك' : 'دخول السكان'}</h2>
+      {signedIn ? (
+        <RedeemForAccount initialCode={code} onDone={() => navigate('/', { replace: true })} />
+      ) : (
+        <>
+          <ResidentAuthForm
+            initialCode={code}
+            onRegister={() => setSubmitted(true)}
+            onRegisterFailed={(c) => {
+              setSubmitted(false);
+              setUnusedCode(c);
+            }}
+          />
+          <p className="muted small">
+            مش معاك رابط عمارتك؟ <Link to="/search">ابحث عنها بالاسم</Link>
+          </p>
+        </>
+      )}
       <p className="muted small">
         باستخدامك التطبيق فأنت موافق على <Link to="/policy">سياسة الاستخدام</Link> · <Link to="/admin">دخول الإدارة</Link>
       </p>
@@ -154,11 +291,12 @@ export function ResidentLogin() {
 /** Union admins: a separate entrance. A new admin account creates its building. */
 export function AdminLogin() {
   const status = useAuth((s) => s.status);
-  const [tab, setTab] = useState<'in' | 'new'>('in');
-  const [form, setForm] = useState({ email: '', password: '', name: '', building: '', units: 12, contact: '' });
+  const managesCompound = useAuth((s) => s.managesCompound);
+  const [tab, setTab] = useState<'in' | 'new' | 'compound'>('in');
+  const [form, setForm] = useState({ email: '', password: '', name: '', building: '', area: '', units: 12, contact: '' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!supabase || (status === 'ready' && !busy)) return <Navigate to="/" replace />;
+  if (!supabase || ((status === 'ready' || (status === 'none' && managesCompound)) && !busy)) return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -168,14 +306,22 @@ export function AdminLogin() {
       const err = await signIn(form.email, form.password);
       if (err) setMsg(err);
       else {
-        const { data } = await supabase!.from('memberships').select('role').eq('role', 'UnionAdmin').limit(1);
-        if (!data?.length) {
+        const uid = (await supabase!.auth.getUser()).data.user?.id ?? '';
+        const [{ data }, { data: compounds }] = await Promise.all([
+          supabase!.from('memberships').select('role').eq('user_id', uid).eq('role', 'UnionAdmin').limit(1),
+          supabase!.from('compound_admins').select('compound_id').eq('user_id', uid).limit(1),
+        ]);
+        if (!data?.length && !compounds?.length) {
           await supabase!.auth.signOut();
           setMsg('هذا الحساب ليس حساب إدارة. السكان يدخلون من صفحة دخول السكان.');
         }
       }
     } else {
-      setPending({ type: 'building', name: form.building, units: form.units, contact: form.contact });
+      setPending(
+        tab === 'compound'
+          ? { type: 'compound', name: form.building, area: form.area, contact: form.contact }
+          : { type: 'building', name: form.building, area: form.area, units: form.units, contact: form.contact },
+      );
       const { data, error } = await supabase!.auth.signUp({
         email: form.email,
         password: form.password,
@@ -198,25 +344,34 @@ export function AdminLogin() {
           دخول
         </button>
         <button className={tab === 'new' ? 'active' : ''} onClick={() => setTab('new')}>
-          تسجيل عمارة جديدة
+          عمارة جديدة
+        </button>
+        <button className={tab === 'compound' ? 'active' : ''} onClick={() => setTab('compound')}>
+          كمبوند جديد
         </button>
       </div>
       <form className="stack" onSubmit={submit}>
-        {tab === 'new' && (
+        {tab !== 'in' && (
           <>
             <label>
               اسمك
               <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </label>
             <label>
-              اسم العمارة
+              {tab === 'compound' ? 'اسم الكمبوند' : 'اسم العمارة'}
               <input required value={form.building} onChange={(e) => setForm({ ...form, building: e.target.value })} />
             </label>
+            <label>
+              المنطقة
+              <input placeholder="مثال: مدينة نصر" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
+            </label>
             <div className="grid2">
-              <label>
-                عدد الشقق
-                <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
-              </label>
+              {tab === 'new' && (
+                <label>
+                  عدد الشقق
+                  <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
+                </label>
+              )}
               <label>
                 رقم التواصل
                 <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
@@ -234,7 +389,7 @@ export function AdminLogin() {
         </label>
         {msg && <p className="error">{msg}</p>}
         <button className="primary" disabled={busy}>
-          {tab === 'in' ? 'دخول الإدارة' : 'إنشاء الحساب والعمارة'}
+          {tab === 'in' ? 'دخول الإدارة' : tab === 'compound' ? 'إنشاء الحساب والكمبوند' : 'إنشاء الحساب والعمارة'}
         </button>
       </form>
       <p className="muted small">

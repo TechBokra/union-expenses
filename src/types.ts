@@ -79,6 +79,12 @@ export interface Building {
   unitCount: number;
   adminContact: string;
   photoPath?: string;
+  /** District shown next to the name in the public search. */
+  area?: string;
+  /** Public code of the building's own entry page: /b/:linkCode */
+  linkCode?: string;
+  searchable?: boolean;
+  compoundId?: string;
 }
 
 export interface ExpenseCategory {

@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, useQuery } from '../data';
+import { useBuilding } from '../hooks';
+import { buildingUrl } from '../services/compounds';
 import { supabase } from '../data/supabase';
 
 import { exportJsonBackup, importJsonBackup } from '../services/export';
@@ -24,10 +26,82 @@ import {
 interface Member {
   user_id: string;
   role: Role;
-  unit_number: string | null;
-  occupant_type: OccupantType | null;
+  membership_units: { unit_number: string; occupant_type: OccupantType | null }[];
   is_auditor: boolean;
   profiles: { name: string } | null;
+}
+
+/** A member's units: more than one is allowed. Admins add and remove them here. */
+function UnitsCell({ m, buildingId, canEdit, onChange, onError }: { m: Member; buildingId: string; canEdit: boolean; onChange: () => void; onError: (msg: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [unit, setUnit] = useState('');
+  const [occupant, setOccupant] = useState<OccupantType>('owner');
+  const name = m.profiles?.name || 'العضو';
+  const units = [...m.membership_units].sort((a, b) => a.unit_number.localeCompare(b.unit_number, 'en', { numeric: true }));
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    const n = unit.trim();
+    if (!n) return;
+    const { error } = await supabase!
+      .from('membership_units')
+      .insert({ user_id: m.user_id, building_id: buildingId, unit_number: n, occupant_type: occupant });
+    if (error) return onError(error.message.includes('duplicate') ? `وحدة ${n} مضافة لـ ${name} قبل كده` : error.message);
+    setUnit('');
+    setAdding(false);
+    onChange();
+  }
+  async function remove(n: string) {
+    if (!confirm(`فصل وحدة ${n} عن ${name}؟ حسابات الوحدة مش هتتأثر.`)) return;
+    const { error } = await supabase!
+      .from('membership_units')
+      .delete()
+      .eq('user_id', m.user_id)
+      .eq('building_id', buildingId)
+      .eq('unit_number', n);
+    if (error) return onError(error.message);
+    onChange();
+  }
+
+  return (
+    <>
+      {units.map((u) => (
+        <div key={u.unit_number} style={{ whiteSpace: 'nowrap' }}>
+          <span className="num">{u.unit_number}</span>
+          {u.occupant_type && <small className="muted"> · {OCCUPANT_LABEL[u.occupant_type]}</small>}
+          {canEdit && (
+            <button type="button" className="link danger" aria-label={`فصل وحدة ${u.unit_number} عن ${name}`} onClick={() => remove(u.unit_number)}>
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {!units.length && !adding && '—'}
+      {canEdit &&
+        (adding ? (
+          <form onSubmit={add} style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+            <input required autoFocus aria-label="رقم الوحدة" placeholder="رقم" style={{ width: '4.5rem' }} value={unit} onChange={(e) => setUnit(e.target.value)} />
+            <select aria-label="الصفة" value={occupant} onChange={(e) => setOccupant(e.target.value as OccupantType)}>
+              {(Object.keys(OCCUPANT_LABEL) as OccupantType[]).map((k) => (
+                <option key={k} value={k}>
+                  {OCCUPANT_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <button className="primary">إضافة</button>
+            <button type="button" className="link" onClick={() => setAdding(false)}>
+              إلغاء
+            </button>
+          </form>
+        ) : (
+          <div>
+            <button type="button" className="link small" onClick={() => setAdding(true)}>
+              + وحدة
+            </button>
+          </div>
+        ))}
+    </>
+  );
 }
 
 function Members() {
@@ -38,7 +112,7 @@ function Members() {
     async () => {
       const { data } = await supabase!
         .from('memberships')
-        .select('user_id, role, unit_number, occupant_type, is_auditor, profiles(name)')
+        .select('user_id, role, is_auditor, profiles(name), membership_units(unit_number, occupant_type)')
         .eq('building_id', buildingId)
         .order('role');
       return (data ?? []) as unknown as Member[];
@@ -69,7 +143,8 @@ function Members() {
     <div className="panel inline">
       <h3 style={{ marginTop: 0 }}>الأعضاء المسجّلون</h3>
       <p className="muted">
-        لكل عمارة مديران اثنان كحد أقصى. «مراجع الحسابات» عضو يشوف كل الحسابات والسجل للاطلاع فقط (3 مراجعين كحد أقصى).
+        لكل عمارة مديران اثنان كحد أقصى. «مراجع الحسابات» عضو يشوف كل الحسابات والسجل للاطلاع فقط (3 مراجعين كحد أقصى). لو حد عنده أكتر من
+        وحدة، ضيفهم كلهم لنفس الاسم من «+ وحدة» من غير كود جديد.
       </p>
       {msg && <p className="error">{msg}</p>}
       <div className="table-wrap">
@@ -77,8 +152,7 @@ function Members() {
           <thead>
             <tr>
               <th>الاسم</th>
-              <th className="num">الوحدة</th>
-              <th>الصفة</th>
+              <th>الوحدات والصفة</th>
               <th>الدور</th>
               <th>مراجع حسابات</th>
               <th></th>
@@ -88,8 +162,13 @@ function Members() {
             {members.map((m) => (
               <tr key={m.user_id}>
                 <td>{m.profiles?.name || '—'}</td>
-                <td className="num">{m.unit_number ?? '—'}</td>
-                <td>{m.occupant_type ? OCCUPANT_LABEL[m.occupant_type] : '—'}</td>
+                <td>
+                  {m.role === 'Contractor' ? (
+                    '—'
+                  ) : (
+                    <UnitsCell m={m} buildingId={buildingId} canEdit={iAmAdmin} onError={setMsg} onChange={() => { setMsg(''); setV(v + 1); }} />
+                  )}
+                </td>
                 <td>
                   {m.user_id === userId || !iAmAdmin ? (
                     ROLE_LABEL[m.role]
@@ -160,9 +239,10 @@ function Invites() {
     [buildingId, v],
     [],
   );
-  const link = (code: string) => `${location.origin}/login?code=${code}`;
+  const linkCode = useBuilding()?.linkCode;
+  const link = (code: string) => (linkCode ? buildingUrl(linkCode, code) : `${location.origin}/login?code=${code}`);
   const share = (i: Invite) =>
-    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
+    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

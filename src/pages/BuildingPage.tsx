@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
 import { BuildingPhoto } from '../components/BuildingPhoto';
+import { BuildingLinkCard } from '../components/BuildingLinkCard';
 import { AdminOnly } from '../components/Can';
 import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
@@ -47,7 +48,10 @@ export function BuildingPage() {
   const [splitScope, setSplitScope] = useState<'all' | 'residential_only' | 'commercial_only'>('all');
   const [splitMsg, setSplitMsg] = useState('');
 
-  useEffect(() => setDraft(building), [building]);
+  // Only when the saved data really changed: a background refresh must not wipe what is being typed.
+  const savedKey = JSON.stringify(building);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft(building), [savedKey]);
   useEffect(() => setFinDraft(ops.financeConfig), [ops.financeConfig]);
 
   const rows = useTransactions();
@@ -164,11 +168,23 @@ export function BuildingPage() {
         <div className="panel">
           <div className="grid2">
             {field('name', 'اسم المبنى')}
+            {field('area', 'المنطقة (بتظهر في البحث)')}
             {field('address', 'العنوان')}
             {field('unitCount', 'عدد الوحدات', 'number')}
             {field('adminContact', 'مسؤول التواصل')}
           </div>
           <AdminOnly>
+            {draft.searchable !== undefined && (
+              <label style={{ display: 'flex', flexDirection: 'row', gap: '0.5rem', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <input
+                  type="checkbox"
+                  style={{ width: 'auto', minHeight: 0 }}
+                  checked={draft.searchable}
+                  onChange={(e) => setDraft({ ...draft, searchable: e.target.checked })}
+                />
+                العمارة تظهر في البحث العام (الاسم والمنطقة بس)
+              </label>
+            )}
             <div className="actions">
               <button className="primary" onClick={save}>
                 حفظ بيانات المبنى
@@ -180,6 +196,9 @@ export function BuildingPage() {
       </div>
 
       {api.uploadBuildingPhoto && <BuildingPhoto />}
+      <AdminOnly>
+        <BuildingLinkCard />
+      </AdminOnly>
 
       <h3>الصندوقان المستقلان: الإقامة والتشغيل مقابل التزامات العمارة</h3>
       <div className="two-col even">

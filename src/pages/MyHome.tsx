@@ -12,17 +12,17 @@ import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
 import { summarize, summarizeByFund } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
-import { useSession } from '../store/session';
+import { UnitPicker } from '../components/UnitPicker';
+import { useMyUnits, useSession } from '../store/session';
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL, UNIT_TYPE_LABEL, type Transaction } from '../types';
 
 /** Resident home: what you owe and the button to pay it come first; everything else is below. */
 export function MyHome() {
   const building = useBuilding();
   const photo = useBuildingPhoto();
-  const { buildingId, buildings } = useSession();
+  const { buildingId } = useSession();
   const ops = useBuildingOps(buildingId);
-  const me = buildings.find((b) => b.id === buildingId);
-  const unit = me?.unitNumber ?? (buildings.length ? undefined : '1'); // local demo: unit 1
+  const { unit, occupantType } = useMyUnits();
   const units = useUnits();
   const { list: categories, name: catName } = useCategories();
   const all = useTransactions();
@@ -43,7 +43,7 @@ export function MyHome() {
   const finCfg = ops.financeConfig;
   const funds = summarizeByFund(all, categories, finCfg);
   const myRow = arrears.rows.find((r) => r.unitNumber === unit);
-  const isTenant = me?.occupantType === 'tenant';
+  const isTenant = occupantType === 'tenant';
   // The owner's share is not the tenant's debt, so it stays out of the tenant's headline figure.
   const due = isTenant ? (myRow?.residencyArrears ?? 0) : (myRow?.cumulativeArrears ?? 0);
   const hasFee = !!myRow && myRow.monthlyFee + (isTenant ? 0 : myRow.ownerFee) > 0;
@@ -56,6 +56,7 @@ export function MyHome() {
 
   return (
     <section>
+      <UnitPicker />
       <div className="due-hero">
         <img src={photo || buildingFacadeImg} alt="" referrerPolicy="no-referrer" />
         <div className={`due ${due > 0 ? 'owes' : ''}`}>

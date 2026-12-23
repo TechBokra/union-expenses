@@ -69,6 +69,7 @@ export function Portfolio() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [err, setErr] = useState('');
+  const [compoundOf, setCompoundOf] = useState<Record<string, string>>({});
   const localRows = useLocalRows(!remote);
   const switchBuilding = useSession((s) => s.switchBuilding);
   const clear = useFilters((s) => s.clear);
@@ -77,8 +78,10 @@ export function Portfolio() {
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
-    Promise.all([supabase.rpc('portfolio_summary'), fetchMyPlan()]).then(([{ data, error }, p]) => {
+    Promise.all([supabase.rpc('portfolio_summary'), fetchMyPlan(), supabase.from('buildings').select('id, compounds(name)').not('compound_id', 'is', null)]).then(([{ data, error }, p, c]) => {
       if (!alive) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setCompoundOf(Object.fromEntries((c.data ?? []).map((b: any) => [b.id, b.compounds?.name ?? ''])));
       if (error) setErr(error.message);
       setRows(((data as Row[]) ?? []).map((r) => ({ ...r, opening: +r.opening, income: +r.income, expense: +r.expense, month_income: +r.month_income, month_expense: +r.month_expense, unpaid: +r.unpaid })));
       setPlan(p);
@@ -172,6 +175,14 @@ export function Portfolio() {
                 <small className="muted">
                   {r.address || 'بدون عنوان'} · {r.is_auditor && r.role !== 'UnionAdmin' ? 'مراجع حسابات' : ROLE_LABEL[r.role]}
                 </small>
+                {compoundOf[r.building_id] && (
+                  <div className="row">
+                    <span>الكمبوند</span>
+                    <Link to="/compound" onClick={() => switchBuilding(r.building_id)}>
+                      {compoundOf[r.building_id]}
+                    </Link>
+                  </div>
+                )}
                 <div className="row">
                   <span>الرصيد</span>
                   <strong className={`num ${balance < 0 ? 'warn-text' : ''}`}>{money(balance)}</strong>

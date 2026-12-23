@@ -1,12 +1,14 @@
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
+import { createBuilding, createCompound } from '../services/compounds';
 import { upgradeUrl } from '../services/plans';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
-import type { Role } from '../types';
+import type { OccupantType, Role } from '../types';
 
 /**
  * Supabase auth state shared by the whole app.
@@ -14,13 +16,17 @@ import type { Role } from '../types';
  * Local mode is always "ready".
  */
 type Status = 'loading' | 'out' | 'none' | 'ready';
-export const useAuth = create<{ status: Status; session: Session | null }>(() => ({
+export const useAuth = create<{ status: Status; session: Session | null; managesCompound: boolean }>(() => ({
   status: supabase ? 'loading' : 'ready',
   session: null,
+  managesCompound: false,
 }));
 
 /** Something to do right after the first sign-in (e.g. when email confirmation delayed it). */
-type Pending = { type: 'invite'; code: string } | { type: 'building'; name: string; units: number; contact: string };
+type Pending =
+  | { type: 'invite'; code: string }
+  | { type: 'building'; name: string; area?: string; units: number; contact: string }
+  | { type: 'compound'; name: string; area: string; contact: string };
 const PENDING_KEY = 'pending-onboarding';
 export const setPending = (p: Pending) => localStorage.setItem(PENDING_KEY, JSON.stringify(p));
 function takePending(): Pending | null {
@@ -34,19 +40,31 @@ function takePending(): Pending | null {
 }
 
 export async function runPending(p: Pending) {
-  const { data, error } =
-    p.type === 'invite'
-      ? await supabase!.rpc('redeem_invite', { p_code: p.code })
-      : await supabase!.rpc('create_building', { p_name: p.name, p_address: '', p_unit_count: p.units, p_admin_contact: p.contact });
+  if (p.type === 'compound') {
+    await createCompound({ name: p.name, area: p.area, address: '', contact: p.contact });
+  } else if (p.type === 'building') {
+    const id = await createBuilding({ name: p.name, area: p.area ?? '', address: '', units: p.units, contact: p.contact });
+    useSession.setState({ buildingId: id });
+  } else {
+    await redeemInvite(p.code);
+  }
+}
+
+/** Uses a one-time code and makes its building the active one. */
+export async function redeemInvite(code: string) {
+  const { data, error } = await supabase!.rpc('redeem_invite', { p_code: code });
   if (error) throw new Error(error.message);
   useSession.setState({ buildingId: data as string });
 }
 
 async function loadProfile(s: Session) {
-  const [{ data: prof }, { data: mems, error }] = await Promise.all([
+  const [{ data: prof }, { data: mems, error }, { data: units }, { data: managed }] = await Promise.all([
     supabase!.from('profiles').select('name').eq('id', s.user.id).maybeSingle(),
     supabase!.from('memberships').select('building_id, role, unit_number, occupant_type, is_auditor, buildings(name)').eq('user_id', s.user.id),
+    supabase!.from('membership_units').select('building_id, unit_number, occupant_type').eq('user_id', s.user.id).order('created_at'),
+    supabase!.from('compound_admins').select('compound_id').eq('user_id', s.user.id).limit(1),
   ]);
+  const managesCompound = !!managed?.length;
   if (error || !mems?.length) {
     const p = takePending();
     if (p) {
@@ -57,15 +75,20 @@ async function loadProfile(s: Session) {
         /* fall through to onboarding */
       }
     }
-    return useAuth.setState({ status: 'none', session: s });
+    return useAuth.setState({ status: 'none', session: s, managesCompound });
   }
   useSession.getState().setProfile({
     userId: s.user.id,
     name: prof?.name || s.user.email || '',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined, isAuditor: !!m.is_auditor })),
+    buildings: mems.map((m: any) => ({ id: m.building_id, role: m.role as Role, name: m.buildings?.name ?? '', unitNumber: m.unit_number ?? undefined, occupantType: m.occupant_type ?? undefined, isAuditor: !!m.is_auditor,
+      units: (units ?? [])
+        .filter((u) => u.building_id === m.building_id)
+        .map((u) => ({ unitNumber: u.unit_number as string, occupantType: (u.occupant_type as OccupantType) ?? undefined }))
+        .sort((a, b) => a.unitNumber.localeCompare(b.unitNumber, 'en', { numeric: true })),
+    })),
   });
-  useAuth.setState({ status: 'ready', session: s });
+  useAuth.setState({ status: 'ready', session: s, managesCompound });
   invalidate();
 }
 
@@ -84,7 +107,7 @@ export function AuthSync() {
       if (!s) {
         last = undefined;
         resetRemoteOps();
-        return useAuth.setState({ status: 'out', session: null });
+        return useAuth.setState({ status: 'out', session: null, managesCompound: false });
       }
       if (s.user.id === last) return useAuth.setState({ session: s });
       last = s.user.id;
@@ -99,37 +122,53 @@ export function AuthSync() {
   return null;
 }
 
-/** Signed in but no building yet: redeem an invite code, or (admins) create a building. */
+/** Error line; a plan-limit error also gets the upgrade link. */
+export function ErrorText({ msg }: { msg: string }) {
+  if (!msg) return null;
+  if (!msg.includes('PLAN_LIMIT')) return <p className="error">{msg}</p>;
+  return (
+    <p className="error">
+      {msg.replace(/^.*PLAN_LIMIT:\s*/, '')}{' '}
+      <a href={upgradeUrl('باقة لعمارات أكتر')} target="_blank" rel="noreferrer">
+        اطلب الترقية على واتساب
+      </a>
+    </p>
+  );
+}
+
+/** Signed in but no building yet: redeem an invite code, or (admins) create a building or a compound. */
 export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
-  const [tab, setTab] = useState<'invite' | 'create'>('invite');
+  const [tab, setTab] = useState<'invite' | 'create' | 'compound'>('invite');
+  const navigate = useNavigate();
   const [code, setCode] = useState('');
-  const [form, setForm] = useState({ name: '', address: '', units: 12, contact: '' });
+  const [form, setForm] = useState({ name: '', area: '', address: '', units: 12, contact: '' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function done(id: unknown, error: { message: string } | null) {
-    setBusy(false);
-    if (error) return setMsg(error.message);
-    useSession.setState({ buildingId: id as string });
-    onDone();
-  }
-  async function submitInvite(e: FormEvent) {
+  async function run(e: FormEvent, work: () => Promise<unknown>) {
     e.preventDefault();
     setBusy(true);
-    const { data, error } = await supabase!.rpc('redeem_invite', { p_code: code });
-    done(data, error);
+    setMsg('');
+    try {
+      await work();
+      onDone();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'حصل خطأ، حاول تاني');
+    } finally {
+      setBusy(false);
+    }
   }
-  async function submitCreate(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    const { data, error } = await supabase!.rpc('create_building', {
-      p_name: form.name,
-      p_address: form.address,
-      p_unit_count: form.units,
-      p_admin_contact: form.contact,
+  const submitInvite = (e: FormEvent) => run(e, () => redeemInvite(code));
+  const submitCreate = (e: FormEvent) =>
+    run(e, async () => {
+      if (tab === 'compound') {
+        await createCompound(form);
+        navigate('/compound');
+      } else {
+        useSession.setState({ buildingId: await createBuilding(form) });
+      }
     });
-    done(data, error);
-  }
+  const isCompound = tab === 'compound';
 
   return (
     <div className="auth">
@@ -141,7 +180,10 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
             عندي كود دعوة
           </button>
           <button className={tab === 'create' ? 'active' : ''} onClick={() => setTab('create')}>
-            أنشئ عمارة جديدة (للإدارة)
+            عمارة جديدة
+          </button>
+          <button className={isCompound ? 'active' : ''} onClick={() => setTab('compound')}>
+            كمبوند جديد
           </button>
         </div>
         {tab === 'invite' ? (
@@ -158,35 +200,36 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
           </form>
         ) : (
           <form onSubmit={submitCreate} className="stack">
+            <p className="muted">
+              {isCompound
+                ? 'الكمبوند بيجمع أكتر من عمارة، وليه خدماته ومصروفاته لوحده (زي الأمن والجناين) بعيد عن حسابات كل عمارة.'
+                : 'للإدارة بس: إنت هتبقى مدير العمارة.'}
+            </p>
             <label>
-              اسم العمارة
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              {isCompound ? 'اسم الكمبوند' : 'اسم العمارة'}
+              <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </label>
+            <label>
+              المنطقة
+              <input maxLength={120} placeholder="مثال: مدينة نصر" value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
             </label>
             <label>
               العنوان
               <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </label>
-            <label>
-              عدد الشقق
-              <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
-            </label>
+            {!isCompound && (
+              <label>
+                عدد الشقق
+                <input type="number" min={1} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
+              </label>
+            )}
             <label>
               رقم التواصل
               <input value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
             </label>
-            {msg &&
-              (msg.includes('PLAN_LIMIT') ? (
-                <p className="error">
-                  {msg.replace(/^.*PLAN_LIMIT:\s*/, '')}{' '}
-                  <a href={upgradeUrl('باقة لعمارات أكتر')} target="_blank" rel="noreferrer">
-                    اطلب الترقية على واتساب
-                  </a>
-                </p>
-              ) : (
-                <p className="error">{msg}</p>
-              ))}
+            <ErrorText msg={msg} />
             <button className="primary" disabled={busy}>
-              إنشاء العمارة وأكون مديرها
+              {isCompound ? 'إنشاء الكمبوند وأكون مديره' : 'إنشاء العمارة وأكون مديرها'}
             </button>
           </form>
         )}

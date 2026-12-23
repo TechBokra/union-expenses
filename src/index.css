@@ -918,6 +918,7 @@ details.period { margin: -0.75rem 0 0.75rem; }
   .quick button:not(.primary) strong { font-size: 0.95rem; }
   .facade { padding: 1.15rem; gap: 1.25rem; }
   .due-hero { grid-template-columns: minmax(0, 1fr); margin: -1.15rem -1rem 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  .unit-picker + .due-hero { margin-top: 0; }
   .due-hero > img { order: 0; min-height: 0; height: 150px; }
   .due { padding: 1.15rem 1rem 1.35rem; }
   .rows { padding: 0 1rem; }
