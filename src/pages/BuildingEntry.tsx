@@ -14,7 +14,8 @@ type Found = Awaited<ReturnType<typeof buildingByLink>>;
 export function BuildingEntry() {
   const { link = '' } = useParams();
   const [params] = useSearchParams();
-  const code = params.get('code') ?? '';
+  const [unusedCode, setUnusedCode] = useState('');
+  const code = unusedCode || (params.get('code') ?? '');
   const status = useAuth((s) => s.status);
   const navigate = useNavigate();
   const [found, setFound] = useState<Found | undefined>(undefined);
@@ -82,7 +83,15 @@ export function BuildingEntry() {
           )}
         </>
       ) : (
-        <ResidentAuthForm initialCode={code} link={link.toLowerCase()} onSubmitted={() => setSubmitted(true)} />
+        <ResidentAuthForm
+          initialCode={code}
+          link={link.toLowerCase()}
+          onRegister={() => setSubmitted(true)}
+          onRegisterFailed={(c) => {
+            setSubmitted(false);
+            setUnusedCode(c);
+          }}
+        />
       )}
       <p className="muted small">
         باستخدامك التطبيق فأنت موافق على <Link to="/policy">سياسة الاستخدام</Link>

@@ -32,8 +32,21 @@ async function signIn(email: string, password: string) {
   return error?.message === 'Invalid login credentials' ? 'البريد أو كلمة المرور غير صحيحة' : error?.message;
 }
 
-/** Sign in, or register the first time with a personal invite code. With `link`, only codes of that building are accepted. */
-export function ResidentAuthForm({ initialCode = '', link, onSubmitted }: { initialCode?: string; link?: string; onSubmitted?: () => void }) {
+/**
+ * Sign in, or register the first time with a personal invite code. With `link`, only codes of that building are accepted.
+ * `onRegister` runs before sign-up; `onRegisterFailed` hands back the unused code so it can be added after signing in.
+ */
+export function ResidentAuthForm({
+  initialCode = '',
+  link,
+  onRegister,
+  onRegisterFailed,
+}: {
+  initialCode?: string;
+  link?: string;
+  onRegister: () => void;
+  onRegisterFailed: (code: string) => void;
+}) {
   const [tab, setTab] = useState<'in' | 'invite'>(initialCode ? 'invite' : 'in');
   const [form, setForm] = useState({ email: '', password: '', name: '', code: initialCode.toUpperCase() });
   const [info, setInfo] = useState<InviteInfo | null>(null);
@@ -61,7 +74,7 @@ export function ResidentAuthForm({ initialCode = '', link, onSubmitted }: { init
       if (err) setMsg(err);
     } else {
       setPending({ type: 'invite', code: form.code });
-      onSubmitted?.();
+      onRegister();
       const { data, error } = await supabase!.auth.signUp({
         email: form.email,
         password: form.password,
@@ -69,6 +82,7 @@ export function ResidentAuthForm({ initialCode = '', link, onSubmitted }: { init
       });
       if (error) {
         localStorage.removeItem('pending-onboarding');
+        onRegisterFailed(form.code);
         setMsg(
           /already registered/i.test(error.message)
             ? 'الإيميل ده ليه حساب قبل كده. ادخل من «عندي حساب» والكود هيتضاف لحسابك.'
@@ -238,7 +252,8 @@ export function ResidentLogin() {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const code = params.get('code') ?? '';
+  const [unusedCode, setUnusedCode] = useState('');
+  const code = unusedCode || (params.get('code') ?? '');
   // A new account uses its code right after sign-up, so there is nothing left to confirm.
   const [submitted, setSubmitted] = useState(false);
 
@@ -253,7 +268,14 @@ export function ResidentLogin() {
         <RedeemForAccount initialCode={code} onDone={() => navigate('/', { replace: true })} />
       ) : (
         <>
-          <ResidentAuthForm initialCode={code} onSubmitted={() => setSubmitted(true)} />
+          <ResidentAuthForm
+            initialCode={code}
+            onRegister={() => setSubmitted(true)}
+            onRegisterFailed={(c) => {
+              setSubmitted(false);
+              setUnusedCode(c);
+            }}
+          />
           <p className="muted small">
             مش معاك رابط عمارتك؟ <Link to="/search">ابحث عنها بالاسم</Link>
           </p>
