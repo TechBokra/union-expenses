@@ -257,7 +257,7 @@ export function Law() {
             {shown.text}
           </p>
           <p className="law-sources">
-            <Link to={`/law?v=${shown.part}`}>كل المواد ومصدرها</Link>
+            <Link to={`/law?v=${shown.part}`} onClick={() => setQ('')}>كل المواد ومصدرها</Link>
           </p>
         </Sheet>
       )}
