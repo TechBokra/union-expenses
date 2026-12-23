@@ -1,3 +1,4 @@
+import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
@@ -190,7 +191,8 @@ export function useBuildingOps(buildingId: string): BuildingOpsData {
 const remoteCache = new Map<string, BuildingOpsData>();
 const remoteLoads = new Map<string, Promise<void>>();
 const remoteLoadedAt = new Map<string, number>();
-const remoteSaves = new Map<string, Promise<void>>();
+/** Resolves to whether the save reached the server. */
+const remoteSaves = new Map<string, Promise<boolean>>();
 
 /** Forget everything cached (on sign-in / sign-out). */
 export function resetRemoteOps() {
@@ -396,28 +398,8 @@ async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
 
 const BUCKET = 'attachments';
 
-const STORAGE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic'];
-
-/** Re-draws a picture the bucket doesn't accept (GIF, SVG, BMP...) as JPEG. */
-async function toAcceptedImage(dataUrl: string, blob: Blob): Promise<Blob> {
-  if (STORAGE_IMAGE_TYPES.includes(blob.type)) return blob;
-  const img = new Image();
-  img.src = dataUrl;
-  await img.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth || 1200;
-  canvas.height = img.naturalHeight || 1200;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
-  if (!out) throw new Error('صيغة الصورة غير مدعومة، اختر صورة JPG أو PNG');
-  return out;
-}
-
 async function uploadDataUrl(path: string, dataUrl: string) {
-  const blob = await toAcceptedImage(dataUrl, await (await fetch(dataUrl)).blob());
+  const blob = await (await fetch(dataUrl)).blob();
   check(await supabase!.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/jpeg' }));
 }
 
@@ -468,14 +450,19 @@ export async function sendArrearsReminders(
 
 /** Saves changes in order, one batch at a time per building. */
 function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: BuildingOpsData, onSaved?: () => void) {
-  const before = remoteSaves.get(buildingId) ?? Promise.resolve();
-  const p: Promise<void> = before
+  const before = remoteSaves.get(buildingId) ?? Promise.resolve(true);
+  const p: Promise<boolean> = before
     .then(() => saveRemoteDiff(buildingId, prev, next))
-    .then(() => onSaved?.())
+    .then(() => {
+      onSaved?.();
+      return true;
+    })
     .catch((e: Error) => {
       console.error('ops save failed', e);
-      window.alert(`تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
+      const noNet = !navigator.onLine || /fetch|network|load failed/i.test(e.message);
+      window.alert(noNet ? 'النت فصل والتعديل ما اتحفظش. اتأكد من النت وحاول تاني.' : `تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
       remoteCache.delete(buildingId);
+      return false;
     })
     .finally(() => {
       if (remoteSaves.get(buildingId) === p) {
@@ -487,6 +474,9 @@ function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: Buildi
     });
   remoteSaves.set(buildingId, p);
 }
+
+/** Waits for the changes just made to reach the server: false when they didn't. */
+export const opsSaved = (buildingId: string): Promise<boolean> => remoteSaves.get(buildingId) ?? Promise.resolve(true);
 
 const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
@@ -1202,15 +1192,14 @@ export function seedUnionOpsIfEmpty(buildingId: string) {
   }
 }
 
-export function fileToDataUrl(file: File, maxBytes = 1_500_000): Promise<string> {
-  if (file.size > maxBytes) {
-    return Promise.reject(new Error('حجم الصورة كبير (الحد الأقصى 1.5 ميجابايت للرفع السريع)'));
-  }
+/** A picture picked on the phone, made small enough to upload. */
+export async function pictureToDataUrl(file: File): Promise<string> {
+  const picture = await shrinkImage(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
     reader.onerror = () => reject(new Error('تعذّر قراءة الملف'));
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(picture);
   });
 }
 

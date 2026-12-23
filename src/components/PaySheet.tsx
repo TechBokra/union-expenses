@@ -3,8 +3,9 @@ import type { UnitArrearsRow } from '../services/arrears';
 import { money } from '../services/export';
 import {
   defaultVaultForMethod,
-  fileToDataUrl,
   hasDuplicateReference,
+  opsSaved,
+  pictureToDataUrl,
   submitPaymentRequest,
   useBuildingOps,
 } from '../services/unionOps';
@@ -60,6 +61,7 @@ export function PaySheet({
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [file, setFile] = useState<{ dataUrl: string; name: string } | null>(null);
+  const [busy, setBusy] = useState<'' | 'picture' | 'sending'>('');
   const [err, setErr] = useState('');
 
   const suggested =
@@ -73,15 +75,19 @@ export function PaySheet({
 
   async function pick(f?: File) {
     setErr('');
-    if (!f) return setFile(null);
+    setFile(null);
+    if (!f) return;
+    setBusy('picture');
     try {
-      setFile({ dataUrl: await fileToDataUrl(f), name: f.name });
+      setFile({ dataUrl: await pictureToDataUrl(f), name: f.name });
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+    } finally {
+      setBusy('');
     }
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setErr('');
     if (!(value > 0)) return setErr('اكتب المبلغ اللي حوّلته');
@@ -101,6 +107,11 @@ export function PaySheet({
       proofDataUrl: file?.dataUrl,
       proofName: file?.name,
     });
+    // Say it arrived only once it did; on failure the form stays as typed.
+    setBusy('sending');
+    const saved = await opsSaved(buildingId);
+    setBusy('');
+    if (!saved) return setErr('ما وصلش للإدارة. حاول تاني.');
     onSent(`وصل للإدارة إنك دفعت ${money(value)}. الإيصال هيظهر هنا بعد المراجعة.`);
     onClose();
   }
@@ -176,7 +187,9 @@ export function PaySheet({
           </div>
         </details>
         {err && <p className="error" role="alert">{err}</p>}
-        <button className="primary large">إرسال للإدارة</button>
+        <button className="primary large" disabled={!!busy}>
+          {busy === 'picture' ? 'بنجهّز الصورة...' : busy === 'sending' ? 'جارٍ الإرسال...' : 'إرسال للإدارة'}
+        </button>
       </form>
     </Sheet>
   );

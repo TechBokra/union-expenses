@@ -1,88 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AreaPicker } from '../../components/AreaPicker';
+import { Sheet } from '../../components/Sheet';
 import { normArea } from '../../services/city';
-import { byArea, setStaffHidden, siteOverview, sitePlaces, type Overview, type Place } from '../../services/platform';
-import { useContent } from '../../services/siteContent';
+import { deletePlace, savePlace, setStaffHidden, sitePlaces, type Place, type PlaceForm } from '../../services/platform';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
 
-/** Site-wide numbers, and how they spread over the neighborhoods. */
-export function OverviewTab() {
-  const [data, setData] = useState<{ o: Overview; places: Place[] } | null>(null);
-  const [err, setErr] = useState('');
-  const { districts } = useContent('city');
-  useEffect(() => {
-    Promise.all([siteOverview(), sitePlaces()]).then(([o, places]) => setData({ o, places }), (e) => setErr(errorText(e)));
-  }, []);
-  const areas = useMemo(() => (data ? byArea(data.places, districts) : []), [data, districts]);
-
-  if (err) return <p className="error">{err}</p>;
-  if (!data) return <p className="center">جارٍ التحميل...</p>;
-  const { o } = data;
-  return (
-    <>
-      <div className="cards">
-        <div className="card">
-          <span>العمارات</span>
-          <strong>{o.buildings}</strong>
-          <small>{o.new_buildings} جديدة آخر 30 يوم</small>
-        </div>
-        <div className="card">
-          <span>الوحدات</span>
-          <strong>{o.units}</strong>
-          <small>شقق ومحلات في كل العمارات</small>
-        </div>
-        <div className="card">
-          <span>الكمبوندات</span>
-          <strong>{o.compounds}</strong>
-        </div>
-        <div className="card">
-          <span>المستخدمين</span>
-          <strong>{o.users}</strong>
-          <small>{o.new_users} جديد آخر 30 يوم</small>
-        </div>
-      </div>
-      <div className="panel inline" style={{ marginTop: '1.25rem' }}>
-        <h2>حسب الحي</h2>
-        {areas.length === 0 ? (
-          <p className="muted">لسه مفيش عمارات أو كمبوندات مسجلة.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>الحي</th>
-                <th>عمارات</th>
-                <th>وحدات</th>
-                <th>كمبوندات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {areas.map((a) => (
-                <tr key={a.name}>
-                  <td>{a.name}</td>
-                  <td className="num">{a.buildings}</td>
-                  <td className="num">{a.units}</td>
-                  <td className="num">{a.compounds}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-      <p className="muted small">الأرقام دي أعداد بس. مدفوعات وحسابات كل عمارة خاصة بأعضائها ومش بتظهر هنا.</p>
-    </>
-  );
-}
-
-/** Every registered building and compound, with the switch that takes one out of the public search. */
+/** Every registered building and compound: add, edit, delete, or take out of the public search. */
 export function PlacesTab() {
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [kind, setKind] = useState<Place['kind']>('building');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [editing, setEditing] = useState<Place | 'new' | null>(null);
+  const load = () => sitePlaces().then(setPlaces, (e) => setErr(errorText(e)));
   useEffect(() => {
-    sitePlaces().then(setPlaces, (e) => setErr(errorText(e)));
+    load();
   }, []);
 
   async function toggle(p: Place) {
@@ -108,6 +43,9 @@ export function PlacesTab() {
         <p className="muted">
           الإخفاء بيشيل {isBuilding ? 'العمارة' : 'اسم الكمبوند'} من البحث وصفحة الأحياء بس. الدخول والحسابات بيفضلوا شغالين عادي للأعضاء.
         </p>
+        <button type="button" className="primary" onClick={() => setEditing('new')}>
+          {isBuilding ? '+ عمارة جديدة' : '+ كمبوند جديد'}
+        </button>
       </div>
       <div className="tabs">
         <button type="button" className={isBuilding ? 'active' : ''} onClick={() => setKind('building')}>
@@ -131,12 +69,100 @@ export function PlacesTab() {
               {p.staff_hidden && <small className="warn-text">مخفي من إدارة الموقع</small>}
               {p.own_hidden && <small className="warn-text">مدير العمارة مخفيها من البحث</small>}
             </div>
-            <button type="button" disabled={busy === p.id} onClick={() => toggle(p)}>
-              {p.staff_hidden ? 'إظهار في البحث' : 'إخفاء من البحث'}
-            </button>
+            <div className="actions">
+              <button type="button" onClick={() => setEditing(p)}>
+                تعديل
+              </button>
+              <button type="button" disabled={busy === p.id} onClick={() => toggle(p)}>
+                {p.staff_hidden ? 'إظهار في البحث' : 'إخفاء من البحث'}
+              </button>
+            </div>
           </li>
         ))}
       </ul>
+      {editing && (
+        <PlaceSheet
+          kind={kind}
+          place={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function PlaceSheet({ kind, place, onClose, onDone }: { kind: Place['kind']; place: Place | null; onClose: () => void; onDone: () => void }) {
+  const isBuilding = kind === 'building';
+  const noun = isBuilding ? 'العمارة' : 'الكمبوند';
+  const [form, setForm] = useState<PlaceForm>({
+    name: place?.name ?? '',
+    area: place?.own_area ?? '',
+    address: place?.address ?? '',
+    units: isBuilding && place ? place.size : 12,
+    adminEmail: '',
+  });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true);
+    setErr('');
+    try {
+      await work();
+      onDone();
+    } catch (e) {
+      setErr(errorText(e));
+      setBusy(false);
+    }
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(() => savePlace(kind, place?.id ?? null, form));
+  };
+  const remove = () =>
+    confirm(`تمسح «${place!.name}» نهائي؟ أعضاءها هيخرجوا منها ومش هينفع ترجعها.`) && run(() => deletePlace(place!));
+
+  return (
+    <Sheet title={place ? `تعديل ${place.name}` : isBuilding ? 'عمارة جديدة' : 'كمبوند جديد'} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <label>
+          الاسم
+          <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
+        <AreaPicker value={form.area} onChange={(area) => setForm({ ...form, area })} />
+        <label>
+          العنوان
+          <input maxLength={300} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+        </label>
+        {isBuilding && (
+          <label>
+            عدد الوحدات
+            <input type="number" required min={1} max={2000} value={form.units} onChange={(e) => setForm({ ...form, units: Number(e.target.value) })} />
+          </label>
+        )}
+        {!place && (
+          <label>
+            إيميل المدير
+            <input type="email" dir="ltr" required value={form.adminEmail} onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
+            <small className="muted">لازم يكون عنده حساب على الموقع. هو اللي هيدير {noun} ويضيف أعضاءها.</small>
+          </label>
+        )}
+        {err && <p className="error" role="alert">{err}</p>}
+        <div className="actions">
+          <button className="primary" disabled={busy}>
+            {place ? 'حفظ' : 'إضافة'}
+          </button>
+          {place && !place.has_records && (
+            <button type="button" className="danger" disabled={busy} onClick={remove}>
+              مسح {noun}
+            </button>
+          )}
+        </div>
+        {place?.has_records && <p className="muted small">{noun} ليها فلوس مسجلة، فمينفعش تتمسح عشان السجل مايضيعش. تقدر تخفيها من البحث.</p>}
+      </form>
+    </Sheet>
   );
 }

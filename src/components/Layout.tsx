@@ -7,8 +7,10 @@ import { useAppLang } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
+import { AccountRequests } from './AccountRequests';
 import { BuildingSwitcher } from './BuildingSwitcher';
 import { FeedbackButton } from './FeedbackButton';
+import { InstallButton } from './InstallButton';
 import { Sheet } from './Sheet';
 
 type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound';
@@ -227,9 +229,14 @@ export function Layout(): ReactNode {
       <div className="role">
         <span>{name}</span>
         <small>{ROLE_LABEL[role]}</small>
+        <NavLink to="/account" className="link">
+          حسابي وكلمة المرور
+        </NavLink>
+        <InstallButton />
         <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
           تسجيل الخروج
         </button>
+        <AccountRequests />
         <FeedbackButton />
       </div>
     );

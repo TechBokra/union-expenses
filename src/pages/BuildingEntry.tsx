@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../components/AuthGate';
+import { Unreachable, useAuth } from '../components/AuthGate';
 import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { buildingByLink } from '../services/compounds';
@@ -45,6 +45,7 @@ export function BuildingEntry() {
   }, [enter, found, navigate]);
 
   if (!supabase) return <Navigate to="/" replace />;
+  if (status === 'offline') return <Unreachable />;
   if (failed)
     return (
       <Shell>

@@ -90,6 +90,13 @@ interface FeedbackRow {
 export function FeedbackInbox() {
   const [rows, setRows] = useState<FeedbackRow[] | null>(null);
   const [err, setErr] = useState('');
+  async function remove(r: FeedbackRow) {
+    if (!confirm('تمسح الملاحظة دي نهائي؟')) return;
+    setErr('');
+    const { data, error } = await supabase!.from('feedback').delete().eq('id', r.id).select('id');
+    if (error || !data?.length) return setErr(error?.message ?? 'الملاحظة ما اتمسحتش، حاول تاني.');
+    setRows((old) => old!.filter((x) => x.id !== r.id));
+  }
   useEffect(() => {
     supabase?.rpc('feedback_list', { p_limit: 50 }).then(({ data, error }) => {
       if (error) setErr(error.message);
@@ -111,6 +118,7 @@ export function FeedbackInbox() {
                 <th>العمارة</th>
                 <th>الصفحة</th>
                 <th>الملاحظة</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -125,6 +133,11 @@ export function FeedbackInbox() {
                   <td className="small">{r.building || '—'}</td>
                   <td className="small muted">{r.page}</td>
                   <td style={{ whiteSpace: 'pre-wrap' }}>{r.message}</td>
+                  <td>
+                    <button type="button" className="danger" onClick={() => remove(r)}>
+                      مسح
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../../components/AuthGate';
+import { Unreachable, useAuth } from '../../components/AuthGate';
 import { CityPhotosEditor } from '../../components/CityPhotosEditor';
 import { supabase } from '../../data/supabase';
 import { Shell, signIn } from '../Login';
 import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
-import { OverviewTab, PlacesTab } from './Places';
+import { PlacesTab } from './Places';
+import { UsageTab } from './Usage';
+import { UsersTab } from './Users';
 
 const TABS = [
-  ['overview', 'نظرة عامة'],
+  ['overview', 'حجم الاستخدام'],
+  ['users', 'المستخدمين والطلبات'],
+  ['places', 'العمارات المسجلة'],
   ['home', 'الصفحة الرئيسية'],
   ['photos', 'الصور'],
   ['city', 'الأحياء والكمبوندات'],
   ['policy', 'سياسة الاستخدام'],
   ['contact', 'التواصل'],
-  ['places', 'العمارات المسجلة'],
   ['inbox', 'الملاحظات والحسابات'],
 ] as const;
 const LEAVE = 'فيه تعديل لسه متحفظش. تسيبه وتكمل؟';
@@ -36,6 +39,7 @@ export function PlatformAdmin() {
 
   if (!supabase) return <Navigate to="/" replace />;
   if (status === 'out') return <StaffLogin />;
+  if (status === 'offline') return <Unreachable />;
   if (status === 'loading' || access?.uid !== uid) return <p className="center">جارٍ التحميل...</p>;
   if (access?.failed) return <p className="center error">تعذّر الاتصال. اتأكد من الإنترنت وافتح الصفحة تاني.</p>;
   if (!access?.ok)
@@ -69,17 +73,17 @@ function Panel() {
 
   return (
     <div className="site-admin">
-      <header className="site-admin-head">
+      <header className="site-admin-head no-print">
         <img src="/logo.svg" alt="" />
         <div>
           <h1>إدارة الموقع</h1>
-          <p>الموقع نفسه: الكلام والصور والأحياء. بتظهر لفريق الموقع بس.</p>
+          <p>المستخدمين والعمارات وكلام الموقع وصوره. بتظهر لفريق الموقع بس.</p>
         </div>
         <Link to="/" onClick={(e) => !mayLeave() && e.preventDefault()}>
           الرجوع لحسابي
         </Link>
       </header>
-      <nav className="site-tabs" aria-label="أقسام إدارة الموقع">
+      <nav className="site-tabs no-print" aria-label="أقسام إدارة الموقع">
         {TABS.map(([k, label]) => (
           <button
             key={k}
@@ -96,7 +100,8 @@ function Panel() {
         ))}
       </nav>
       <main>
-        {tab === 'overview' && <OverviewTab />}
+        {tab === 'overview' && <UsageTab />}
+        {tab === 'users' && <UsersTab />}
         {tab === 'home' && <HomeEditor onDirty={onDirty} />}
         {tab === 'photos' && <CityPhotosEditor />}
         {tab === 'city' && <CityEditor onDirty={onDirty} />}

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { num } from '../lib/dates';
+import { InstallButton } from '../components/InstallButton';
 import { CityMap } from '../components/CityMap';
 import { CITY } from '../services/city';
 import { useCityPhotos } from '../services/cityPhotos';
@@ -63,6 +64,7 @@ export function PublicFooter() {
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/login">دخول السكان</Link>
         <Link to="/admin">دخول الإدارة</Link>
+        <InstallButton />
       </div>
       <small>
         © {CURRENT_YEAR}
