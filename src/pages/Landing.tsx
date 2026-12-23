@@ -22,6 +22,7 @@ export function PublicHeader() {
       <nav aria-label="التنقل العام">
         <Link to="/search">ابحث عن عمارتك</Link>
         <Link to="/city">أحياء المدينة</Link>
+        <Link to="/law">القانون</Link>
         <Link to="/features">المميزات</Link>
         <Link to="/how-it-works">بتشتغل إزاي؟</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
@@ -61,6 +62,7 @@ export function PublicFooter() {
       </div>
       <div className="pub-foot-links">
         <Link to="/city">أحياء المدينة</Link>
+        <Link to="/law">قانون الاتحاد</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/login">دخول السكان</Link>
         <Link to="/admin">دخول الإدارة</Link>
@@ -141,6 +143,17 @@ export function Landing() {
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      <section className="pub-section alt law-teaser">
+        <h2>اعرف قانون اتحاد الشاغلين</h2>
+        <p className="pub-lead">شرح بسيط لحقوقك وواجباتك، ومعاه النص الرسمي لكل مادة.</p>
+        <div className="actions">
+          <Link to="/law?t=register" className="btn-ghost">نأسس اتحاد إزاي؟</Link>
+          <Link to="/law?t=late" className="btn-ghost">لو حد مادفعش</Link>
+          <Link to="/law?t=voting" className="btn-ghost">التصويت على القرارات</Link>
+          <Link to="/law" className="btn-primary">كل المواضيع</Link>
         </div>
       </section>
 
