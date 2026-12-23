@@ -32,6 +32,7 @@ export const VAULT_LABEL: Record<VaultType, string> = {
   bank_instapay: 'الحساب البنكي / إنستاباي',
   emergency_reserve: 'احتياطي الطوارئ والأصول',
 };
+export const VAULTS = Object.keys(VAULT_LABEL) as VaultType[];
 
 export type BoardTitle = 'president' | 'treasurer' | 'board_member' | 'auditor';
 export const BOARD_TITLE_LABEL: Record<BoardTitle, string> = {
@@ -150,6 +151,68 @@ export interface TxMeta {
   receiptNumber?: string;
   referenceCode?: string;
   paidByName?: string;
+  /** What an expense was for: a key from services/expenseItems. */
+  item?: string;
+  supplier?: string;
+  /** Set when the expense was made from a repeating one. */
+  recurringId?: string;
+  recurringMonth?: string;
+}
+
+/** Money moved between the union's own places. It is neither income nor spending. */
+export interface VaultTransfer {
+  id: string;
+  buildingId: string;
+  fromVault: VaultType;
+  toVault: VaultType;
+  amount: number;
+  date: string;
+  note: string;
+  createdByName?: string;
+  createdAt: string;
+}
+
+/** The real money counted in one place, next to what the records said at that moment. */
+export interface CashCount {
+  id: string;
+  buildingId: string;
+  vault: VaultType;
+  recorded: number;
+  actual: number;
+  note: string;
+  createdByName?: string;
+  createdAt: string;
+}
+
+export interface Budget {
+  id: string;
+  buildingId: string;
+  year: number;
+  /** Planned amount per expense item. */
+  lines: Record<string, number>;
+  /** Expected income other than the units' monthly fees. */
+  otherIncome: number;
+  /** The day the general assembly approved it. */
+  approvedOn?: string | null;
+}
+
+export interface RecurringExpense {
+  id: string;
+  buildingId: string;
+  name: string;
+  item: string;
+  categoryKey: CategoryKey;
+  amount: number;
+  everyMonths: number;
+  startMonth: string;
+  supplier: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface ExpenseApproval {
+  approvedName: string;
+  approvedAt: string;
 }
 
 export interface BuildingFinanceConfig {

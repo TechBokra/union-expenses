@@ -124,7 +124,7 @@ export function MaintenancePage() {
         status: 'Paid',
         unitNumber: expenseTarget.unitNumber,
         createdBy: userId,
-      });
+      }, [], { supplier: expenseTarget.contractorName });
       updateMaintenanceTicket(
         buildingId,
         expenseTarget.id,

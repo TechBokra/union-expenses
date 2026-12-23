@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
 import { PaySheet } from '../components/PaySheet';
 import { ReceiptModal } from '../components/ReceiptModal';
@@ -194,7 +195,12 @@ export function MyHome() {
         </div>
       )}
 
-      <h3>فلوس العمارة</h3>
+      <div className="section-head">
+        <h3>فلوس العمارة</h3>
+        <Link to="/fund" className="small">
+          الصندوق والميزانية
+        </Link>
+      </div>
       <SummaryCards s={summarize(all, finCfg.residencyOpeningBalance + finCfg.buildingOpeningBalance)} />
       <details className="more panel">
         <summary>الرصيد مقسوم: السكان وأصحاب الشقق</summary>

@@ -1123,3 +1123,24 @@ a.button { text-decoration: none; }
 .law-teaser { text-align: center; }
 .law-teaser h2 { margin-bottom: 0.75rem; }
 .law-teaser .actions { justify-content: center; flex-wrap: wrap; }
+
+/* ---------- The union's fund and budget ---------- */
+.fund-page > .tabs { margin-bottom: 1rem; }
+.fund-total { display: flex; flex-direction: column; background: var(--sidebar); color: #ffffff; border-radius: var(--radius-lg); padding: 1.25rem; margin-bottom: 1rem; }
+.fund-total small { color: var(--sidebar-ink); font-size: 0.92rem; }
+.rows .grow { flex: 1; }
+.rows .line { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; }
+.rows .sum { font-size: 1.05rem; }
+.meter { display: block; height: 8px; border-radius: 4px; background: var(--surface-subtle); overflow: hidden; margin: 0.35rem 0; }
+.meter i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.meter.near i { background: var(--warn); }
+.meter.over i { background: var(--bad); }
+.year-tabs { width: fit-content; margin-bottom: 1rem; }
+.year-tabs button { padding-inline: 1.25rem; }
+.budget-form fieldset { border: 1px solid var(--line); margin: 0; min-width: 0; }
+.budget-form legend { font-family: var(--display); font-weight: 700; padding: 0 0.4rem; }
+label.budget-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 1rem; margin: 0; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+label.budget-row:last-child { border-bottom: 0; }
+label.budget-row input { width: 8.5rem; flex-shrink: 0; }
+.tx-extra { display: block; }
+.coverage { margin-block: 1rem; }

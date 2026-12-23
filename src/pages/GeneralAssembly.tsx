@@ -4,10 +4,13 @@ import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks'
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
 import { elementToPdf } from '../services/pdf';
-import { summarize, summarizeAnnual } from '../services/reports';
+import { suggestBudget } from '../services/budget';
+import { ALL_ITEMS } from '../services/expenseItems';
+import { fundPosition, spendingByItem } from '../services/fund';
+import { round2, summarize, summarizeAnnual } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
-import { BOARD_TITLE_LABEL, type Transaction } from '../types';
+import { BOARD_TITLE_LABEL, VAULT_LABEL, type Transaction } from '../types';
 import { useToday } from '../lib/today';
 
 const paid = (rows: Transaction[], type: Transaction['type']) =>
@@ -87,10 +90,18 @@ export function GeneralAssembly() {
     .filter((d) => d.meetingDate.slice(0, 4) === year)
     .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
 
-  // Proposed budget for next year: this year's spending per category, plus a 10% margin.
+  // Next year's budget: the one the board prepared, or a draft worked out from this year.
   const nextYear = String(Number(year) + 1);
-  const budget = byCategory.map((c) => ({ ...c, proposed: Math.ceil((c.amount * 1.1) / 100) * 100 }));
-  const budgetTotal = budget.reduce((s, c) => s + c.proposed, 0);
+  const prepared = ops.budgets.find((b) => b.year === Number(nextYear));
+  const proposed = prepared?.lines ?? suggestBudget(Number(nextYear), all, ops.txMeta, ops.recurringExpenses);
+  const spent = Object.fromEntries(spendingByItem(inYear, ops.txMeta).map((i) => [i.item, i.amount]));
+  const planned = ops.budgets.find((b) => b.year === Number(year));
+  const budget = ALL_ITEMS.map((i) => ({ key: i.key, name: i.label, plan: planned?.lines[i.key] ?? 0, amount: spent[i.key] ?? 0, proposed: proposed[i.key] ?? 0 })).filter(
+    (l) => l.plan > 0 || l.amount > 0 || l.proposed > 0,
+  );
+  const planTotal = round2(budget.reduce((s, c) => s + c.plan, 0));
+  const budgetTotal = round2(budget.reduce((s, c) => s + c.proposed, 0));
+  const position = fundPosition(all, ops.txMeta, ops.financeConfig, ops.vaultTransfers);
   const unitCount = building?.unitCount || units.length || 0;
 
   async function pdf(share: boolean) {
@@ -204,6 +215,13 @@ export function GeneralAssembly() {
           )}
         </p>
 
+        {year === thisYear && (
+          <p className="small">
+            الموجود دلوقتي: {position.places.map((p) => `${VAULT_LABEL[p.vault]} ${money(p.balance)}`).join(' · ')}
+            {position.unplaced !== 0 && ` · غير محدد المكان ${money(position.unplaced)}`}.
+          </p>
+        )}
+
         <h3>2. الإيرادات والمصروفات شهرياً</h3>
         <div className="table-wrap">
           <table>
@@ -246,7 +264,7 @@ export function GeneralAssembly() {
                   <tr>
                     <th>التاريخ</th>
                     <th>أكبر المصروفات</th>
-                    <th>البند</th>
+                    <th>الصندوق</th>
                     <th>المبلغ</th>
                   </tr>
                 </thead>
@@ -347,14 +365,16 @@ export function GeneralAssembly() {
                 <thead>
                   <tr>
                     <th>البند</th>
+                    {planned && <th>ميزانية {year}</th>}
                     <th>فعلي {year}</th>
                     <th>مقترح {nextYear}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {budget.map((c) => (
-                    <tr key={c.name}>
+                    <tr key={c.key}>
                       <td>{c.name}</td>
+                      {planned && <td className="num">{money(c.plan)}</td>}
                       <td className="num">{money(c.amount)}</td>
                       <td className="num">{money(c.proposed)}</td>
                     </tr>
@@ -363,6 +383,7 @@ export function GeneralAssembly() {
                 <tfoot>
                   <tr>
                     <td>الإجمالي</td>
+                    {planned && <td className="num">{money(planTotal)}</td>}
                     <td className="num">{money(total.expense)}</td>
                     <td className="num">{money(budgetTotal)}</td>
                   </tr>
@@ -370,7 +391,7 @@ export function GeneralAssembly() {
               </table>
             </div>
             <p className="small muted">
-              المقترح = مصروف {year} + 10% احتياطي. متوسط شهري{' '}
+              {prepared ? `المقترح هو الميزانية اللي جهزها المجلس لسنة ${nextYear}.` : `المقترح = المصروفات الثابتة المعروفة، وباقي البنود بمصروف ${year} + 10% احتياطي.`} متوسط شهري{' '}
               <span className="num">{money(Math.round(budgetTotal / 12))}</span>
               {unitCount ? (
                 <>

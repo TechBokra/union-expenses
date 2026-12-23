@@ -4,7 +4,7 @@ import { prepareAttachment } from '../lib/image';
 import { useSession } from '../store/session';
 import type { Attachment, PaymentMethod, Transaction, VaultType } from '../types';
 import { PAYMENT_METHOD_LABEL } from '../types';
-import { appendAuditLog, defaultVaultForMethod, nextReceiptNumber, setTxMeta } from './unionOps';
+import { appendAuditLog, defaultVaultForMethod, getBuildingOps, nextReceiptNumber, opsAreRemote, reloadOps, setTxMeta, updateBuildingOps } from './unionOps';
 
 export type { TxInput };
 export { MAX_FILE_BYTES } from '../data/api';
@@ -20,6 +20,10 @@ export interface TxMetaInput {
   referenceCode?: string;
   paidByName?: string;
   receiptNumber?: string;
+  item?: string;
+  supplier?: string;
+  recurringId?: string;
+  recurringMonth?: string;
 }
 
 export async function addTransaction(input: TxInput, files: File[] = [], meta?: TxMetaInput) {
@@ -35,6 +39,10 @@ export async function addTransaction(input: TxInput, files: File[] = [], meta?: 
     referenceCode: meta?.referenceCode,
     paidByName: meta?.paidByName,
     receiptNumber,
+    item: meta?.item,
+    supplier: meta?.supplier,
+    recurringId: meta?.recurringId,
+    recurringMonth: meta?.recurringMonth,
   });
   appendAuditLog(tx.buildingId, {
     actorName: actorInfo().name,
@@ -59,6 +67,15 @@ export async function updateTransaction(id: string, input: TxInput, files: File[
     target: input.unitNumber ? `وحدة ${input.unitNumber}` : input.description,
     details: `${input.amount} ج.م · ${input.date}`,
   });
+  // A change can cancel the second admin's sign-off (the server decides), so read it again.
+  if (getBuildingOps(input.buildingId).approvals[id]) {
+    if (opsAreRemote) await reloadOps(input.buildingId);
+    else
+      updateBuildingOps(input.buildingId, (cur) => {
+        const { [id]: _dropped, ...approvals } = cur.approvals;
+        return { ...cur, approvals };
+      });
+  }
 }
 
 export async function deleteTransaction(id: string, buildingId?: string, summaryText?: string) {

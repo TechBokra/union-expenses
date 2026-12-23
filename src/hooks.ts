@@ -152,3 +152,19 @@ export function useOccupants() {
     [] as { unit: string; type: OccupantType | null; name: string }[],
   );
 }
+
+/** Names of the building's people by user id, for "recorded by" (admins and auditors only). */
+export function useMemberNames(enabled: boolean) {
+  const buildingId = useSession((s) => s.buildingId);
+  return useQuery(
+    async () => {
+      if (!enabled) return {};
+      if (!supabase) return { 'u-admin': 'مدير الاتحاد' };
+      const { data } = await supabase.from('memberships').select('user_id, profiles(name)').eq('building_id', buildingId);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return Object.fromEntries((data ?? []).map((m: any) => [m.user_id as string, (m.profiles?.name as string) || '']));
+    },
+    [enabled, buildingId],
+    {} as Record<string, string>,
+  );
+}

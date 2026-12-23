@@ -13,7 +13,7 @@ import { FeedbackButton } from './FeedbackButton';
 import { InstallButton } from './InstallButton';
 import { Sheet } from './Sheet';
 
-type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law';
+type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law' | 'fund';
 
 function NavIcon({ name }: { name: IconKey }) {
   const props = {
@@ -97,6 +97,14 @@ function NavIcon({ name }: { name: IconKey }) {
           <path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" />
         </svg>
       );
+    case 'fund':
+      return (
+        <svg {...props}>
+          <rect x="3" y="6" width="18" height="14" rx="2" />
+          <path d="M3 10h18M7 6V4h10v2" />
+          <circle cx="16.5" cy="15" r="1.4" />
+        </svg>
+      );
     case 'work':
     case 'wrench':
       return (
@@ -125,6 +133,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: '/payments', label: 'التحصيل', enLabel: 'Collection', icon: 'pay' },
   { to: '/transactions', label: 'المعاملات', enLabel: 'Transactions', icon: 'tx' },
   { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
   { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
   { to: '/notifications', label: 'الإعلانات والقرارات', enLabel: 'News & Decisions', icon: 'bell' },
@@ -137,6 +146,7 @@ const MEMBER_LINKS: NavItem[] = [
   { to: '/transactions', label: 'المصروفات', enLabel: 'Expenses', icon: 'tx' },
   { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
   { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
+  { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
   { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
   COMPOUND_LINK,

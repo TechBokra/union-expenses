@@ -1,4 +1,7 @@
-import type { BuildingFinanceConfig, ExpenseCategory, Transaction, TxMeta, VaultType } from '../types';
+import type { BuildingFinanceConfig, ExpenseCategory, Transaction } from '../types';
+
+/** Piastres are the smallest unit: drops the tiny errors that adding decimals leaves behind. */
+export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export interface Summary {
   opening: number;
@@ -13,14 +16,6 @@ export interface FundSplit {
   building: Summary;
 }
 
-export interface VaultSummaryItem {
-  vault: VaultType;
-  opening: number;
-  inflow: number;
-  outflow: number;
-  balance: number;
-}
-
 export interface AnnualMonthRow {
   month: string; // YYYY-MM
   residencyIncome: number;
@@ -33,11 +28,11 @@ export interface AnnualMonthRow {
 }
 
 export function summarize(rows: Transaction[], opening = 0): Summary {
-  const sum = (xs: Transaction[]) => xs.reduce((s, t) => s + t.amount, 0);
+  const sum = (xs: Transaction[]) => round2(xs.reduce((s, t) => s + t.amount, 0));
   const income = sum(rows.filter((t) => t.type === 'income' && t.status === 'Paid'));
   const expense = sum(rows.filter((t) => t.type === 'expense' && t.status === 'Paid'));
   const unpaid = sum(rows.filter((t) => t.type === 'expense' && t.status === 'Unpaid'));
-  return { opening, income, expense, balance: opening + income - expense, unpaid };
+  return { opening, income, expense, balance: round2(opening + income - expense), unpaid };
 }
 
 /** Splits building ledger into two independent funds: daily residency operations vs owners' capital/building obligations. */
@@ -60,29 +55,20 @@ export function summarizeByFund(
   };
 }
 
-/** Physical money location summary (cash drawer vs bank/InstaPay vs emergency reserve). */
-export function summarizeByVault(
-  rows: Transaction[],
-  txMeta: Record<string, TxMeta>,
-  financeConfig: BuildingFinanceConfig,
-): VaultSummaryItem[] {
-  const vaults: VaultType[] = ['cash_drawer', 'bank_instapay', 'emergency_reserve'];
-  const acc: Record<VaultType, { inflow: number; outflow: number }> = {
-    cash_drawer: { inflow: 0, outflow: 0 },
-    bank_instapay: { inflow: 0, outflow: 0 },
-    emergency_reserve: { inflow: 0, outflow: 0 },
-  };
-  for (const t of rows) {
-    if (t.status !== 'Paid') continue;
-    const vault: VaultType = txMeta[t.id]?.vault ?? 'cash_drawer';
-    if (t.type === 'income') acc[vault].inflow += t.amount;
-    else acc[vault].outflow += t.amount;
-  }
-  return vaults.map((v) => {
-    const opening = financeConfig.vaultOpening?.[v] ?? 0;
-    const { inflow, outflow } = acc[v];
-    return { vault: v, opening, inflow, outflow, balance: opening + inflow - outflow };
-  });
+/** The same funds over a period: the opening balance includes everything paid before it began. */
+export function summarizePeriod(
+  all: Transaction[],
+  categories: ExpenseCategory[],
+  config: BuildingFinanceConfig,
+  from?: string,
+  to?: string,
+): FundSplit {
+  const before = summarizeByFund(from ? all.filter((t) => t.date < from) : [], categories, config);
+  return summarizeByFund(
+    all.filter((t) => (!from || t.date >= from) && (!to || t.date <= to)),
+    categories,
+    { ...config, residencyOpeningBalance: before.residency.balance, buildingOpeningBalance: before.building.balance },
+  );
 }
 
 /** Annual 12-month ledger & closing statement for a given YYYY year. */
@@ -144,15 +130,16 @@ export function summarizeAnnual(
   return { months, totals };
 }
 
-/** Totals per month and category, oldest month first. */
+/** Money that really moved, per month and category, oldest month first. Unpaid bills are left out, as in every balance. */
 export function byMonthAndCategory(rows: Transaction[]) {
   const out = new Map<string, Map<string, { income: number; expense: number }>>();
   for (const t of rows) {
+    if (t.status !== 'Paid') continue;
     const m = t.date.slice(0, 7);
     if (!out.has(m)) out.set(m, new Map());
     const cats = out.get(m)!;
     const cur = cats.get(t.categoryId) ?? { income: 0, expense: 0 };
-    cur[t.type] += t.amount;
+    cur[t.type] = round2(cur[t.type] + t.amount);
     cats.set(t.categoryId, cur);
   }
   return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0]));

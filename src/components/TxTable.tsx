@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { useAttachments, useBuilding, useCategories, useUnits } from '../hooks';
+import { useAttachments, useBuilding, useCategories, useMemberNames, useUnits } from '../hooks';
 import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
+import { itemInfo, itemOf } from '../services/expenseItems';
+import { approveExpense } from '../services/fundActions';
 import { deleteTransaction, openAttachment, togglePaid } from '../services/transactions';
 import { useBuildingOps } from '../services/unionOps';
-import { useIsAdmin, useSession } from '../store/session';
+import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Transaction } from '../types';
 import { ReceiptModal } from './ReceiptModal';
 import { TxForm } from './TxForm';
@@ -30,6 +32,9 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
   const ops = useBuildingOps(buildingId);
   const units = useUnits();
   const isAdmin = useIsAdmin();
+  const canInspect = useCanInspectAll();
+  const userId = useSession((s) => s.userId);
+  const names = useMemberNames(canInspect);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
 
@@ -66,6 +71,14 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                   <td className="c-desc">
                     {t.description}
                     {t.unitNumber && !t.description.includes(`وحدة ${t.unitNumber}`) && <span className="muted small"> · وحدة {t.unitNumber}</span>}
+                    {t.type === 'expense' && (
+                      <small className="muted tx-extra">
+                        {itemInfo(itemOf(t, m)).label}
+                        {m?.supplier && ` · ${m.supplier}`}
+                        {canInspect && names[t.createdBy] && ` · سجّله ${names[t.createdBy]}`}
+                        {ops.approvals[t.id] && ` · اعتمده ${ops.approvals[t.id].approvedName || 'المدير التاني'}`}
+                      </small>
+                    )}
                   </td>
                   <td className="c-type">
                     <span className={`tag ${t.type}`}>{TYPE_LABEL[t.type]}</span>
@@ -97,6 +110,11 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                       {t.type === 'income' && t.status === 'Paid' && (
                         <button type="button" className="quick-pay-btn" onClick={() => setReceiptTx(t)}>
                           الإيصال
+                        </button>
+                      )}
+                      {isAdmin && t.type === 'expense' && !ops.approvals[t.id] && t.createdBy !== userId && (
+                        <button type="button" className="quick-pay-btn" onClick={() => approveExpense(t).catch((e: Error) => alert(e.message))}>
+                          اعتماد
                         </button>
                       )}
                       {isAdmin && (

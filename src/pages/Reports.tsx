@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FilterBar } from '../components/FilterBar';
+import { MoneyPlaces } from '../components/MoneyPlaces';
 import { MonthlyChart } from '../components/MonthlyChart';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { ShareLinks } from '../components/ShareLinks';
@@ -19,11 +20,12 @@ import {
 } from '../services/arrears';
 import { exportAuditLogCsv, exportCsv, exportPdf, money } from '../services/export';
 import { elementToPdf } from '../services/pdf';
-import { byMonthAndCategory, summarize, summarizeAnnual, summarizeByFund, summarizeByVault } from '../services/reports';
+import { fundPosition } from '../services/fund';
+import { byMonthAndCategory, round2, summarize, summarizeAnnual, summarizePeriod } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useIsAdmin, useSession } from '../store/session';
-import { UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, VAULT_LABEL, type Transaction } from '../types';
+import { UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, type Transaction } from '../types';
 import { useToday } from '../lib/today';
 
 type ReportTab = 'general' | 'annual' | 'debts' | 'vaults' | 'audit';
@@ -47,9 +49,12 @@ export function Reports() {
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
 
   const months = byMonthAndCategory(rows);
-  const s = summarize(rows, ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance);
-  const funds = summarizeByFund(rows, list, ops.financeConfig);
-  const vaults = summarizeByVault(allRows, ops.txMeta, ops.financeConfig);
+  const s = summarize(rows);
+  // Balances depend on the period only: a search or a type filter narrows the list, not the money there is.
+  const funds = summarizePeriod(allRows, list, ops.financeConfig, filters.from, filters.to);
+  const balance = round2(funds.residency.balance + funds.building.balance);
+  const yearEnd = summarizePeriod(allRows, list, ops.financeConfig, undefined, `${year}-12-31`);
+  const position = fundPosition(allRows, ops.txMeta, ops.financeConfig, ops.vaultTransfers);
   const annual = summarizeAnnual(allRows, list, year);
 
   const targetMonth = today.month;
@@ -92,7 +97,7 @@ export function Reports() {
     `الفترة: ${period}`,
     `الإيرادات: ${money(s.income)}`,
     `المصروفات: ${money(s.expense)}`,
-    `الرصيد الإجمالي (شاملاً الافتتاحي): ${money(s.balance)}`,
+    `الرصيد الإجمالي (شاملاً الافتتاحي): ${money(balance)}`,
     `• رصيد صندوق الإقامة (الشاغلين): ${money(funds.residency.balance)}`,
     `• رصيد صندوق العمارة (الملاك): ${money(funds.building.balance)}`,
     `إجمالي المديونيات المتأخرة: ${money(arrears.totalCumulativeArrears)}`,
@@ -177,7 +182,7 @@ export function Reports() {
 
         {tab === 'general' && (
           <>
-            <SummaryCards s={s} />
+            <SummaryCards s={{ ...s, balance }} balanceLabel={filters.to ? 'الرصيد في آخر الفترة' : undefined} />
 
             <h3>توازن الصندوقين المستقلين (شاملاً الأرصدة الافتتاحية)</h3>
             <div className="two-col even">
@@ -294,8 +299,8 @@ export function Reports() {
               </div>
               <div className="card">
                 <span>الرصيد الختامي التراكمي</span>
-                <strong className="num">{money(funds.residency.balance + funds.building.balance)}</strong>
-                <small>شاملاً الأرصدة الافتتاحية</small>
+                <strong className="num">{money(round2(yearEnd.residency.balance + yearEnd.building.balance))}</strong>
+                <small>في آخر {year}، شاملاً الأرصدة الافتتاحية</small>
               </div>
             </div>
 
@@ -422,26 +427,10 @@ export function Reports() {
         {tab === 'vaults' && (
           <>
             <h3 style={{ marginTop: 0 }}>توزيع السيولة الفعلية وأوعية حفظ الأموال</h3>
-            <div className="cards" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-              {vaults.map((v) => (
-                <div key={v.vault} className={`card ${v.balance < 0 ? 'bad' : 'good'}`}>
-                  <span>{VAULT_LABEL[v.vault]}</span>
-                  <strong className="num">{money(v.balance)}</strong>
-                  <small className="num">
-                    افتتاحي: {money(v.opening)} · وارد: {money(v.inflow)} · منصرف: {money(v.outflow)}
-                  </small>
-                </div>
-              ))}
-            </div>
-            <div className="panel inline" style={{ marginTop: '1rem' }}>
-              <p className="num" style={{ margin: 0 }}>
-                إجمالي السيولة المجمّعة بكل الأوعية:{' '}
-                <strong>{money(vaults.reduce((acc, v) => acc + v.balance, 0))}</strong>
-              </p>
-              <p className="small muted">
-                يمكن تعديل الأرصدة الافتتاحية لكل وعاء وربط قنوات إنستاباي والمحفظة من صفحة «العمارة والشقق».
-              </p>
-            </div>
+            <MoneyPlaces position={position} />
+            <p className="small muted">
+              حركة كل مكان والنقل والجرد في صفحة <Link to="/fund">صندوق الاتحاد</Link>. أرصدة البداية من صفحة «العمارة والوحدات».
+            </p>
           </>
         )}
 

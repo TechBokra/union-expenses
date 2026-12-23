@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useAttachments, useCategories, useContractors, useUnits } from '../hooks';
+import { ALL_ITEMS, guessItem, itemInfo, itemOf } from '../services/expenseItems';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
 import { defaultVaultForMethod, getBuildingOps } from '../services/unionOps';
 import { localDate } from '../lib/today';
@@ -48,10 +49,19 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initialMeta?.paymentMethod ?? 'cash');
   const [vault, setVault] = useState<VaultType>(initialMeta?.vault ?? 'cash_drawer');
   const [referenceCode, setReferenceCode] = useState(initialMeta?.referenceCode ?? '');
+  // Until an item is picked by hand it follows the description.
+  const [pickedItem, setPickedItem] = useState(initial ? itemOf(initial, initialMeta) : '');
+  const [supplier, setSupplier] = useState(initialMeta?.supplier ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const patch = (p: Partial<TxInput>) => setForm((f) => ({ ...f, ...p }));
+
+  const isIncome = form.type === 'income';
+  const item = pickedItem || guessItem(form.description);
+  const categoryId = form.categoryId || idOf(isIncome ? 'internal_residents' : itemInfo(item).fund);
+  const ops = getBuildingOps(buildingId);
+  const suppliers = [...new Set([...ops.serviceContacts.map((c) => c.name), ...Object.values(ops.txMeta).map((m) => m.supplier ?? '')])].filter(Boolean);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -62,6 +72,9 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
         paymentMethod,
         vault,
         referenceCode: referenceCode.trim() || undefined,
+        // Income has neither.
+        item: isIncome ? undefined : item,
+        supplier: isIncome ? undefined : supplier.trim(),
       };
       if (initial) {
         const { id: _id, createdAt: _c, ...rest } = form as Transaction;
@@ -70,7 +83,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
         await addTransaction(
           {
             ...form,
-            categoryId: form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations'),
+            categoryId,
           },
           files,
           meta,
@@ -83,9 +96,6 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
       setBusy(false);
     }
   }
-
-  const isIncome = form.type === 'income';
-  const categoryId = form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations');
 
   return (
     <Sheet title={initial ? 'تعديل معاملة' : isIncome ? 'إيراد جديد' : 'مصروف جديد'} onClose={onClose}>
@@ -116,6 +126,18 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
               </button>
             ))}
           </div>
+        )}
+        {!isIncome && (
+          <label>
+            البند
+            <select value={item} onChange={(e) => setPickedItem(e.target.value)}>
+              {ALL_ITEMS.map((i) => (
+                <option key={i.key} value={i.key}>
+                  {i.label}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         <Choice
           label={isIncome ? 'يتحسب لمين؟' : 'على مين؟'}
@@ -158,6 +180,17 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
         <details className="more" open={!!initial}>
           <summary>التاريخ وطريقة الدفع وتفاصيل تانية</summary>
           <div className="grid2">
+            {!isIncome && (
+              <label>
+                المورد أو الصنايعي
+                <input list="tx-suppliers-list" maxLength={120} value={supplier} onChange={(e) => setSupplier(e.target.value)} />
+                <datalist id="tx-suppliers-list">
+                  {suppliers.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
+              </label>
+            )}
             <label>
               التاريخ
               <input type="date" required value={form.date} onChange={(e) => patch({ date: e.target.value })} />
