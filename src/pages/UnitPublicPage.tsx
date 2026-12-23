@@ -7,6 +7,7 @@ import {
   getBillingStartMonth,
   getUnitMetaMap,
 } from '../services/arrears';
+import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
 import { fetchUnitStatement, opsAreRemote, opsFromStatement, useBuildingOps, type UnitStatement } from '../services/unionOps';
 import {
@@ -179,7 +180,7 @@ export function UnitPublicPage() {
         {(fin.instapayHandle || fin.vodafoneCashNumber || fin.bankAccountInfo) && (
           <div className="panel inline">
             <h3 style={{ marginTop: 0 }}>بيانات السداد الرسمية للعمارة</h3>
-            <div className="grid4">
+            <div className="grid4 pay-channels">
               {fin.instapayHandle && (
                 <div>
                   <span className="small muted">إنستاباي (InstaPay)</span>
@@ -272,7 +273,7 @@ export function UnitPublicPage() {
                   const meta = ops.txMeta[t.id];
                   return (
                     <tr key={t.id}>
-                      <td className="num">{t.date}</td>
+                      <td className="num">{fmtDay(t.date)}</td>
                       <td dir="ltr" className="mono small">
                         {meta?.receiptNumber ?? '—'}
                       </td>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useAttachments, useCategories, useContractors, useUnits } from '../hooks';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
 import { defaultVaultForMethod, getBuildingOps } from '../services/unionOps';
+import { localDate } from '../lib/today';
 import { useSession } from '../store/session';
 import {
   PAYMENT_METHOD_LABEL,
@@ -12,6 +13,8 @@ import {
   type TxType,
   type VaultType,
 } from '../types';
+import { Choice, FilePick } from './Choice';
+import { Sheet } from './Sheet';
 
 interface Props {
   initial?: Transaction;
@@ -19,7 +22,8 @@ interface Props {
   onClose: () => void;
 }
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+/** One tap fills the description for the expenses every building has. */
+const COMMON_EXPENSES = ['كهرباء السلم', 'مياه', 'نظافة', 'أجر البواب', 'صيانة المصعد'];
 
 export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const { list, idOf } = useCategories();
@@ -34,7 +38,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
       buildingId,
       categoryId: '',
       type: defaultType,
-      date: todayIso(),
+      date: localDate(),
       description: '',
       amount: 0,
       status: defaultType === 'income' ? 'Paid' : 'Unpaid',
@@ -80,120 +84,65 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
     }
   }
 
+  const isIncome = form.type === 'income';
+  const categoryId = form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations');
+
   return (
-    <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
-      <form className="panel" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>{initial ? 'تعديل معاملة' : form.type === 'income' ? 'إضافة إيراد' : 'إضافة مصروف'}</h2>
-        <div className="grid2">
-          <label>
-            النوع
-            <select value={form.type} onChange={(e) => patch({ type: e.target.value as TxType })}>
-              <option value="expense">مصروف</option>
-              <option value="income">إيراد</option>
-            </select>
-          </label>
-          <label>
-            التاريخ
-            <input type="date" required value={form.date} onChange={(e) => patch({ date: e.target.value })} />
-          </label>
-          <label className="span2">
-            الوصف
-            <input required value={form.description} onChange={(e) => patch({ description: e.target.value })} />
-          </label>
-          <label>
-            المبلغ (ج.م)
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={form.amount || ''}
-              onChange={(e) => patch({ amount: Number(e.target.value) })}
-            />
-          </label>
-          <label>
-            الفئة / الصندوق
-            <select
-              value={form.categoryId || idOf(defaultType === 'income' ? 'internal_residents' : 'building_obligations')}
-              onChange={(e) => patch({ categoryId: e.target.value })}
-            >
-              {list.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            الحالة
-            <select value={form.status} onChange={(e) => patch({ status: e.target.value as TxStatus })}>
-              <option value="Paid">مدفوع</option>
-              <option value="Unpaid">غير مدفوع</option>
-            </select>
-          </label>
-          <label>
-            رقم الوحدة (اختياري)
-            <input list="tx-units-list" value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
-            <datalist id="tx-units-list">
-              {units.map((u) => (
-                <option key={u.unitNumber} value={u.unitNumber} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            طريقة الدفع / الصرف
-            <select
-              value={paymentMethod}
-              onChange={(e) => {
-                const m = e.target.value as PaymentMethod;
-                setPaymentMethod(m);
-                if (!initial) setVault(defaultVaultForMethod(m));
-              }}
-            >
-              {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((k) => (
-                <option key={k} value={k}>
-                  {PAYMENT_METHOD_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            الخزينة / الوعاء المالي
-            <select value={vault} onChange={(e) => setVault(e.target.value as VaultType)}>
-              {(Object.keys(VAULT_LABEL) as VaultType[]).map((k) => (
-                <option key={k} value={k}>
-                  {VAULT_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            رقم المرجع البنكي / التحويل (اختياري)
-            <input dir="ltr" placeholder="مثال: IP-123456" value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} />
-          </label>
-          {contractors.length > 0 && (
-            <label>
-              المقاول المسؤول (اختياري)
-              <select value={form.contractorId ?? ''} onChange={(e) => patch({ contractorId: e.target.value || undefined })}>
-                <option value="">بدون</option>
-                {contractors.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="span2">
-            المرفقات (فاتورة أو صورة، حتى 5 ميجابايت للملف)
-            <input
-              type="file"
-              multiple
-              accept="image/*,application/pdf"
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-            />
-          </label>
-        </div>
+    <Sheet title={initial ? 'تعديل معاملة' : isIncome ? 'إيراد جديد' : 'مصروف جديد'} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <label>
+          المبلغ (ج.م)
+          <input
+            className="amount"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            required
+            autoFocus={!initial}
+            value={form.amount || ''}
+            onChange={(e) => patch({ amount: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          {isIncome ? 'جاي منين؟' : 'اتصرف على إيه؟'}
+          <input required value={form.description} onChange={(e) => patch({ description: e.target.value })} />
+        </label>
+        {!isIncome && !initial && (
+          <div className="chips">
+            {COMMON_EXPENSES.map((d) => (
+              <button key={d} type="button" className={form.description === d ? 'on' : ''} onClick={() => patch({ description: d })}>
+                {d}
+              </button>
+            ))}
+          </div>
+        )}
+        <Choice
+          label={isIncome ? 'يتحسب لمين؟' : 'على مين؟'}
+          value={categoryId}
+          onChange={(v) => patch({ categoryId: v })}
+          options={list.map((c) => ({
+            value: c.id,
+            label: c.key === 'internal_residents' ? 'السكان' : 'أصحاب الشقق',
+            hint: c.key === 'internal_residents' ? 'تشغيل يومي ونظافة' : 'صيانة المبنى والمصعد',
+          }))}
+        />
+        <Choice
+          label={isIncome ? 'وصل؟' : 'اتدفع؟'}
+          value={form.status}
+          onChange={(v: TxStatus) => patch({ status: v })}
+          options={[
+            { value: 'Paid', label: isIncome ? 'وصل' : 'اتدفع' },
+            { value: 'Unpaid', label: 'لسه' },
+          ]}
+        />
+        <FilePick
+          label="صوّر الفاتورة أو أرفق ملف (حتى 5 ميجا)"
+          multiple
+          accept="image/*,application/pdf"
+          fileNames={files.map((f) => f.name)}
+          onPick={setFiles}
+        />
         {existing.length > 0 && (
           <ul className="att-list">
             {existing.map((a) => (
@@ -206,16 +155,80 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             ))}
           </ul>
         )}
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'جارٍ الحفظ...' : 'حفظ'}
-          </button>
-          <button type="button" onClick={onClose}>
-            إلغاء
-          </button>
-        </div>
+        <details className="more" open={!!initial}>
+          <summary>التاريخ وطريقة الدفع وتفاصيل تانية</summary>
+          <div className="grid2">
+            <label>
+              التاريخ
+              <input type="date" required value={form.date} onChange={(e) => patch({ date: e.target.value })} />
+            </label>
+            <label>
+              طريقة الدفع
+              <select
+                value={paymentMethod}
+                onChange={(e) => {
+                  const m = e.target.value as PaymentMethod;
+                  setPaymentMethod(m);
+                  if (!initial) setVault(defaultVaultForMethod(m));
+                }}
+              >
+                {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((k) => (
+                  <option key={k} value={k}>
+                    {PAYMENT_METHOD_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {isIncome ? 'الفلوس اتحطت فين؟' : 'اتدفع منين؟'}
+              <select value={vault} onChange={(e) => setVault(e.target.value as VaultType)}>
+                {(Object.keys(VAULT_LABEL) as VaultType[]).map((k) => (
+                  <option key={k} value={k}>
+                    {VAULT_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              رقم الوحدة
+              <input list="tx-units-list" value={form.unitNumber ?? ''} onChange={(e) => patch({ unitNumber: e.target.value || undefined })} />
+              <datalist id="tx-units-list">
+                {units.map((u) => (
+                  <option key={u.unitNumber} value={u.unitNumber} />
+                ))}
+              </datalist>
+            </label>
+            <label>
+              رقم العملية
+              <input dir="ltr" value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} />
+            </label>
+            {contractors.length > 0 && (
+              <label>
+                المقاول المسؤول
+                <select value={form.contractorId ?? ''} onChange={(e) => patch({ contractorId: e.target.value || undefined })}>
+                  <option value="">بدون</option>
+                  {contractors.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              النوع
+              <select value={form.type} onChange={(e) => patch({ type: e.target.value as TxType })}>
+                <option value="expense">مصروف</option>
+                <option value="income">إيراد</option>
+              </select>
+            </label>
+          </div>
+        </details>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button type="submit" className="primary large" disabled={busy}>
+          {busy ? 'جارٍ الحفظ...' : 'حفظ'}
+        </button>
       </form>
-    </div>
+    </Sheet>
   );
 }

@@ -1,5 +1,5 @@
 // Offline support: the app shell and built files are cached; data (Supabase) always goes to the network.
-const CACHE = 'union-app-v2';
+const CACHE = 'union-app-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/favicon.svg', '/icon-192.png'];
 // Filled in at build time with every built JS/CSS file (see vite.config.ts).
 const PRECACHE = [];

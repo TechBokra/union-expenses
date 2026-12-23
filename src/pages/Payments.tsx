@@ -1,5 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { AdminOnly } from '../components/Can';
+import { CollectSheet } from '../components/CollectSheet';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxTable } from '../components/TxTable';
@@ -17,7 +18,6 @@ import {
 import { money } from '../services/export';
 import { addPayment } from '../services/transactions';
 import {
-  defaultVaultForMethod,
   hasDuplicateReference,
   markPaymentRequestApproved,
   rejectPaymentRequest,
@@ -31,12 +31,11 @@ import {
   PAYMENT_REQ_STATUS_LABEL,
   UNIT_OCCUPANCY_LABEL,
   UNIT_TYPE_LABEL,
-  VAULT_LABEL,
-  type PaymentMethod,
+  type CategoryKey,
   type PaymentRequest,
   type Transaction,
-  type VaultType,
 } from '../types';
+import { fmtMonth, num } from '../lib/dates';
 import { localDate } from '../lib/today';
 
 type ArrearsFilter = 'all' | 'delinquent' | 'paid';
@@ -69,22 +68,8 @@ export function Payments() {
   const residencyCatId = idOf('internal_residents');
   const ownerCatId = idOf('building_obligations');
 
-  const [form, setForm] = useState<{
-    unitNumber: string;
-    amount: number;
-    categoryId: string;
-    paymentMethod: PaymentMethod;
-    vault: VaultType;
-    referenceCode: string;
-  }>({
-    unitNumber: '1',
-    amount: 0,
-    categoryId: '',
-    paymentMethod: 'cash',
-    vault: 'cash_drawer',
-    referenceCode: '',
-  });
-  const [receipt, setReceipt] = useState<File | undefined>();
+  /** null = closed; an empty unit asks which unit is paying. */
+  const [collect, setCollect] = useState<null | { unit?: string; fund?: CategoryKey }>(null);
   const [msg, setMsg] = useState('');
   const [lastCreatedTx, setLastCreatedTx] = useState<Transaction | null>(null);
   const [errMsg, setErrMsg] = useState('');
@@ -93,14 +78,6 @@ export function Payments() {
   const [rejectId, setRejectId] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [showAllRequests, setShowAllRequests] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const selectedCatId = form.categoryId || residencyCatId;
-  const isOwnerSelected = selectedCatId === ownerCatId;
-  const selectedUnit = unitRows.find((r) => r.unitNumber === form.unitNumber);
-  const defaultUnitFee = isOwnerSelected ? (selectedUnit?.ownerFee ?? 0) : (selectedUnit?.monthlyFee ?? 0);
-
-  const units = unitRows.map((r) => r.unitNumber);
 
   const visibleRows = arrears.rows.filter((r) => {
     if (filterTab === 'delinquent') return r.cumulativeArrears > 0 || r.monthState === 'unpaid' || r.monthState === 'partial';
@@ -120,7 +97,7 @@ export function Payments() {
     setReminderMsg('');
     try {
       const n = await sendArrearsReminders(buildingId, late);
-      setReminderMsg(`تم إرسال ${n} تذكير ✅`);
+      setReminderMsg(`اتبعت ${num(n)} تذكير`);
     } catch (e) {
       setReminderMsg(`تعذّر الإرسال: ${(e as Error).message}`);
     } finally {
@@ -131,47 +108,6 @@ export function Payments() {
   function handleStartChange(val: string) {
     setBillingStartMonth(buildingId, val);
     bumpStart((n) => n + 1);
-  }
-
-  function quickFillPayment(unitNumber: string, suggestedAmount: number, categoryId: string) {
-    setForm((f) => ({ ...f, unitNumber, amount: suggestedAmount, categoryId }));
-    setMsg('');
-    setErrMsg('');
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setMsg('');
-    setErrMsg('');
-    setLastCreatedTx(null);
-    if (form.referenceCode && hasDuplicateReference(buildingId, form.referenceCode)) {
-      setErrMsg('تنبيه: رقم المرجع مسجّل بالفعل في عملية سابقة. يرجى التحقق من عدم التكرار.');
-      return;
-    }
-    try {
-      const created = await addPayment(
-        {
-          unitNumber: form.unitNumber,
-          amount: form.amount || defaultUnitFee,
-          categoryId: selectedCatId,
-          buildingId,
-          month,
-          userId,
-          paymentMethod: form.paymentMethod,
-          vault: form.vault,
-          referenceCode: form.referenceCode.trim() || undefined,
-        },
-        receipt,
-      );
-      setLastCreatedTx(created);
-      setMsg(`تم تسجيل ${isOwnerSelected ? 'مساهمة ملاك' : 'دفعة إقامة'} وحدة ${form.unitNumber} · إيصال ${created.receiptNumber}`);
-      setForm((f) => ({ ...f, amount: 0, referenceCode: '' }));
-      setReceipt(undefined);
-      (e.target as HTMLFormElement).reset();
-    } catch (err) {
-      setErrMsg(err instanceof Error ? err.message : 'حدث خطأ');
-    }
   }
 
   async function approveRequest(req: PaymentRequest) {
@@ -206,18 +142,27 @@ export function Payments() {
     <section>
       <header className="page-head">
         <div>
-          <h1>المدفوعات والمتأخرات</h1>
+          <h1>التحصيل</h1>
           <p className="page-head-sub">
-            احتساب تراكمي من {arrears.startMonth} إلى {month} ({arrears.monthsCount}{' '}
-            {arrears.monthsCount === 1 ? 'شهر' : 'شهور'}) · فصل متأخرات الإقامة عن التزامات الملاك
+            محسوب من {fmtMonth(arrears.startMonth)} لحد {fmtMonth(month)}
           </p>
         </div>
+        <AdminOnly>
+          <button type="button" className="primary large" onClick={() => setCollect({})}>
+            سجّل تحصيل
+          </button>
+        </AdminOnly>
+      </header>
+
+      <details className="more period">
+        <summary>تغيير الشهر أو بداية الحساب</summary>
         <div className="actions">
           <label>
-            الشهر <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+            الشهر
+            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
           </label>
           <label>
-            بداية الاحتساب
+            بداية الحساب
             <input
               type="month"
               value={startOverride || arrears.startMonth}
@@ -227,38 +172,38 @@ export function Payments() {
           </label>
           {startOverride && (
             <button type="button" className="link" onClick={() => handleStartChange('')}>
-              تلقائي
+              رجّعها تلقائي
             </button>
           )}
         </div>
-      </header>
+      </details>
 
       <SummaryCards
         itemsOverride={[
           {
-            label: `المحصّل في ${month}`,
+            label: `اتحصّل في ${fmtMonth(month, false)}`,
             value: money(arrears.collectedThisMonth),
-            hint: `من أصل ${money(arrears.expectedThisMonth)} (${arrears.collectionRateThisMonth}%)`,
+            hint: `من أصل ${money(arrears.expectedThisMonth)} (${num(arrears.collectionRateThisMonth)}٪)`,
             tone: arrears.collectionRateThisMonth >= 80 ? 'good' : 'warn',
           },
           {
-            label: 'متأخرات الإقامة (الشاغلين)',
+            label: 'متأخر على السكان',
             value: money(arrears.totalResidencyArrears),
-            hint: 'تخص المقيم أو المستأجر',
+            hint: 'الاشتراك الشهري',
             tone: arrears.totalResidencyArrears > 0 ? 'bad' : 'good',
           },
           {
-            label: 'متأخرات العمارة (الملاك)',
+            label: 'متأخر على الملاك',
             value: money(arrears.totalOwnerArrears),
-            hint: 'تشمل الافتتاحي والمطالبات الطارئة',
+            hint: 'مساهمات الصيانة والمبنى',
             tone: arrears.totalOwnerArrears > 0 ? 'warn' : 'good',
           },
           {
-            label: 'طلبات تحويل بانتظار المراجعة',
-            value: `${pendingRequests.length}`,
+            label: 'تحويلات مستنية مراجعة',
+            value: num(pendingRequests.length),
             hint:
               arrears.delinquentUnitsCount > 0
-                ? `${arrears.delinquentUnitsCount} وحدة عليها متأخرات`
+                ? `${num(arrears.delinquentUnitsCount)} وحدة عليها متأخرات`
                 : 'كل الوحدات مسددة بالكامل',
             tone: pendingRequests.length > 0 ? 'warn' : 'good',
           },
@@ -268,7 +213,7 @@ export function Payments() {
       {(pendingRequests.length > 0 || ops.paymentRequests.length > 0) && (
         <div className="panel inline" style={{ marginTop: '1.25rem' }}>
           <div className="section-head" style={{ marginTop: 0 }}>
-            <h3 style={{ margin: 0 }}>تحويلات وإيصالات السكان بانتظار الاعتماد ({pendingRequests.length})</h3>
+            <h3 style={{ margin: 0 }}>تحويلات مستنية موافقتك ({num(pendingRequests.length)})</h3>
             <button type="button" className="link" onClick={() => setShowAllRequests((v) => !v)}>
               {showAllRequests ? 'عرض المعلقة فقط' : `عرض السجل الكامل (${ops.paymentRequests.length})`}
             </button>
@@ -293,9 +238,8 @@ export function Payments() {
                         </span>
                       </div>
                       <p className="num" style={{ margin: '0.2rem 0' }}>
-                        المبلغ: <strong>{money(req.amount)}</strong> · الصندوق:{' '}
-                        {req.fundKey === 'building_obligations' ? 'العمارة والملاك' : 'الإقامة والتشغيل'} · شهر{' '}
-                        <span className="num">{req.month}</span>
+                        <strong className="proof-amount">{money(req.amount)}</strong> ·{' '}
+                        {req.fundKey === 'building_obligations' ? 'مساهمة المالك' : 'الاشتراك الشهري'} · {fmtMonth(req.month)}
                       </p>
                       {req.referenceCode && (
                         <p className="small" style={{ margin: '0.2rem 0' }}>
@@ -317,7 +261,7 @@ export function Payments() {
                         {req.status === 'pending' && (
                           <div className="actions" style={{ marginTop: '0.6rem' }}>
                             <button type="button" className="primary" onClick={() => approveRequest(req)}>
-                              اعتماد وإصدار إيصال QR
+                              موافقة وإصدار إيصال
                             </button>
                             {rejectId === req.id ? (
                               <>
@@ -369,95 +313,20 @@ export function Payments() {
         </div>
       )}
 
-      <AdminOnly>
-        <form ref={formRef} className="panel inline" onSubmit={submit} style={{ marginTop: '1.25rem' }}>
-          <h3 style={{ marginTop: 0 }}>تسجيل دفعة مباشرة وإصدار إيصال QR</h3>
-          <div className="grid4">
-            <label>
-              الوحدة
-              <select value={form.unitNumber} onChange={(e) => setForm({ ...form, unitNumber: e.target.value, amount: 0 })}>
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    وحدة {u}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              نوع الصندوق / الفئة
-              <select value={selectedCatId} onChange={(e) => setForm({ ...form, categoryId: e.target.value, amount: 0 })}>
-                {list.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.key === 'internal_residents' ? 'إقامة وتشغيل (شاغل)' : 'صيانة والتزامات عمارة (مالك)'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              طريقة الدفع
-              <select
-                value={form.paymentMethod}
-                onChange={(e) => {
-                  const m = e.target.value as PaymentMethod;
-                  setForm({ ...form, paymentMethod: m, vault: defaultVaultForMethod(m) });
-                }}
-              >
-                {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((k) => (
-                  <option key={k} value={k}>
-                    {PAYMENT_METHOD_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              الخزينة / الوعاء
-              <select value={form.vault} onChange={(e) => setForm({ ...form, vault: e.target.value as VaultType })}>
-                {(Object.keys(VAULT_LABEL) as VaultType[]).map((k) => (
-                  <option key={k} value={k}>
-                    {VAULT_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              المبلغ (ج.م)
-              <input
-                type="number"
-                min="1"
-                step="0.01"
-                value={form.amount || defaultUnitFee || ''}
-                onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })}
-              />
-            </label>
-            <label>
-              رقم المرجع (اختياري)
-              <input
-                dir="ltr"
-                placeholder="مثال: IP-45201"
-                value={form.referenceCode}
-                onChange={(e) => setForm({ ...form, referenceCode: e.target.value })}
-              />
-            </label>
-            <label>
-              إيصال مرفق (اختياري)
-              <input type="file" accept="image/*,application/pdf" onChange={(e) => setReceipt(e.target.files?.[0])} />
-            </label>
-          </div>
-          <div className="actions">
-            <button className="primary">تسجيل الدفعة وإصدار الإيصال</button>
-            {msg && <span className="ok">{msg}</span>}
-            {lastCreatedTx && (
-              <button type="button" className="quick-pay-btn" onClick={() => setReceiptModalTx(lastCreatedTx)}>
-                عرض إيصال QR
-              </button>
-            )}
-            {errMsg && <span className="error">{errMsg}</span>}
-          </div>
-        </form>
-      </AdminOnly>
+      {(msg || errMsg) && (
+        <div className="notice" role="status">
+          {msg && <span className="ok">{msg}</span>}
+          {errMsg && <span className="error">{errMsg}</span>}
+          {lastCreatedTx && (
+            <button type="button" className="quick-pay-btn" onClick={() => setReceiptModalTx(lastCreatedTx)}>
+              عرض الإيصال
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="section-head">
-        <h3>موقف الوحدات والمتأخرات التراكمية</h3>
+        <h3>الوحدات</h3>
         <div className="tabs" role="tablist" aria-label="تصفية الوحدات">
           <button type="button" className={filterTab === 'all' ? 'active' : ''} onClick={() => setFilterTab('all')}>
             الكل ({arrears.rows.length})
@@ -478,7 +347,7 @@ export function Payments() {
         <AdminOnly>
           <p style={{ margin: '0.5rem 0' }}>
             <button type="button" disabled={reminding} onClick={remindLate}>
-              🔔 إرسال تذكير داخل التطبيق لكل الوحدات المتأخرة ({arrears.rows.filter((r) => r.cumulativeArrears > 0).length})
+              تذكير كل المتأخرين داخل التطبيق ({arrears.rows.filter((r) => r.cumulativeArrears > 0).length})
             </button>{' '}
             {reminderMsg && <span className="muted">{reminderMsg}</span>}
           </p>
@@ -487,26 +356,25 @@ export function Payments() {
 
       {visibleRows.length ? (
         <div className="table-wrap">
-          <table className="units-table">
+          <table className="units-table dues-table">
             <thead>
               <tr>
                 <th>الوحدة</th>
-                <th>التصنيف والإشغال</th>
-                <th className="num">المدفوع ({month})</th>
-                <th className="num">متأخر الإقامة (الشاغل)</th>
-                <th className="num">متأخر العمارة (المالك)</th>
-                <th className="num">الإجمالي المتراكم</th>
+                <th className="num">دفع الشهر ده</th>
+                <th className="num">على الساكن</th>
+                <th className="num">على المالك</th>
+                <th className="num">الإجمالي</th>
                 <th>الحالة</th>
-                <th className="no-print">إجراءات وكشف حساب</th>
+                <th className="no-print">إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {visibleRows.map((r) => {
                 const statusLabel =
                   r.cumulativeArrears === 0 && r.monthState === 'paid'
-                    ? 'مسددة بالكامل'
+                    ? 'خالصة'
                     : r.monthState === 'paid'
-                      ? 'دفع الشهر (عليه متأخر سابق)'
+                      ? 'دفع الشهر وعليه قديم'
                       : r.monthState === 'partial'
                         ? 'مدفوع جزئياً'
                         : r.monthlyFee + r.ownerFee + r.cumulativeArrears === 0
@@ -539,57 +407,43 @@ export function Payments() {
 
                 return (
                   <tr key={r.unitNumber}>
-                    <td className="num">وحدة {r.unitNumber}</td>
-                    <td className="small muted">
-                      {UNIT_TYPE_LABEL[r.unitType]} · {UNIT_OCCUPANCY_LABEL[r.occupancy]}
+                    <td className="c-unit">
+                      <strong>وحدة {r.unitNumber}</strong>
+                      <small>
+                        {UNIT_TYPE_LABEL[r.unitType]} · {UNIT_OCCUPANCY_LABEL[r.occupancy]}
+                      </small>
                     </td>
-                    <td className="num">{r.paidThisMonth ? money(r.paidThisMonth) : '—'}</td>
-                    <td className={`num ${r.residencyArrears > 0 ? 'bad-text' : 'muted'}`}>
+                    <td className="num c-paid">{r.paidThisMonth ? money(r.paidThisMonth) : '—'}</td>
+                    <td className={`num c-res ${r.residencyArrears > 0 ? 'bad-text' : 'muted'}`}>
                       {r.residencyArrears > 0 ? money(r.residencyArrears) : '٠ ج.م'}
                     </td>
-                    <td className={`num ${r.ownerArrears > 0 ? 'warn-text' : 'muted'}`}>
+                    <td className={`num c-own ${r.ownerArrears > 0 ? 'warn-text' : 'muted'}`}>
                       {r.ownerArrears > 0 ? money(r.ownerArrears) : '٠ ج.م'}
                     </td>
-                    <td className={`num ${r.cumulativeArrears > 0 ? 'bad-text' : 'ok'}`}>
+                    <td className={`num c-total ${r.cumulativeArrears > 0 ? 'bad-text' : 'ok'}`}>
                       {r.cumulativeArrears > 0 ? (
                         <>
                           {money(r.cumulativeArrears)}
-                          <span className="muted small">
-                            {' '}
-                            · {r.overdueMonths} {r.overdueMonths === 1 ? 'شهر' : 'شهور'}
-                          </span>
+                          <small>
+                            {num(r.overdueMonths)} {r.overdueMonths === 1 ? 'شهر' : 'شهور'}
+                          </small>
                         </>
                       ) : (
                         '٠ ج.م'
                       )}
                     </td>
-                    <td>
+                    <td className="c-status">
                       <span className={`tag ${statusClass}`}>{statusLabel}</span>
                     </td>
-                    <td className="no-print row-actions">
+                    <td className="no-print row-actions c-actions">
                       <div className="actions">
-                        <button type="button" className="quick-pay-btn" onClick={() => setStatementRow(r)}>
+                        <button type="button" className="link" onClick={() => setStatementRow(r)}>
                           كشف حساب
                         </button>
                         <AdminOnly>
-                          {r.residencyArrears > 0 && (
-                            <button
-                              type="button"
-                              className="quick-pay-btn"
-                              onClick={() => quickFillPayment(r.unitNumber, r.residencyArrears, residencyCatId)}
-                            >
-                              سداد إقامة
-                            </button>
-                          )}
-                          {r.ownerArrears > 0 && (
-                            <button
-                              type="button"
-                              className="quick-pay-btn"
-                              onClick={() => quickFillPayment(r.unitNumber, r.ownerArrears, ownerCatId)}
-                            >
-                              سداد ملاك
-                            </button>
-                          )}
+                          <button type="button" className="quick-pay-btn" onClick={() => setCollect({ unit: r.unitNumber })}>
+                            تحصيل
+                          </button>
                           {r.cumulativeArrears > 0 && (
                             <a className="wa-btn" href={waUrl} target="_blank" rel="noreferrer">
                               تذكير واتساب
@@ -610,8 +464,12 @@ export function Payments() {
         </div>
       )}
 
-      <h3>إيرادات شهر {month}</h3>
+      <h3>اللي اتحصّل في {fmtMonth(month)}</h3>
       <TxTable rows={incomesThisMonth} />
+
+      {collect && (
+        <CollectSheet rows={arrears.rows} month={month} unit={collect.unit} fund={collect.fund} onClose={() => setCollect(null)} />
+      )}
 
       {statementRow && (
         <UnitStatementModal

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AdminOnly } from '../components/Can';
 import { useCategories } from '../hooks';
+import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
 import { addTransaction } from '../services/transactions';
 import {
@@ -152,7 +153,7 @@ export function MaintenancePage() {
     <section>
       <header className="page-head">
         <div>
-          <h1>الصيانة ودليل الخدمات</h1>
+          <h1>الصيانة</h1>
           <p className="page-head-sub">
             بلاغات الأعطال ومتابعة الإصلاح ({openCount} مفتوحة) · دليل الصنايعية وأرقام الطوارئ للعمارة
           </p>
@@ -280,7 +281,7 @@ export function MaintenancePage() {
                         </span>
                       </div>
                       <p className="small muted" style={{ margin: '0.2rem 0' }}>
-                        المُبلّغ: {t.reportedBy} {t.unitNumber ? `(وحدة ${t.unitNumber})` : ''} · {t.createdAt.slice(0, 10)}
+                        المُبلّغ: {t.reportedBy} {t.unitNumber ? `(وحدة ${t.unitNumber})` : ''} · {fmtDay(t.createdAt)}
                         {t.contractorName && ` · الفني/المقاول: ${t.contractorName}`}
                         {t.estimatedCost ? ` · التكلفة: ${money(t.estimatedCost)}` : ''}
                       </p>

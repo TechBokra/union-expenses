@@ -46,7 +46,7 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
       .filter(Boolean)
       .join('\n');
 
-    QRCode.toDataURL(payload, { width: 160, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
+    QRCode.toDataURL(payload, { width: 160, margin: 1, color: { dark: '#12292b', light: '#ffffff' } })
       .then(setQrUrl)
       .catch(() => setQrUrl(''));
   }, [receiptNo, building?.name, tx.unitNumber, tx.amount, tx.date, methodLabel, verifyLink]);

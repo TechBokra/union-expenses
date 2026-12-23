@@ -119,7 +119,7 @@ export function Reports() {
     <section className="report">
       <header className="page-head">
         <div>
-          <h1>التقارير والمراجعة المالية</h1>
+          <h1>التقارير</h1>
           <p className="page-head-sub">تقارير شاملة: عام، سنوي وختامي، مديونيات مجمّعة، خزائن الأموال، وسجل الأحداث</p>
         </div>
         <div className="actions no-print">

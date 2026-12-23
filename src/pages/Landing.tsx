@@ -1,49 +1,28 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { num } from '../lib/dates';
 import heroResidentialImg from '../assets/images/hero_residential_building_1796933957565.jpg';
 
 const SECTION_OF: Record<string, string> = { '/features': 'features', '/how-it-works': 'how', '/about': 'about' };
 const CURRENT_YEAR = new Date().getFullYear();
 
 const FEATURES = [
-  {
-    num: '01',
-    title: 'فصل حقيقي بين صندوق الإقامة وصندوق الملاك',
-    text: 'فصل تلقائي بين مصروفات التشغيل اليومي (على الساكن أو المستأجر) ومصروفات الأصول والترميم (على المالك)، مع تصنيف الشقق والمحلات وحالة الإشغال.',
-    featured: true,
-  },
-  {
-    num: '02',
-    title: 'مجاني لعمارة واحدة + بدون إجبار على تحميل تطبيق',
-    text: 'يعمل فوراً من المتصفح على الجوال والكمبيوتر، مع رابط كشف حساب وسداد سريع للوحدة عبر واتساب دون اشتراكات شهرية أو رسوم SMS.',
-  },
-  {
-    num: '03',
-    title: 'إثبات تحويل إنستاباي وإيصالات QR رقمية',
-    text: 'يرفق الساكن صورة التحويل لاعتمادها من أمين الصندوق، ويصدر تلقائياً إيصال مرقّم برمز تحقق QR مع تتبع الخزينة النقدية والحساب البنكي.',
-  },
-  {
-    num: '04',
-    title: 'أرصدة افتتاحية وكشف حساب تفصيلي لكل وحدة',
-    text: 'ابدأ الانتقال من دفاتر الورق أو الإكسل خلال دقائق بإدخال الأرصدة الافتتاحية للخزينة والوحدات، وشارك كشف الحساب PDF أو واتساب.',
-  },
-  {
-    num: '05',
-    title: 'بلاغات الصيانة ودليل الصنايعية والطوارئ',
-    text: 'يرفع السكان بلاغات الأعطال بالصور لمتابعة الإصلاح وترحيل تكلفتها كمصروف، مع دليل مشترك لفنيي العمارة وأرقام الطوارئ.',
-  },
-  {
-    num: '06',
-    title: 'مجلس إدارة، 3 مراجعي حسابات، وسجل أحداث',
-    text: 'توثيق محاضر الجمعية العمومية والتصويت الإلكتروني، وتعيين حتى 3 مراجعي حسابات للاطلاع فقط، وسجل أحداث غير قابل للتعديل.',
-  },
+  { title: 'كل واحد عارف عليه كام', text: 'كل ساكن بيشوف اشتراكه والمتأخر عليه وإيصالاته من موبايله، من غير ما يسأل حد.' },
+  { title: 'الدفع بإنستاباي وصورة', text: 'الساكن بيحوّل ويبعت صورة التحويل، والإدارة توافق عليها فيطلع إيصال مرقّم برمز QR.' },
+  { title: 'الساكن غير صاحب الشقة', text: 'مصروفات التشغيل على الساكن، وصيانة المبنى على المالك، وكل حساب لوحده.' },
+  { title: 'تذكير على واتساب', text: 'رسالة جاهزة لكل وحدة متأخرة فيها المبلغ ورابط كشف الحساب.' },
+  { title: 'بلاغات الصيانة', text: 'السكان بيبلغوا عن العطل بصورة، والإدارة بتتابع لحد ما يتصلح وتسجل تكلفته.' },
+  { title: 'تقارير وقرارات موثقة', text: 'تقرير شهري وحساب ختامي ومحاضر وتصويت، ومراجعين حسابات يطّلعوا على كل حاجة.' },
 ];
 
 const STEPS = [
-  'يؤسس أمين الصندوق بيانات العمارة، ويدخل الأرصدة الافتتاحية، ويحدد اشتراك الإقامة ومساهمة الملاك لكل شقة أو محل تجاري.',
-  'تُرسل تذكيرات الواتساب المفصّلة مع رابط كشف الحساب وبيانات إنستاباي، أو يدخل السكان بكود دعوة خاص للوحدة.',
-  'يرسل الساكن صورة التحويل أو بلاغ الصيانة، وتصدر الإدارة إيصالات QR الرقمية والتقارير السنوية والحساب الختامي بضغطة زر.',
+  'الإدارة تسجل العمارة وتكتب اشتراك كل شقة أو محل، وتقدر تجيبهم من ملف Excel.',
+  'كل ساكن يوصله كود دعوة خاص بيه، فيدخل ويشوف حساب وحدته.',
+  'الساكن يدفع ويبعت الصورة، والإدارة توافق، والرصيد والتقارير يتحدّثوا لوحدهم.',
 ];
+
+/** Made-up building for the picture in the header; labelled as an example. */
+const SAMPLE = ['paid', 'paid', 'unpaid', 'paid', 'paid', 'partial', 'paid', 'unpaid'] as const;
 
 export function PublicHeader() {
   return (
@@ -53,7 +32,7 @@ export function PublicHeader() {
       </Link>
       <nav aria-label="التنقل العام">
         <Link to="/features">المميزات</Link>
-        <Link to="/how-it-works">آلية العمل</Link>
+        <Link to="/how-it-works">بتشتغل إزاي؟</Link>
         <Link to="/pricing">الباقات</Link>
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/about">عن تيك بكرة</Link>
@@ -96,32 +75,39 @@ export function Landing() {
       <PublicHeader />
       <section className="pub-hero">
         <div className="pub-hero-copy">
-          <span className="pub-kicker">مجاني لعمارة واحدة · باقات للشركات ومديري أكتر من عمارة</span>
-          <h1>حسابات عمارتك واضحة بين الساكن والمالك</h1>
-          <p>
-            منصة عربية منضبطة لإدارة اتحاد الشاغلين تعمل مباشرة من المتصفح: تفصل صندوق الإقامة عن صندوق الملاك، تصدر إيصالات
-            QR وتنبيهات واتساب مجانية، وتقدّم كشوف حساب وتقارير ختامية وسجل أحداث كامل للشفافية.
-          </p>
-          <div className="pub-cta">
-            <Link to="/login" className="btn-primary big">
-              دخول السكان
+          <h1>حساب عمارتك واضح لكل السكان</h1>
+          <p>مين دفع ومين لسه، والفلوس راحت فين. من الموبايل، ومجاني لعمارة واحدة.</p>
+          <div className="doors">
+            <Link to="/login">
+              <strong>أنا ساكن أو مالك</strong>
+              <span>أشوف عليّا كام وأدفع</span>
             </Link>
-            <Link to="/how-it-works" className="btn-ghost big">
-              كيف يعمل النظام؟
+            <Link to="/admin">
+              <strong>أنا من الإدارة</strong>
+              <span>أدير العمارة أو أسجل واحدة</span>
             </Link>
           </div>
         </div>
         <div className="pub-hero-media">
-          <img src={heroResidentialImg} alt="عمارة سكنية حديثة" referrerPolicy="no-referrer" />
+          <img src={heroResidentialImg} alt="عمارة سكنية" referrerPolicy="no-referrer" />
+          <div className="pub-sample">
+            <p>مثال: الشباك المنوّر دفع</p>
+            <div className="windows" aria-hidden>
+              {SAMPLE.map((st, i) => (
+                <div key={i} className={`window ${st}`}>
+                  <b>{i + 1}</b>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
       <section id="features" className="pub-section">
-        <h2>لماذا تختار عمارتك منصة اتحاد الشاغلين؟</h2>
+        <h2>إيه اللي هيتغير في عمارتك</h2>
         <div className="pub-grid">
           {FEATURES.map((f) => (
-            <div key={f.title} className={`pub-card ${f.featured ? 'featured' : ''}`}>
-              <span className="pub-num">{f.num}</span>
+            <div key={f.title} className="pub-card">
               <h3>{f.title}</h3>
               <p>{f.text}</p>
             </div>
@@ -130,11 +116,11 @@ export function Landing() {
       </section>
 
       <section id="how" className="pub-section alt">
-        <h2>آلية العمل في ثلاث خطوات</h2>
+        <h2>بتشتغل إزاي؟</h2>
         <ol className="pub-steps">
           {STEPS.map((s, i) => (
             <li key={i}>
-              <span>0{i + 1}</span>
+              <span>{num(i + 1)}</span>
               <p>{s}</p>
             </li>
           ))}

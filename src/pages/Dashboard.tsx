@@ -1,22 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { CollectSheet } from '../components/CollectSheet';
 import { SetupChecklist } from '../components/SetupChecklist';
+import { Sheet } from '../components/Sheet';
 import { SummaryCards } from '../components/SummaryCards';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
+import { UnitWindows } from '../components/UnitWindows';
 import { api, mutate, useQuery } from '../data';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
+import { fmtDay, fmtMonth, num } from '../lib/dates';
+import { localDate, useToday } from '../lib/today';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
 import { summarize, summarizeByFund, summarizeByVault } from '../services/reports';
 import { appendAuditLog, useBuildingOps } from '../services/unionOps';
-import { useSession } from '../store/session';
+import { useIsAdmin, useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
-import { useToday } from '../lib/today';
 
+/** Admin home: the daily jobs first, then what needs attention, then who paid, then the money. */
 export function Dashboard() {
   const { buildingId, name: actorName } = useSession();
+  const isAdmin = useIsAdmin();
   const building = useBuilding();
   const units = useUnits();
   const { list: categories } = useCategories();
@@ -24,7 +30,7 @@ export function Dashboard() {
   const ops = useBuildingOps(buildingId);
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
   const { month } = useToday();
-  const thisMonth = all.filter((t) => t.date.startsWith(month));
+  const thisMonth = summarize(all.filter((t) => t.date.startsWith(month)));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   const arrears = computeUnitArrears({
@@ -37,22 +43,39 @@ export function Dashboard() {
   });
   const funds = summarizeByFund(all, categories, ops.financeConfig);
   const vaults = summarizeByVault(all, ops.txMeta, ops.financeConfig);
+  const total = summarize(all, ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance);
+
   const pendingReqs = ops.paymentRequests.filter((r) => r.status === 'pending').length;
   const openTickets = ops.maintenanceTickets.filter((t) => t.status !== 'resolved').length;
-  const totalSummary = summarize(
-    all,
-    ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance,
-  );
+  const unpaidBills = all.filter((t) => t.type === 'expense' && t.status === 'Unpaid');
+  const todo = [
+    pendingReqs > 0 && { to: '/payments', count: pendingReqs, text: 'تحويل من السكان مستني موافقتك' },
+    openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'بلاغ صيانة مفتوح' },
+    unpaidBills.length > 0 && {
+      to: '/transactions',
+      count: unpaidBills.length,
+      text: `مصروف لسه ما اتدفعش (${money(total.unpaid)})`,
+    },
+  ].filter((x) => !!x);
 
   useEffect(() => {
     if (announcements.length) localStorage.setItem(`ann-seen-${buildingId}`, announcements[0].date);
   }, [announcements, buildingId]);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
+  const [collect, setCollect] = useState<null | { unit?: string }>(null);
+  const [announcing, setAnnouncing] = useState(false);
   const [ann, setAnn] = useState({ title: '', body: '' });
+  const [annErr, setAnnErr] = useState('');
 
-  async function postAnnouncement() {
+  async function postAnnouncement(e: FormEvent) {
+    e.preventDefault();
     if (!ann.title.trim()) return;
-    await mutate(() => api.addAnnouncement({ buildingId, ...ann, date: new Date().toISOString().slice(0, 10) }));
+    setAnnErr('');
+    try {
+      await mutate(() => api.addAnnouncement({ buildingId, ...ann, date: localDate() }));
+    } catch (x) {
+      return setAnnErr(x instanceof Error ? x.message : 'تعذّر النشر');
+    }
     appendAuditLog(buildingId, {
       actorName: actorName || 'مدير الاتحاد',
       actorRole: 'مدير الاتحاد',
@@ -61,179 +84,194 @@ export function Dashboard() {
       details: ann.body.slice(0, 80),
     });
     setAnn({ title: '', body: '' });
+    setAnnouncing(false);
   }
 
   return (
     <section>
       <header className="page-head">
         <div>
-          <h1>لوحة الإدارة</h1>
-          <p className="page-head-sub">
-            {building?.name ?? 'العمارة'} · شهر {month}
-            {pendingReqs > 0 && (
-              <>
-                {' '}
-                · <Link to="/payments" className="warn-text">{pendingReqs} تحويل بانتظار الاعتماد</Link>
-              </>
-            )}
-            {openTickets > 0 && (
-              <>
-                {' '}
-                · <Link to="/maintenance">{openTickets} بلاغ صيانة مفتوح</Link>
-              </>
-            )}
-          </p>
+          <h1>{building?.name ?? 'العمارة'}</h1>
+          <p className="page-head-sub">{fmtMonth(month)}</p>
         </div>
-        <AdminOnly>
-          <div className="actions">
-            <button className="primary" onClick={() => setAdding('expense')}>
-              + مصروف جديد
-            </button>
-            <button onClick={() => setAdding('income')}>+ إيراد جديد</button>
-          </div>
-        </AdminOnly>
       </header>
 
       <AdminOnly>
-        <SetupChecklist onAddIncome={() => setAdding('income')} />
+        <div className="quick">
+          <button type="button" className="primary" onClick={() => setCollect({})}>
+            <strong>تحصيل</strong>
+            <span>وحدة دفعت اشتراكها</span>
+          </button>
+          <button type="button" onClick={() => setAdding('expense')}>
+            <strong>مصروف</strong>
+            <span>فاتورة أو أجر</span>
+          </button>
+          <button type="button" onClick={() => setAnnouncing(true)}>
+            <strong>إعلان</strong>
+            <span>رسالة لكل السكان</span>
+          </button>
+          <button type="button" onClick={() => setAdding('income')}>
+            <strong>إيراد تاني</strong>
+            <span>غير الاشتراكات</span>
+          </button>
+        </div>
+        <SetupChecklist onAddIncome={() => setCollect({})} />
       </AdminOnly>
 
-      <div className="section-head">
-        <h3>ملخص هذا الشهر ({month})</h3>
-        <Link to="/payments" className="small">
-          متابعة التحصيل ({arrears.collectionRateThisMonth}%) ←
-        </Link>
-      </div>
-      <SummaryCards s={summarize(thisMonth)} />
+      {todo.length > 0 && (
+        <ul className="todo">
+          {todo.map((t) => (
+            <li key={t.to}>
+              <Link to={t.to}>
+                <b>{num(t.count)}</b>
+                <span>{t.text}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <div className="section-head">
-        <h3>أرصدة الصندوقين المستقلين (شاملة الافتتاحي)</h3>
-        <Link to="/building" className="small">
-          الأرصدة الافتتاحية وتوزيع العمارة ←
-        </Link>
-      </div>
-      <div className="two-col even" style={{ marginBottom: '0.5rem' }}>
-        <div className="panel">
-          <div className="section-head" style={{ margin: '0 0 0.5rem' }}>
-            <h4 style={{ margin: 0 }}>صندوق الإقامة والتشغيل اليومي</h4>
-            <span className="muted small">على الشاغل الفعلي</span>
+      <div className="facade">
+        <div className="facade-info">
+          <h2>تحصيل {fmtMonth(month, false)}</h2>
+          <strong className="big-money">{money(arrears.collectedThisMonth)}</strong>
+          <span>من {money(arrears.expectedThisMonth)}</span>
+          <div
+            className="bar"
+            role="progressbar"
+            aria-label="نسبة التحصيل"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={arrears.collectionRateThisMonth}
+          >
+            <i style={{ width: `${arrears.collectionRateThisMonth}%` }} />
           </div>
-          <p className="muted small">رواتب، نظافة، كهرباء ومياه السلم، تشغيل يومي</p>
-          <p style={{ marginTop: '0.6rem' }}>
-            الرصيد الصافي:{' '}
-            <strong className={`num ${funds.residency.balance < 0 ? 'bad-text' : 'ok'}`}>
-              {money(funds.residency.balance)}
-            </strong>
-          </p>
-          <p className="small muted num">
-            افتتاحي: {money(funds.residency.opening)} · إيرادات: {money(funds.residency.income)} · مصروفات:{' '}
-            {money(funds.residency.expense)}
-            {arrears.totalResidencyArrears > 0 && (
-              <span className="bad-text"> · متأخرات وحدات: {money(arrears.totalResidencyArrears)}</span>
-            )}
-          </p>
+          {arrears.totalCumulativeArrears > 0 ? (
+            <p>
+              إجمالي المتأخر {money(arrears.totalCumulativeArrears)} على {num(arrears.delinquentUnitsCount)} وحدة.{' '}
+              <Link to="/payments">افتح التحصيل</Link>
+            </p>
+          ) : (
+            units.length > 0 && <p>مفيش متأخرات على أي وحدة.</p>
+          )}
         </div>
-        <div className="panel">
-          <div className="section-head" style={{ margin: '0 0 0.5rem' }}>
-            <h4 style={{ margin: 0 }}>صندوق العمارة والأصول</h4>
-            <span className="muted small">على صاحب العقار</span>
-          </div>
-          <p className="muted small">صيانة المصعد، عزل وترميم، تجديد شبكات، وديعة الملاك</p>
-          <p style={{ marginTop: '0.6rem' }}>
-            الرصيد الصافي:{' '}
-            <strong className={`num ${funds.building.balance < 0 ? 'bad-text' : 'ok'}`}>
-              {money(funds.building.balance)}
-            </strong>
+        <div>
+          <p className="facade-hint">
+            الشباك المنوّر معناه إن الوحدة خالصة.{isAdmin && ' دوس على أي شباك عشان تحصّل منه.'}
           </p>
-          <p className="small muted num">
-            افتتاحي: {money(funds.building.opening)} · إيرادات: {money(funds.building.income)} · مصروفات:{' '}
-            {money(funds.building.expense)}
-            {arrears.totalOwnerArrears > 0 && (
-              <span className="bad-text"> · متأخرات ملاك: {money(arrears.totalOwnerArrears)}</span>
-            )}
-          </p>
+          <UnitWindows rows={arrears.rows} onPick={isAdmin ? (unit) => setCollect({ unit }) : undefined} />
         </div>
       </div>
 
       <div className="section-head">
-        <h3>الموقف المالي والسيولة بالأوعية</h3>
+        <h3>فلوس العمارة</h3>
         <Link to="/reports" className="small">
-          التقارير السنوية وسجل الأحداث ←
+          التقارير
         </Link>
       </div>
       <SummaryCards
         itemsOverride={[
           {
-            label: 'الرصيد الكلي للصندوقين',
-            value: money(totalSummary.balance),
-            hint: `خزينة ${money(vaults[0].balance)} · بنكي/إنستاباي ${money(vaults[1].balance)}`,
-            tone: totalSummary.balance < 0 ? 'bad' : 'good',
+            label: 'الرصيد الموجود',
+            value: money(total.balance),
+            hint: `كاش ${money(vaults[0].balance)} · بنك ${money(vaults[1].balance)}`,
+            tone: total.balance < 0 ? 'bad' : 'good',
           },
-          {
-            label: VAULT_LABEL.emergency_reserve,
-            value: money(vaults[2].balance),
-            hint: 'مخصص الطوارئ والأصول',
-          },
-          {
-            label: 'إجمالي المتأخرات التراكمية',
-            value: money(arrears.totalCumulativeArrears),
-            hint:
-              arrears.delinquentUnitsCount > 0
-                ? `إقامة ${money(arrears.totalResidencyArrears)} · ملاك ${money(arrears.totalOwnerArrears)}`
-                : 'كل الوحدات مسددة بالكامل',
-            tone: arrears.totalCumulativeArrears > 0 ? 'bad' : 'good',
-          },
-          {
-            label: 'تحصيل الشهر الحالي',
-            value: `${arrears.paidThisMonthCount} / ${units.length} وحدة`,
-            hint: `${money(arrears.collectedThisMonth)} من أصل ${money(arrears.expectedThisMonth)}`,
-            tone: arrears.collectionRateThisMonth >= 80 ? 'good' : 'warn',
-          },
+          { label: `دخل في ${fmtMonth(month, false)}`, value: money(thisMonth.income) },
+          { label: `اتصرف في ${fmtMonth(month, false)}`, value: money(thisMonth.expense) },
+          { label: VAULT_LABEL.emergency_reserve, value: money(vaults[2].balance) },
         ]}
       />
+      <details className="more panel">
+        <summary>الرصيد مقسوم: السكان وأصحاب الشقق</summary>
+        <div className="two-col even">
+          {(
+            [
+              ['صندوق السكان', 'رواتب ونظافة وكهرباء السلم', funds.residency, arrears.totalResidencyArrears],
+              ['صندوق أصحاب الشقق', 'المصعد والترميم وصيانة المبنى', funds.building, arrears.totalOwnerArrears],
+            ] as const
+          ).map(([title, hint, f, late]) => (
+            <div key={title}>
+              <h4>{title}</h4>
+              <p className="muted small">{hint}</p>
+              <dl className="figures">
+                <div>
+                  <dt>رصيد البداية</dt>
+                  <dd>{money(f.opening)}</dd>
+                </div>
+                <div>
+                  <dt>دخل</dt>
+                  <dd>{money(f.income)}</dd>
+                </div>
+                <div>
+                  <dt>اتصرف</dt>
+                  <dd>{money(f.expense)}</dd>
+                </div>
+                <div>
+                  <dt>الرصيد</dt>
+                  <dd className={f.balance < 0 ? 'bad-text' : 'ok'}>{money(f.balance)}</dd>
+                </div>
+                <div>
+                  <dt>متأخر لم يُحصّل</dt>
+                  <dd>{money(late)}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+      </details>
 
-      <div className="two-col">
-        <div>
-          <div className="section-head">
-            <h3>آخر المعاملات</h3>
-            <Link to="/transactions" className="small">
-              عرض الكل ←
-            </Link>
-          </div>
-          <TxTable rows={recent} />
-        </div>
-        <div>
-          <div className="section-head">
-            <h3>الإعلانات</h3>
-            <Link to="/notifications" className="small">
-              المحاضر والتصويت ←
-            </Link>
-          </div>
-          <div className="panel">
-            <AdminOnly>
-              <div className="ann-form">
-                <input placeholder="عنوان الإعلان" value={ann.title} onChange={(e) => setAnn({ ...ann, title: e.target.value })} />
-                <textarea placeholder="التفاصيل للسكان..." value={ann.body} onChange={(e) => setAnn({ ...ann, body: e.target.value })} />
-                <button onClick={postAnnouncement}>نشر الإعلان</button>
-              </div>
-            </AdminOnly>
-            {announcements.map((a) => (
-              <article key={a.id} className="announcement">
-                <strong>{a.title}</strong>
-                <span className="muted small"> · {a.date}</span>
-                <p>{a.body}</p>
-                <AdminOnly>
-                  <button className="link danger" onClick={() => mutate(() => api.deleteAnnouncement(a.id))}>
-                    حذف
-                  </button>
-                </AdminOnly>
-              </article>
-            ))}
-            {!announcements.length && <p className="muted">لا توجد إعلانات منشورة حالياً.</p>}
-          </div>
-        </div>
+      <div className="section-head">
+        <h3>آخر المعاملات</h3>
+        <Link to="/transactions" className="small">
+          عرض الكل
+        </Link>
       </div>
+      <TxTable rows={recent} />
+
+      <div className="section-head">
+        <h3>الإعلانات</h3>
+        <Link to="/notifications" className="small">
+          المحاضر والتصويت
+        </Link>
+      </div>
+      {announcements.map((a) => (
+        <article key={a.id} className="announcement">
+          <strong>{a.title}</strong>
+          <span className="muted small"> · {fmtDay(a.date)}</span>
+          <p>{a.body}</p>
+          <AdminOnly>
+            <button
+              className="link danger"
+              onClick={() => confirm(`حذف إعلان «${a.title}»؟`) && mutate(() => api.deleteAnnouncement(a.id))}
+            >
+              حذف
+            </button>
+          </AdminOnly>
+        </article>
+      ))}
+      {!announcements.length && <p className="muted">مفيش إعلانات منشورة.</p>}
+
       {adding && <TxForm defaultType={adding} onClose={() => setAdding(null)} />}
+      {collect && (
+        <CollectSheet rows={arrears.rows} month={month} unit={collect.unit} onClose={() => setCollect(null)} />
+      )}
+      {announcing && (
+        <Sheet title="إعلان للسكان" onClose={() => setAnnouncing(false)}>
+          <form className="stack" onSubmit={postAnnouncement}>
+            <label>
+              العنوان
+              <input required autoFocus value={ann.title} onChange={(e) => setAnn({ ...ann, title: e.target.value })} />
+            </label>
+            <label>
+              التفاصيل
+              <textarea rows={4} value={ann.body} onChange={(e) => setAnn({ ...ann, body: e.target.value })} />
+            </label>
+            {annErr && <p className="error" role="alert">{annErr}</p>}
+            <button className="primary large">نشر لكل السكان</button>
+          </form>
+        </Sheet>
+      )}
     </section>
   );
 }
