@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useContent } from '../services/siteContent';
 import { PublicFooter, PublicHeader } from './Landing';
 
@@ -18,6 +19,9 @@ export function Policy() {
             </ul>
           </div>
         ))}
+        <p>
+          <Link to="/delete-account">إزاي تحذف حسابك</Link>
+        </p>
       </section>
       <PublicFooter />
     </div>

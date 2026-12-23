@@ -1078,6 +1078,9 @@ a.button { text-decoration: none; }
 .place-list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.8rem 0; border-top: 1px solid var(--line); }
 .place-list small { display: block; color: var(--muted); }
 .place-list small.warn-text { color: var(--warn); font-weight: 600; }
+.place-list li > .actions { flex-shrink: 0; }
+.usage-list { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 0.35rem 1.5rem; margin: 0; }
+.usage-list dd { margin: 0; font-weight: 700; }
 .photo-empty { display: grid; place-items: center; text-align: center; aspect-ratio: 3 / 2; margin: 0; padding: 1rem; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--muted); }
 @media (max-width: 640px) {
   .site-admin-head { flex-wrap: wrap; gap: 0.5rem 0.75rem; }

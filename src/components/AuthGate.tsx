@@ -3,8 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { invalidate } from '../data';
-import { supabase } from '../data/supabase';
+import { ACCOUNT_BLOCKED, supabase } from '../data/supabase';
 import { createBuilding, createCompound } from '../services/compounds';
+import { AccountRequests } from './AccountRequests';
 import { AreaPicker } from './AreaPicker';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -12,10 +13,10 @@ import type { OccupantType, Role } from '../types';
 
 /**
  * Supabase auth state shared by the whole app.
- * status: loading → out (signed out) | none (signed in, no building) | ready | offline (couldn't reach the server, so we don't know yet).
+ * status: loading → out (signed out) | none (signed in, no building) | ready | blocked (suspended or deleted by the site's staff) | offline (couldn't reach the server, so we don't know yet).
  * Local mode is always "ready".
  */
-type Status = 'loading' | 'out' | 'none' | 'ready' | 'offline';
+type Status = 'loading' | 'out' | 'none' | 'ready' | 'blocked' | 'offline';
 export const useAuth = create<{ status: Status; session: Session | null; managesCompound: boolean }>(() => ({
   status: supabase ? 'loading' : 'ready',
   session: null,
@@ -71,6 +72,7 @@ async function loadProfile(s: Session): Promise<void> {
     supabase!.from('membership_units').select('building_id, unit_number, occupant_type').eq('user_id', s.user.id).order('created_at'),
     supabase!.from('compound_admins').select('compound_id').eq('user_id', s.user.id).limit(1),
   ]);
+  if (useAuth.getState().status === 'blocked') return;
   if (error || unitsError || managedError) return setUnreachable(s);
   const managesCompound = !!managed?.length;
   if (!mems?.length) {
@@ -145,7 +147,12 @@ export function AuthSync() {
       if (event === 'INITIAL_SESSION' && !s) return; // getSession above tells signed out from unreachable
       apply(s);
     });
-    return () => data.subscription.unsubscribe();
+    const onBlocked = () => useAuth.setState({ status: 'blocked' });
+    window.addEventListener(ACCOUNT_BLOCKED, onBlocked);
+    return () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener(ACCOUNT_BLOCKED, onBlocked);
+    };
   }, []);
   return null;
 }
@@ -271,6 +278,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
         ) : (
           <>
             <Link to="/account">حسابي</Link>
+            <AccountRequests />
             <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
               تسجيل الخروج
             </button>

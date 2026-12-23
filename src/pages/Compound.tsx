@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AccountRequests } from '../components/AccountRequests';
 import { AreaPicker } from '../components/AreaPicker';
 import { refreshMemberships } from '../components/AuthGate';
 import { invalidate, useQuery } from '../data';
@@ -146,6 +147,7 @@ export function CompoundOnly() {
         <strong>اتحاد الشاغلين</strong>
         <div className="actions">
           <Link to="/account">حسابي</Link>
+          <AccountRequests />
           <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
             تسجيل الخروج
           </button>

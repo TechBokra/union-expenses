@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { AccountBlocked } from '../components/AccountBlocked';
+import { AccountRequests } from '../components/AccountRequests';
 import { Unreachable, useAuth } from '../components/AuthGate';
 import { InstallButton } from '../components/InstallButton';
 import { supabase } from '../data/supabase';
@@ -11,6 +13,7 @@ export function Account() {
   if (!supabase) return <Navigate to="/" replace />;
   if (status === 'offline') return <Unreachable />;
   if (status === 'loading') return <p className="center">جارٍ التحميل...</p>;
+  if (status === 'blocked') return <AccountBlocked />;
   if (!session) return <Navigate to="/login" replace />;
   return (
     <Shell>
@@ -19,11 +22,12 @@ export function Account() {
         <bdi>{session.user.email}</bdi>
       </p>
       <PasswordForm email={session.user.email ?? ''} />
-      <p>
+      <div className="actions">
         <InstallButton />
-      </p>
+        <AccountRequests start="cancel" label="حذف حسابي" />
+      </div>
       <p className="muted small">
-        <Link to="/">رجوع</Link> · <Link to="/policy">سياسة الاستخدام والخصوصية</Link>
+        <Link to="/">رجوع</Link> · <Link to="/policy">سياسة الاستخدام والخصوصية</Link> · <Link to="/delete-account">إيه اللي بيتمسح؟</Link>
       </p>
     </Shell>
   );
