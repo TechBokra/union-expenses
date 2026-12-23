@@ -186,6 +186,9 @@ export function BuildingPage() {
                 العمارة تظهر في البحث العام (الاسم والحي بس)
               </label>
             )}
+            {draft.staffHidden && (
+              <p className="muted small">إدارة الموقع مخفية العمارة من البحث العام. الدخول والحسابات شغالين عادي. لو شايف إن ده غلط ابعت من «ملاحظاتك».</p>
+            )}
             <div className="actions">
               <button className="primary" onClick={save}>
                 حفظ بيانات المبنى

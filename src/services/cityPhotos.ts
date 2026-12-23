@@ -5,9 +5,10 @@ import newKorba from '../assets/images/city/new-korba.jpg';
 import tivoli from '../assets/images/city/tivoli.jpg';
 import { supabase } from '../data/supabase';
 
-export type PhotoSlot = 'hero' | 'photo1' | 'photo2' | 'photo3';
+export type PhotoSlot = 'hero' | 'photo1' | 'photo2' | 'photo3' | 'photo4' | 'photo5' | 'photo6';
 export interface CityPhoto {
   slot: PhotoSlot;
+  /** Empty for an extra place that has no picture yet. */
   url: string;
   caption: string;
   hidden: boolean;
@@ -19,12 +20,18 @@ export const PHOTO_SLOT_LABEL: Record<PhotoSlot, string> = {
   photo1: 'صورة 1',
   photo2: 'صورة 2',
   photo3: 'صورة 3',
+  photo4: 'صورة 4',
+  photo5: 'صورة 5',
+  photo6: 'صورة 6',
 };
 const DEFAULTS: CityPhoto[] = [
   { slot: 'hero', url: gate, caption: 'بوابة 1، هليوبوليس الجديدة', hidden: false },
   { slot: 'photo1', url: newKorba, caption: 'الكوربة الجديدة', hidden: false },
   { slot: 'photo2', url: tivoli, caption: 'تيفولي', hidden: false },
   { slot: 'photo3', url: korbenta, caption: 'كوربنتا', hidden: false },
+  { slot: 'photo4', url: '', caption: '', hidden: false },
+  { slot: 'photo5', url: '', caption: '', hidden: false },
+  { slot: 'photo6', url: '', caption: '', hidden: false },
 ];
 
 interface Row {

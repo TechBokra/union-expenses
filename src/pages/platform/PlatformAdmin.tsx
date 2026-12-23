@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../components/AuthGate';
+import { CityPhotosEditor } from '../../components/CityPhotosEditor';
+import { supabase } from '../../data/supabase';
+import { Shell, signIn } from '../Login';
+import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
+import { BuildingCap, FeedbackInbox } from './Inbox';
+import { OverviewTab, PlacesTab } from './Places';
+
+const TABS = [
+  ['overview', 'نظرة عامة'],
+  ['home', 'الصفحة الرئيسية'],
+  ['photos', 'الصور'],
+  ['city', 'الأحياء والكمبوندات'],
+  ['policy', 'سياسة الاستخدام'],
+  ['contact', 'التواصل'],
+  ['places', 'العمارات المسجلة'],
+  ['inbox', 'الملاحظات والحسابات'],
+] as const;
+const LEAVE = 'فيه تعديل لسه متحفظش. تسيبه وتكمل؟';
+
+/** The site's own admin area, above buildings and compounds, so it needs no building to open. Site staff only. */
+export function PlatformAdmin() {
+  const status = useAuth((s) => s.status);
+  const uid = useAuth((s) => s.session?.user.id);
+  const [access, setAccess] = useState<{ uid: string; ok: boolean; failed?: boolean } | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    let alive = true;
+    supabase!.rpc('is_platform_admin').then(({ data, error }) => alive && setAccess({ uid, ok: !!data, failed: !!error }));
+    return () => {
+      alive = false;
+    };
+  }, [uid]);
+
+  if (!supabase) return <Navigate to="/" replace />;
+  if (status === 'out') return <StaffLogin />;
+  if (status === 'loading' || access?.uid !== uid) return <p className="center">جارٍ التحميل...</p>;
+  if (access?.failed) return <p className="center error">تعذّر الاتصال. اتأكد من الإنترنت وافتح الصفحة تاني.</p>;
+  if (!access?.ok)
+    return (
+      <Shell admin>
+        <h2>إدارة الموقع</h2>
+        <p>الصفحة دي لفريق الموقع بس، والحساب ده مش منهم.</p>
+        <Link to="/" className="btn-primary">
+          الرجوع لحسابي
+        </Link>
+        <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+          الدخول بحساب تاني
+        </button>
+      </Shell>
+    );
+  return <Panel />;
+}
+
+function Panel() {
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find(([k]) => k === params.get('tab'))?.[0] ?? 'overview';
+  const [dirty, setDirty] = useState(false);
+  const onDirty = useCallback((d: boolean) => setDirty(d), []);
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
+  const mayLeave = () => !dirty || confirm(LEAVE);
+
+  return (
+    <div className="site-admin">
+      <header className="site-admin-head">
+        <img src="/logo.svg" alt="" />
+        <div>
+          <h1>إدارة الموقع</h1>
+          <p>الموقع نفسه: الكلام والصور والأحياء. بتظهر لفريق الموقع بس.</p>
+        </div>
+        <Link to="/" onClick={(e) => !mayLeave() && e.preventDefault()}>
+          الرجوع لحسابي
+        </Link>
+      </header>
+      <nav className="site-tabs" aria-label="أقسام إدارة الموقع">
+        {TABS.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-current={tab === k ? 'page' : undefined}
+            onClick={() => {
+              if (k === tab || !mayLeave()) return;
+              setParams({ tab: k });
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {tab === 'overview' && <OverviewTab />}
+        {tab === 'home' && <HomeEditor onDirty={onDirty} />}
+        {tab === 'photos' && <CityPhotosEditor />}
+        {tab === 'city' && <CityEditor onDirty={onDirty} />}
+        {tab === 'policy' && <PolicyEditor onDirty={onDirty} />}
+        {tab === 'contact' && <ContactEditor onDirty={onDirty} />}
+        {tab === 'places' && <PlacesTab />}
+        {tab === 'inbox' && (
+          <>
+            <FeedbackInbox />
+            <BuildingCap />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function StaffLogin() {
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg((await signIn(form.email, form.password)) ?? '');
+    setBusy(false);
+  }
+  return (
+    <Shell admin>
+      <h2>دخول إدارة الموقع</h2>
+      <p className="muted">لفريق الموقع بس. لو بتدير عمارة أو كمبوند ادخل من <Link to="/admin">دخول الإدارة</Link>.</p>
+      <form className="stack" onSubmit={submit}>
+        <label>
+          البريد الإلكتروني
+          <input type="email" dir="ltr" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        </label>
+        <label>
+          كلمة المرور
+          <input type="password" dir="ltr" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        </label>
+        {msg && <p className="error">{msg}</p>}
+        <button className="primary" disabled={busy}>
+          دخول
+        </button>
+      </form>
+    </Shell>
+  );
+}

@@ -4,24 +4,10 @@ import { num } from '../lib/dates';
 import { CityMap } from '../components/CityMap';
 import { CITY } from '../services/city';
 import { useCityPhotos } from '../services/cityPhotos';
+import { useContent } from '../services/siteContent';
 
 const SECTION_OF: Record<string, string> = { '/features': 'features', '/how-it-works': 'how', '/about': 'about' };
 const CURRENT_YEAR = new Date().getFullYear();
-
-const FEATURES = [
-  { title: 'كل واحد عارف عليه كام', text: 'كل ساكن بيشوف اشتراكه والمتأخر عليه وإيصالاته من موبايله، من غير ما يسأل حد.' },
-  { title: 'الدفع بإنستاباي وصورة', text: 'الساكن بيحوّل ويبعت صورة التحويل، والإدارة توافق عليها فيطلع إيصال مرقّم برمز QR.' },
-  { title: 'الساكن غير صاحب الشقة', text: 'مصروفات التشغيل على الساكن، وصيانة المبنى على المالك، وكل حساب لوحده.' },
-  { title: 'تذكير على واتساب', text: 'رسالة جاهزة لكل وحدة متأخرة فيها المبلغ ورابط كشف الحساب.' },
-  { title: 'بلاغات الصيانة', text: 'السكان بيبلغوا عن العطل بصورة، والإدارة بتتابع لحد ما يتصلح وتسجل تكلفته.' },
-  { title: 'تقارير وقرارات موثقة', text: 'تقرير شهري وحساب ختامي ومحاضر وتصويت، ومراجعين حسابات يطّلعوا على كل حاجة.' },
-];
-
-const STEPS = [
-  'الإدارة تسجل العمارة وتكتب اشتراك كل شقة أو محل، وتقدر تجيبهم من ملف Excel.',
-  'كل ساكن يوصله كود دعوة خاص بيه، فيدخل ويشوف حساب وحدته.',
-  'الساكن يدفع ويبعت الصورة، والإدارة توافق، والرصيد والتقارير يتحدّثوا لوحدهم.',
-];
 
 /** Made-up building for the picture in the header; labelled as an example. */
 const SAMPLE = ['paid', 'paid', 'unpaid', 'paid', 'paid', 'partial', 'paid', 'unpaid'] as const;
@@ -47,11 +33,30 @@ export function PublicHeader() {
   );
 }
 
+function Credit() {
+  const { creditName, creditUrl } = useContent('contact');
+  if (!creditName) return null;
+  return (
+    <>
+      تطوير{' '}
+      {creditUrl ? (
+        <a href={creditUrl} target="_blank" rel="noreferrer">
+          {creditName}
+        </a>
+      ) : (
+        creditName
+      )}
+    </>
+  );
+}
+
 export function PublicFooter() {
+  const { tagline, creditName } = useContent('contact');
   return (
     <footer className="pub-foot">
       <div>
-        <strong>اتحاد الشاغلين</strong> · أداة مجانية مستقلة لسكان {CITY}
+        <strong>اتحاد الشاغلين</strong>
+        {tagline && ` · ${tagline}`}
       </div>
       <div className="pub-foot-links">
         <Link to="/city">أحياء المدينة</Link>
@@ -60,7 +65,9 @@ export function PublicFooter() {
         <Link to="/admin">دخول الإدارة</Link>
       </div>
       <small>
-        © {CURRENT_YEAR} · تطوير <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>
+        © {CURRENT_YEAR}
+        {creditName && ' · '}
+        <Credit />
       </small>
     </footer>
   );
@@ -68,9 +75,11 @@ export function PublicFooter() {
 
 export function Landing() {
   const { pathname } = useLocation();
+  const text = useContent('home');
+  const contact = useContent('contact');
   const photos = useCityPhotos();
   const hero = photos?.find((p) => p.slot === 'hero' && !p.hidden);
-  const gallery = photos?.filter((p) => p.slot !== 'hero' && !p.hidden) ?? [];
+  const gallery = photos?.filter((p) => p.slot !== 'hero' && !p.hidden && p.url) ?? [];
   useEffect(() => {
     const id = SECTION_OF[pathname];
     if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -81,8 +90,8 @@ export function Landing() {
       <PublicHeader />
       <section className="pub-hero">
         <div className="pub-hero-copy">
-          <h1>حساب عمارتك في {CITY} واضح لكل السكان</h1>
-          <p>مين دفع ومين لسه، والفلوس راحت فين. من الموبايل، ومجاناً بالكامل.</p>
+          <h1>{text.heroTitle}</h1>
+          <p className="keep-lines">{text.heroText}</p>
           <div className="doors">
             <Link to="/login">
               <strong>أنا ساكن أو مالك</strong>
@@ -114,8 +123,8 @@ export function Landing() {
           <CityMap flat />
         </Link>
         <div>
-          <h2>اختار الحي وشوف عمارتك</h2>
-          <p>عمارات المدينة متقسمة على أحيائها وكمبونداتها، زي ما انت عارفها. دوس على الحي وادخل على صفحة عمارتك.</p>
+          <h2>{text.cityTitle}</h2>
+          <p className="keep-lines">{text.cityText}</p>
           <div className="actions">
             <Link to="/city" className="btn-primary">أحياء المدينة</Link>
             <Link to="/search" className="btn-ghost">ابحث بالاسم</Link>
@@ -133,40 +142,57 @@ export function Landing() {
         </div>
       </section>
 
-      <section id="features" className="pub-section">
-        <h2>إيه اللي هيتغير في عمارتك</h2>
-        <div className="pub-grid">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="pub-card">
-              <h3>{f.title}</h3>
-              <p>{f.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      {text.features.length > 0 && (
+        <section id="features" className="pub-section">
+          <h2>{text.featuresTitle}</h2>
+          <div className="pub-grid">
+            {text.features.map((f, i) => (
+              <div key={i} className="pub-card">
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-      <section id="how" className="pub-section alt">
-        <h2>بتشتغل إزاي؟</h2>
-        <ol className="pub-steps">
-          {STEPS.map((s, i) => (
-            <li key={i}>
-              <span>{num(i + 1)}</span>
-              <p>{s}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {text.steps.length > 0 && (
+        <section id="how" className="pub-section alt">
+          <h2>{text.stepsTitle}</h2>
+          <ol className="pub-steps">
+            {text.steps.map((s, i) => (
+              <li key={i}>
+                <span>{num(i + 1)}</span>
+                <p>{s}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <section id="about" className="pub-section">
-        <h2>عن الأداة</h2>
+        <h2>{text.aboutTitle}</h2>
+        <p className="pub-lead keep-lines">{text.about}</p>
         <p className="pub-lead">
-          «اتحاد الشاغلين» أداة مجانية وغير تجارية، معمولة عشان سكان {CITY} يديروا حسابات عماراتهم بشفافية. مفيش باقات مدفوعة ولا إعلانات، والأداة
-          مستقلة ومش تابعة لأي جهة رسمية في المدينة. اقرأ <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
+          اقرأ <Link to="/policy">سياسة الاستخدام والخصوصية</Link>.
         </p>
-        <p className="pub-lead">
-          تطوير <a href="https://www.tech-bokra.com/" target="_blank" rel="noreferrer">تيك بكرة TechBokra</a>. عندك مشكلة أو اقتراح؟{' '}
-          <a href="https://wa.me/201111606577" target="_blank" rel="noreferrer">كلّمنا على واتساب</a>.
-        </p>
+        {(contact.whatsapp || contact.email) && (
+          <p className="pub-lead">
+            عندك مشكلة أو اقتراح؟{' '}
+            {contact.whatsapp && (
+              <a href={`https://wa.me/${contact.whatsapp}`} target="_blank" rel="noreferrer">
+                كلّمنا على واتساب
+              </a>
+            )}
+            {contact.whatsapp && contact.email && ' أو ابعت على '}
+            {contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>}
+          </p>
+        )}
+        {contact.creditName && (
+          <p className="pub-lead">
+            <Credit />
+          </p>
+        )}
       </section>
       <PublicFooter />
     </div>

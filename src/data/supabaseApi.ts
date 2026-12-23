@@ -40,6 +40,7 @@ const toBuilding = (r: any): Building => ({
   area: r.area ?? '',
   linkCode: r.link_code,
   searchable: r.searchable,
+  staffHidden: r.staff_hidden,
   compoundId: r.compound_id ?? undefined,
 });
 const toAtt = (r: any): Attachment => ({
@@ -80,7 +81,7 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
   return {
     mode: 'supabase',
     async getBuilding(id) {
-      const r = check(await sb.from('buildings').select('id, name, address, unit_count, admin_contact, photo_path, area, link_code, searchable, compound_id').eq('id', id).maybeSingle());
+      const r = check(await sb.from('buildings').select('id, name, address, unit_count, admin_contact, photo_path, area, link_code, searchable, staff_hidden, compound_id').eq('id', id).maybeSingle());
       return r ? toBuilding(r) : undefined;
     },
     async updateBuilding(b) {

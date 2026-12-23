@@ -2,6 +2,7 @@
  * New Heliopolis City (هليوبوليس الجديدة): its neighborhoods and well-known compounds.
  * Neighborhood names and positions were read from a plan of the city that the owner supplied (undated).
  * 19, 21 and 22 carry no label on that plan, so they are left out until someone confirms them.
+ * These are the defaults: staff can change them from /platform, so screens read them with useCity().
  */
 export const CITY = 'هليوبوليس الجديدة';
 
@@ -13,8 +14,12 @@ export interface District {
   name: string;
   /** What the plan says is built there; missing where the plan doesn't say. */
   housing?: Housing;
-  /** Simplified outline for our own sketch map (not to scale). */
-  shape: string;
+  /** Simplified outline for our own sketch map (not to scale); missing for neighborhoods staff added later. */
+  shape?: string;
+  /** Staff hid it from the city page and the lists. */
+  hidden?: boolean;
+  /** Only in the staff editor: added and not saved yet. */
+  isNew?: boolean;
 }
 
 export const DISTRICTS: District[] = [
@@ -58,11 +63,18 @@ export const KNOWN_COMPOUNDS = [
   'تيفولي',
 ];
 
-export const districtByNumber = (n: number) => DISTRICTS.find((d) => d.n === n);
-/** Same spelling rules as ar_norm() in the database (أ/ا, ى/ي, ة/ه), so older typed names still match. */
+/** Same spelling rules as ar_norm() in the database, so older typed names still match. */
 export const normArea = (s: string) =>
-  s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
-export const districtByName = (name: string) => DISTRICTS.find((d) => normArea(d.name) === normArea(name));
+  s
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/[ىئ]/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/[\u0640\u064B-\u0652]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+export const districtByName = (name: string, list: District[] = DISTRICTS) => list.find((d) => normArea(d.name) === normArea(name));
 
 /** Centre of an outline, for placing its number on the map. */
 export function centre(shape: string): [number, number] {

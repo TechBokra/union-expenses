@@ -4,6 +4,7 @@ import { AuthSync, Onboarding, refreshMemberships, useAuth } from './components/
 import { Layout } from './components/Layout';
 import { Landing } from './pages/Landing';
 import { AdminLogin, ResidentLogin } from './pages/Login';
+import { ContentSync } from './services/siteContent';
 import { useCanInspectAll, useSession } from './store/session';
 
 // Each screen loads only when it is opened, so the first page shows up faster on phones.
@@ -20,7 +21,7 @@ const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) =>
 const MyHome = lazy(() => import('./pages/MyHome').then((m) => ({ default: m.MyHome })));
 const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ default: m.Notifications })));
 const Payments = lazy(() => import('./pages/Payments').then((m) => ({ default: m.Payments })));
-const PlatformAdmin = lazy(() => import('./pages/PlatformAdmin').then((m) => ({ default: m.PlatformAdmin })));
+const PlatformAdmin = lazy(() => import('./pages/platform/PlatformAdmin').then((m) => ({ default: m.PlatformAdmin })));
 const Policy = lazy(() => import('./pages/Policy').then((m) => ({ default: m.Policy })));
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
@@ -55,6 +56,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthSync />
+      <ContentSync />
       <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
       <Routes>
         <Route path="welcome" element={<Landing />} />
@@ -69,6 +71,7 @@ export default function App() {
         <Route path="b/:link" element={<BuildingEntry />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
+        <Route path="platform" element={<PlatformAdmin />} />
         <Route element={<Protected />}>
           <Route index element={<Home />} />
           <Route path="building" element={<InspectRoute><BuildingPage /></InspectRoute>} />
@@ -79,7 +82,6 @@ export default function App() {
           <Route path="general-assembly" element={<InspectRoute><GeneralAssembly /></InspectRoute>} />
           <Route path="portfolio" element={<Portfolio />} />
           <Route path="compound" element={<Compound />} />
-          <Route path="platform" element={<PlatformAdmin />} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
           <Route path="notifications" element={<Notifications />} />
         </Route>
