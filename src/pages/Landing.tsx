@@ -52,6 +52,7 @@ export function PublicHeader() {
         اتحاد الشاغلين
       </Link>
       <nav aria-label="التنقل العام">
+        <Link to="/search">ابحث عن عمارتك</Link>
         <Link to="/features">المميزات</Link>
         <Link to="/how-it-works">آلية العمل</Link>
         <Link to="/pricing">الباقات</Link>

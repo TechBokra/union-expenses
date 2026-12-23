@@ -11,7 +11,7 @@ import {
   updateMaintenanceTicket,
   useBuildingOps,
 } from '../services/unionOps';
-import { useIsAdmin, useSession } from '../store/session';
+import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import {
   MAINT_CATEGORY_LABEL,
   MAINT_PRIORITY_LABEL,
@@ -24,12 +24,12 @@ import {
 } from '../types';
 
 export function MaintenancePage() {
-  const { buildingId, buildings, name: userName, role, userId } = useSession();
+  const { buildingId, name: userName, role, userId } = useSession();
   const isAdmin = useIsAdmin();
   const isContractor = role === 'Contractor';
   const ops = useBuildingOps(buildingId);
   const { idOf } = useCategories();
-  const myUnit = buildings.find((b) => b.id === buildingId)?.unitNumber ?? (buildings.length ? '' : '1');
+  const myUnit = useMyUnits().unit ?? '';
 
   const [tab, setTab] = useState<'tickets' | 'directory'>('tickets');
   const [statusFilter, setStatusFilter] = useState<'all' | MaintenanceStatus>('all');

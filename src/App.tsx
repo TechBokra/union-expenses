@@ -8,6 +8,10 @@ import { useCanInspectAll, useSession } from './store/session';
 
 // Each screen loads only when it is opened, so the first page shows up faster on phones.
 const BuildingPage = lazy(() => import('./pages/BuildingPage').then((m) => ({ default: m.BuildingPage })));
+const BuildingEntry = lazy(() => import('./pages/BuildingEntry').then((m) => ({ default: m.BuildingEntry })));
+const BuildingSearch = lazy(() => import('./pages/BuildingSearch').then((m) => ({ default: m.BuildingSearch })));
+const Compound = lazy(() => import('./pages/Compound').then((m) => ({ default: m.Compound })));
+const CompoundOnly = lazy(() => import('./pages/Compound').then((m) => ({ default: m.CompoundOnly })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
 const GeneralAssembly = lazy(() => import('./pages/GeneralAssembly').then((m) => ({ default: m.GeneralAssembly })));
 const Portfolio = lazy(() => import('./pages/Portfolio').then((m) => ({ default: m.Portfolio })));
@@ -38,9 +42,11 @@ function InspectRoute({ children }: { children: ReactNode }) {
 /** The signed-in app. Signed-out visitors see the public home page at "/" and the login page elsewhere. */
 function Protected() {
   const status = useAuth((s) => s.status);
+  const managesCompound = useAuth((s) => s.managesCompound);
   const { pathname } = useLocation();
   if (status === 'loading') return <p className="center">جارٍ التحميل...</p>;
   if (status === 'out') return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />;
+  if (status === 'none' && managesCompound) return pathname === '/compound' ? <CompoundOnly /> : <Navigate to="/compound" replace />;
   if (status === 'none') return <Onboarding onDone={() => refreshMemberships()} />;
   return <Layout />;
 }
@@ -59,6 +65,8 @@ export default function App() {
         <Route path="pricing" element={<Pricing />} />
         <Route path="r/:token" element={<SharedReport />} />
         <Route path="unit/:buildingId/:unitNumber/:code" element={<UnitPublicPage />} />
+        <Route path="search" element={<BuildingSearch />} />
+        <Route path="b/:link" element={<BuildingEntry />} />
         <Route path="login" element={<ResidentLogin />} />
         <Route path="admin" element={<AdminLogin />} />
         <Route element={<Protected />}>
@@ -70,6 +78,7 @@ export default function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="general-assembly" element={<InspectRoute><GeneralAssembly /></InspectRoute>} />
           <Route path="portfolio" element={<Portfolio />} />
+          <Route path="compound" element={<Compound />} />
           <Route path="platform" element={<PlatformAdmin />} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
           <Route path="notifications" element={<Notifications />} />

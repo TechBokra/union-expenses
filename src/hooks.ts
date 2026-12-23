@@ -142,12 +142,11 @@ export function useOccupants() {
     async () => {
       if (!supabase) return [];
       const { data } = await supabase
-        .from('memberships')
-        .select('unit_number, occupant_type, profiles(name)')
-        .eq('building_id', buildingId)
-        .not('unit_number', 'is', null);
+        .from('membership_units')
+        .select('unit_number, occupant_type, memberships(profiles(name))')
+        .eq('building_id', buildingId);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data ?? []).map((m: any) => ({ unit: m.unit_number as string, type: m.occupant_type as OccupantType | null, name: (m.profiles?.name as string) || '—' }));
+      return (data ?? []).map((m: any) => ({ unit: m.unit_number as string, type: m.occupant_type as OccupantType | null, name: (m.memberships?.profiles?.name as string) || '—' }));
     },
     [buildingId],
     [] as { unit: string; type: OccupantType | null; name: string }[],

@@ -15,7 +15,8 @@ import {
   submitPaymentRequest,
   useBuildingOps,
 } from '../services/unionOps';
-import { useSession } from '../store/session';
+import { UnitPicker } from '../components/UnitPicker';
+import { useMyUnits, useSession } from '../store/session';
 import {
   OCCUPANT_LABEL,
   PAYMENT_METHOD_LABEL,
@@ -33,10 +34,9 @@ import { useToday } from '../lib/today';
 export function MyHome() {
   const building = useBuilding();
   const photo = useBuildingPhoto();
-  const { buildingId, buildings, name: userName } = useSession();
+  const { buildingId, name: userName } = useSession();
   const ops = useBuildingOps(buildingId);
-  const me = buildings.find((b) => b.id === buildingId);
-  const unit = me?.unitNumber ?? (buildings.length ? undefined : '1'); // local demo: unit 1
+  const { unit, occupantType } = useMyUnits();
   const units = useUnits();
   const { list: categories, name: catName } = useCategories();
   const all = useTransactions();
@@ -65,7 +65,7 @@ export function MyHome() {
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
   const state =
     paidThisMonth === 0 ? 'لم تُسجَّل دفعة' : fee + ownerFee > 0 && paidThisMonth < fee + ownerFee ? 'مدفوع جزئياً' : 'مدفوع';
-  const isTenant = me?.occupantType === 'tenant';
+  const isTenant = occupantType === 'tenant';
 
   const [showProofForm, setShowProofForm] = useState(false);
   const [proofFund, setProofFund] = useState<CategoryKey>('internal_residents');
@@ -145,6 +145,8 @@ export function MyHome() {
         )}
       </header>
 
+      <UnitPicker />
+
       <div className="hero">
         <div className="building-photo-wrap">
           <img
@@ -160,7 +162,7 @@ export function MyHome() {
               {myRow ? UNIT_TYPE_LABEL[myRow.unitType] : 'شقتي'} {unit ? `رقم ${unit}` : ''}
             </h3>
             <span className="muted small">
-              {me?.occupantType ? OCCUPANT_LABEL[me.occupantType] : myRow ? UNIT_OCCUPANCY_LABEL[myRow.occupancy] : ''}
+              {occupantType ? OCCUPANT_LABEL[occupantType] : myRow ? UNIT_OCCUPANCY_LABEL[myRow.occupancy] : ''}
             </span>
           </div>
           <p>
