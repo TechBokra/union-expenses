@@ -34,6 +34,7 @@ describe('site content', () => {
   });
   it('lists renamed neighborhoods only', () => {
     expect(districtRenames([{ n: 1, name: 'أ' }, { n: 2, name: 'ب' }], [{ n: 1, name: 'ج ' }, { n: 2, name: 'ب' }, { n: 3, name: 'د' }])).toEqual([{ from: 'أ', to: 'ج' }]);
+    expect(districtRenames([{ n: 19, name: 'أ' }], [{ n: 19, name: 'ب', isNew: true }])).toEqual([]);
   });
   it('counts registered places by neighborhood', () => {
     const p = (kind: Place['kind'], area: string, size = 1) => ({ kind, area, size }) as Place;

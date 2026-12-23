@@ -96,6 +96,7 @@ export function cityProblem(c: CityContent): string {
 /** Buildings store their neighborhood by name, so the server has to know which names changed. */
 export function districtRenames(before: District[], after: District[]) {
   return after.flatMap((d) => {
+    if (d.isNew) return []; // may reuse the number of a removed one
     const old = before.find((b) => b.n === d.n);
     return old && old.name.trim() !== d.name.trim() ? [{ from: old.name.trim(), to: d.name.trim() }] : [];
   });
@@ -118,6 +119,13 @@ function cached(): SiteContent {
     return SITE_DEFAULTS;
   }
 }
+function keep(rows: Rows) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(rows));
+  } catch {
+    /* private mode or full storage: only the cache is lost */
+  }
+}
 const useStore = create<SiteContent>(() => (supabase ? cached() : SITE_DEFAULTS));
 
 /** Fresh copy from the server; also refreshes every open page. Throws when it can't be read. */
@@ -127,11 +135,7 @@ export async function fetchContent(): Promise<SiteContent> {
   if (error) throw new Error(error.message);
   const content = mergeContent((data ?? []) as Rows);
   useStore.setState(content);
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data ?? []));
-  } catch {
-    /* private mode or full storage: only the cache is lost */
-  }
+  keep((data ?? []) as Rows);
   return content;
 }
 
@@ -151,7 +155,7 @@ export function useCity(): CityContent {
 }
 
 /** Staff: saves one part, or brings the original back with null. `before` is what the editor started from. */
-export async function saveContent<K extends ContentKey>(key: K, value: SiteContent[K] | null, before: SiteContent[K]): Promise<SiteContent> {
+export async function saveContent<K extends ContentKey>(key: K, value: SiteContent[K] | null, before: SiteContent[K]): Promise<SiteContent[K]> {
   let sent: unknown = value;
   let renames: { from: string; to: string }[] = [];
   if (key === 'city') {
@@ -162,5 +166,10 @@ export async function saveContent<K extends ContentKey>(key: K, value: SiteConte
   }
   const { error } = await supabase!.rpc('save_site_content', { p_key: key, p_value: sent, p_renames: renames });
   if (error) throw new Error(error.message);
-  return fetchContent();
+  // Built here, not read back: a failed read after a good save would look like a failed save,
+  // and saving again would repeat the renames.
+  const now = cleaners[key](sent) as SiteContent[K];
+  useStore.setState({ [key]: now } as Partial<SiteContent>);
+  keep((Object.entries(useStore.getState()) as [ContentKey, unknown][]).map(([k, v]) => ({ key: k, value: v })));
+  return now;
 }

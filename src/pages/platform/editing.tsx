@@ -56,7 +56,7 @@ export function ContentForm<K extends ContentKey>({
     setBusy(true);
     setMsg(null);
     try {
-      const fresh = (await saveContent(part, value, saved!))[part];
+      const fresh = await saveContent(part, value, saved!);
       setSaved(fresh);
       setDraft(fresh);
       setMsg({ ok: true, text: done });

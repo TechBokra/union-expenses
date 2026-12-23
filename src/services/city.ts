@@ -18,6 +18,8 @@ export interface District {
   shape?: string;
   /** Staff hid it from the city page and the lists. */
   hidden?: boolean;
+  /** Only in the staff editor: added and not saved yet. */
+  isNew?: boolean;
 }
 
 export const DISTRICTS: District[] = [

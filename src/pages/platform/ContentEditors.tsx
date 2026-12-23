@@ -1,6 +1,6 @@
 import { HOUSING_LABEL, type District, type Housing } from '../../services/city';
 import { cityProblem } from '../../services/siteContent';
-import { SITE_DEFAULTS, type ContactContent } from '../../services/siteDefaults';
+import { type ContactContent } from '../../services/siteDefaults';
 import { ContentForm, ListEditor, Text, type EditorProps } from './editing';
 
 export function HomeEditor({ onDirty }: EditorProps) {
@@ -100,8 +100,6 @@ export function PolicyEditor({ onDirty }: EditorProps) {
   );
 }
 
-const builtIn = (n: number) => SITE_DEFAULTS.city.districts.some((d) => d.n === n);
-
 export function CityEditor({ onDirty }: EditorProps) {
   return (
     <ContentForm
@@ -118,7 +116,7 @@ export function CityEditor({ onDirty }: EditorProps) {
           const used = new Set(d.districts.map((x) => x.n));
           let n = 1;
           while (used.has(n)) n++;
-          set({ districts: [...d.districts, { n, name: '' }] });
+          set({ districts: [...d.districts, { n, name: '', isNew: true }] });
         };
         return (
           <>
@@ -129,7 +127,8 @@ export function CityEditor({ onDirty }: EditorProps) {
                 {d.districts.map((x, i) => (
                   // Added neighborhoods can change number while editing, so the row's place is its key.
                   <div key={i} className={`district-row ${x.hidden ? 'off' : ''}`}>
-                    {builtIn(x.n) && x.shape ? (
+                    {/* A saved number stays: it is how a rename finds the old name. */}
+                    {!x.isNew ? (
                       <b className="num">{x.n}</b>
                     ) : (
                       <input type="number" min={1} max={999} required aria-label="رقم الحي" value={x.n || ''} onChange={(e) => change(i, { n: Number(e.target.value) })} />
