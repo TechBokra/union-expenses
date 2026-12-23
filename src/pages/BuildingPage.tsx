@@ -48,7 +48,10 @@ export function BuildingPage() {
   const [splitScope, setSplitScope] = useState<'all' | 'residential_only' | 'commercial_only'>('all');
   const [splitMsg, setSplitMsg] = useState('');
 
-  useEffect(() => setDraft(building), [building]);
+  // Only when the saved data really changed: a background refresh must not wipe what is being typed.
+  const savedKey = JSON.stringify(building);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft(building), [savedKey]);
   useEffect(() => setFinDraft(ops.financeConfig), [ops.financeConfig]);
 
   const rows = useTransactions();
