@@ -571,26 +571,28 @@ function MyShares({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuildi
                 <table>
                   <thead>
                     <tr>
-                      <th>التاريخ</th>
                       <th>البيان</th>
-                      <th className="num">إجمالي الكمبوند</th>
                       <th className="num">نصيب العمارة</th>
                       <th>الحالة</th>
+                      <th className="num">إجمالي الكمبوند</th>
                       {b.i_manage && <th></th>}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.id}>
-                        <td className="num">{r.expense.date}</td>
-                        <td>{r.expense.description}</td>
-                        <td className="num">{money(r.expense.amount)}</td>
+                        <td>
+                          {r.expense.description}
+                          <br />
+                          <small className="muted num">{r.expense.date}</small>
+                        </td>
                         <td className="num">
                           <strong>{money(r.amount)}</strong>
                         </td>
                         <td>
-                          <span className={`tag ${r.paid_at ? 'Paid' : 'Unpaid'}`}>{r.paid_at ? 'اتدفع للكمبوند' : 'لسه متدفعش'}</span>
+                          <span className={`tag ${r.paid_at ? 'Paid' : 'Unpaid'}`}>{r.paid_at ? 'اتدفع' : 'لسه متدفعش'}</span>
                         </td>
+                        <td className="num">{money(r.expense.amount)}</td>
                         {b.i_manage && (
                           <td>
                             {r.transaction_id ? (

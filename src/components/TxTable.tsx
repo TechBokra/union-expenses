@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAttachments, useBuilding, useCategories, useUnits } from '../hooks';
+import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
 import { deleteTransaction, openAttachment, togglePaid } from '../services/transactions';
 import { useBuildingOps } from '../services/unionOps';
@@ -10,7 +11,7 @@ import { TxForm } from './TxForm';
 
 function AttachmentLinks({ id }: { id: string }) {
   const atts = useAttachments(id);
-  if (!atts.length) return <span className="muted">—</span>;
+  if (!atts.length) return <span className="muted none">—</span>;
   return (
     <div className="actions">
       {atts.map((a) => (
@@ -42,7 +43,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
   return (
     <>
       <div className="table-wrap">
-        <table>
+        <table className="tx-table">
           <thead>
             <tr>
               <th>التاريخ</th>
@@ -61,16 +62,16 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
               const m = ops.txMeta[t.id];
               return (
                 <tr key={t.id}>
-                  <td className="num">{t.date}</td>
-                  <td>
+                  <td className="num c-date">{fmtDay(t.date)}</td>
+                  <td className="c-desc">
                     {t.description}
-                    {t.unitNumber && <span className="muted small"> · وحدة {t.unitNumber}</span>}
+                    {t.unitNumber && !t.description.includes(`وحدة ${t.unitNumber}`) && <span className="muted small"> · وحدة {t.unitNumber}</span>}
                   </td>
-                  <td>
+                  <td className="c-type">
                     <span className={`tag ${t.type}`}>{TYPE_LABEL[t.type]}</span>
                   </td>
-                  <td>{name(t.categoryId)}</td>
-                  <td className="small">
+                  <td className="c-cat small">{name(t.categoryId)}</td>
+                  <td className="c-method small">
                     {m?.paymentMethod ? PAYMENT_METHOD_LABEL[m.paymentMethod] : 'كاش'}
                     {m?.receiptNumber && (
                       <div dir="ltr" className="mono muted" style={{ fontSize: '0.76rem' }}>
@@ -78,8 +79,8 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                       </div>
                     )}
                   </td>
-                  <td className="num">{money(t.amount)}</td>
-                  <td>
+                  <td className={`num c-amount ${t.type}`}>{money(t.amount)}</td>
+                  <td className="c-status">
                     {isAdmin ? (
                       <button className={`tag ${t.status}`} title="تغيير الحالة" onClick={() => togglePaid(t)}>
                         {STATUS_LABEL[t.status]}
@@ -88,14 +89,14 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                       <span className={`tag ${t.status}`}>{STATUS_LABEL[t.status]}</span>
                     )}
                   </td>
-                  <td>
+                  <td className="c-files">
                     <AttachmentLinks id={t.id} />
                   </td>
-                  <td className="no-print row-actions">
+                  <td className="no-print row-actions c-actions">
                     <div className="actions">
                       {t.type === 'income' && t.status === 'Paid' && (
                         <button type="button" className="quick-pay-btn" onClick={() => setReceiptTx(t)}>
-                          إيصال QR
+                          الإيصال
                         </button>
                       )}
                       {isAdmin && (

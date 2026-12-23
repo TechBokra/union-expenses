@@ -1,3 +1,4 @@
+import { fmtMonth } from '../lib/dates';
 import { money } from '../services/export';
 
 interface Point {
@@ -26,22 +27,22 @@ export function MonthlyChart({ data }: { data: Point[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="الإيرادات والمصروفات حسب الشهر">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} stroke="#e2e8f0" strokeDasharray={t === 0 ? undefined : '3 3'} />
-            <text x={W - padSide + 14} y={y(t) + 4} fontSize="11" fill="#64748b" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} stroke="#dbe5e2" strokeDasharray={t === 0 ? undefined : '3 3'} />
+            <text x={W - padSide + 14} y={y(t) + 4} fontSize="11" fill="#4b6164" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {Math.round(t).toLocaleString('ar-EG')}
             </text>
           </g>
         ))}
         {data.map((d, i) => (
           <g key={d.month}>
-            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={Math.max(2, H - padBottom - y(d.income))} rx="3" fill="#1e40af">
+            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={Math.max(2, H - padBottom - y(d.income))} rx="3" fill="#0b6b69">
               <title>{`إيرادات ${d.month}: ${money(d.income)}`}</title>
             </rect>
-            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={Math.max(2, H - padBottom - y(d.expense))} rx="3" fill="#d97706">
+            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={Math.max(2, H - padBottom - y(d.expense))} rx="3" fill="#e39a2d">
               <title>{`مصروفات ${d.month}: ${money(d.expense)}`}</title>
             </rect>
-            <text x={x(i)} y={H - padBottom + 20} fontSize="12" textAnchor="middle" fill="#334155" style={{ fontVariantNumeric: 'tabular-nums' }}>
-              {d.month}
+            <text x={x(i)} y={H - padBottom + 20} fontSize="12" textAnchor="middle" fill="#12292b" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {fmtMonth(d.month, data.length <= 6)}
             </text>
           </g>
         ))}

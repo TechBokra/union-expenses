@@ -528,7 +528,7 @@ export function Settings() {
     <section>
       <header className="page-head">
         <div>
-          <h1>المجلس والأعضاء والنسخ الاحتياطي</h1>
+          <h1>المجلس والإعدادات</h1>
           <p className="page-head-sub">
             {api.mode === 'supabase'
               ? 'هيكل مجلس الإدارة والمراجعين ودعوات السكان'

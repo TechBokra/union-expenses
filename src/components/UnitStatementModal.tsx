@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { buildWhatsAppReminderUrl, unitPublicUrl, type UnitArrearsRow } from '../services/arrears';
+import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
 import { elementToPdf } from '../services/pdf';
 import {
@@ -193,7 +194,7 @@ export function UnitStatementModal({
                     const m = txMeta[t.id];
                     return (
                       <tr key={t.id}>
-                        <td className="num">{t.date}</td>
+                        <td className="num">{fmtDay(t.date)}</td>
                         <td dir="ltr" className="mono small">
                           {m?.receiptNumber ?? '—'}
                         </td>

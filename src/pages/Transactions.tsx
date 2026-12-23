@@ -5,6 +5,7 @@ import { ImportCsv } from '../components/ImportCsv';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
 import { api } from '../data';
+import { num } from '../lib/dates';
 import { useTransactions } from '../hooks';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
@@ -24,8 +25,8 @@ export function Transactions() {
     <section>
       <header className="page-head">
         <div>
-          <h1>{role === 'Contractor' ? 'أعمالي المكلف بها' : 'المعاملات'}</h1>
-          <p className="page-head-sub num">{rows.length} معاملة مطابقة</p>
+          <h1>{role === 'Contractor' ? 'أعمالي المكلف بها' : role === 'Resident' ? 'مصروفات العمارة' : 'المعاملات'}</h1>
+          <p className="page-head-sub num">{num(rows.length)} معاملة</p>
         </div>
         <AdminOnly>
           <div className="actions">
