@@ -156,7 +156,7 @@ export function Layout(): ReactNode {
   const [lang, setLang] = useAppLang();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [menuAt, setMenuAt] = useState(''); // the page the phone menu was opened on; moving to another page closes it
+  const [menuAt, setMenuAt] = useState(''); // the page the phone menu was opened on; moving to another page hides it
   const menuOpen = menuAt === pathname;
 
   useEffect(() => {
@@ -295,7 +295,7 @@ export function Layout(): ReactNode {
           <div className="menu-sheet">
             <nav aria-label="باقي الصفحات">
               {links.slice(TAB_COUNT).map((l) => (
-                <NavLink key={l.to} to={l.to}>
+                <NavLink key={l.to} to={l.to} onClick={() => setMenuAt('')}>
                   <NavIcon name={l.icon} />
                   <span>{text(l)}</span>
                   {badge(l)}

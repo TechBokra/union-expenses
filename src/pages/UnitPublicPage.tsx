@@ -7,7 +7,7 @@ import {
   getBillingStartMonth,
   getUnitMetaMap,
 } from '../services/arrears';
-import { fmtDay } from '../lib/dates';
+import { fmtDay, fmtMonth } from '../lib/dates';
 import { money } from '../services/export';
 import { fetchUnitStatement, opsAreRemote, opsFromStatement, useBuildingOps, type UnitStatement } from '../services/unionOps';
 import {
@@ -149,7 +149,7 @@ export function UnitPublicPage() {
         </h1>
         <p className="muted">
           {building.address && <>{building.address} · </>}
-          {UNIT_OCCUPANCY_LABEL[row.occupancy]} · الموقف المالي حتى {month}
+          {UNIT_OCCUPANCY_LABEL[row.occupancy]} · الموقف المالي حتى {fmtMonth(month)}
         </p>
 
         <div className="cards" style={{ marginTop: '1rem', marginBottom: '1.25rem' }}>
@@ -167,7 +167,7 @@ export function UnitPublicPage() {
             <span>إجمالي المستحق للوحدة</span>
             <strong className="num">{money(row.cumulativeArrears)}</strong>
             <small>
-              {row.overdueMonths > 0 ? `عن ${row.overdueMonths} شهور` : 'خالص السداد'}
+              {row.overdueMonths > 0 ? `عن ${row.overdueMonths} ${row.overdueMonths === 1 ? 'شهر' : 'شهور'}` : 'خالص السداد'}
             </small>
           </div>
           <div className="card">
