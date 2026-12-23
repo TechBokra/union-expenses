@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import type { Announcement, AuditLogEntry, Building, ExpenseCategory, Transaction, Unit, User } from '../types';
 import type { ExtendedUnit } from '../hooks';
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, VAULT_LABEL } from '../types';
+import { itemInfo, itemOf } from './expenseItems';
 import { UNIT_COLUMNS } from './unitsImport';
 import { exportUnitStorageSnapshot, importUnitStorageSnapshot } from './arrears';
 import { exportAllOpsData, getBuildingOps, importAllOpsData, type BuildingOpsData } from './unionOps';
@@ -21,6 +22,8 @@ export function exportCsv(
         الوصف: t.description,
         النوع: TYPE_LABEL[t.type],
         الفئة: catName(t.categoryId),
+        البند: t.type === 'expense' ? itemInfo(itemOf(t, m)).label : '',
+        المورد: m?.supplier ?? '',
         الشقة: t.unitNumber ?? '',
         'المبلغ (ج.م)': t.amount,
         الحالة: STATUS_LABEL[t.status],

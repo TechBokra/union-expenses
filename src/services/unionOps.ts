@@ -1,3 +1,4 @@
+import { fetchAll } from '../data/fetchAll';
 import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
 import { invalidate } from '../data';
@@ -8,17 +9,22 @@ import type {
   AuditLogEntry,
   BoardMemberRecord,
   BoardTitle,
+  Budget,
   Building,
   BuildingFinanceConfig,
+  CashCount,
+  ExpenseApproval,
   ExpenseCategory,
   MaintenanceTicket,
   MeetingDecision,
   PaymentMethod,
   PaymentRequest,
+  RecurringExpense,
   ServiceContact,
   SpecialAssessment,
   Transaction,
   TxMeta,
+  VaultTransfer,
   VaultType,
 } from '../types';
 
@@ -36,6 +42,12 @@ export interface BuildingOpsData {
   meetingDecisions: MeetingDecision[];
   announcementComments: AnnouncementComment[];
   auditLogs: AuditLogEntry[];
+  vaultTransfers: VaultTransfer[];
+  cashCounts: CashCount[];
+  budgets: Budget[];
+  recurringExpenses: RecurringExpense[];
+  /** Expenses signed off by a second admin. Read-only here: written by the server. */
+  approvals: Record<string, ExpenseApproval>;
   /** Per-unit details (owner/tenant, fees, opening arrears, access code). */
   unitMeta: Record<string, UnitMeta>;
   /** Main contact phone per unit (WhatsApp reminders). */
@@ -76,6 +88,11 @@ function emptyBuildingOps(): BuildingOpsData {
     meetingDecisions: [],
     announcementComments: [],
     auditLogs: [],
+    vaultTransfers: [],
+    cashCounts: [],
+    budgets: [],
+    recurringExpenses: [],
+    approvals: {},
     unitMeta: {},
     unitPhones: {},
     billingStart: '',
@@ -234,7 +251,11 @@ type ListKey =
   | 'boardMembers'
   | 'meetingDecisions'
   | 'announcementComments'
-  | 'auditLogs';
+  | 'auditLogs'
+  | 'vaultTransfers'
+  | 'cashCounts'
+  | 'budgets'
+  | 'recurringExpenses';
 
 const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number; omit?: string[] }[] = [
   { key: 'paymentRequests', table: 'payment_requests', order: 'created_at', omit: ['proofDataUrl'] },
@@ -246,6 +267,11 @@ const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number
   { key: 'announcementComments', table: 'announcement_comments', order: 'created_at' },
   // Append-only: never updated or deleted from the app.
   { key: 'auditLogs', table: 'audit_logs', order: 'created_at', limit: 500, omit: ['createdAt'] },
+  // Who and when are stamped by the server.
+  { key: 'vaultTransfers', table: 'vault_transfers', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
+  { key: 'cashCounts', table: 'cash_counts', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
+  { key: 'budgets', table: 'budgets', order: 'year' },
+  { key: 'recurringExpenses', table: 'recurring_expenses', order: 'created_at', omit: ['createdAt'] },
 ];
 
 const UNIT_META_KEYS = [
@@ -296,17 +322,21 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
 
   const lists = await Promise.all(
     LIST_TABLES.map(async (t) => {
-      let q = sb.from(t.table).select('*').eq('building_id', buildingId);
-      if (t.order) q = q.order(t.order, { ascending: false });
-      if (t.limit) q = q.limit(t.limit);
-      return check(await q) as Row[];
+      const query = () => {
+        const q = sb.from(t.table).select('*').eq('building_id', buildingId);
+        return t.order ? q.order(t.order, { ascending: false }).order('id') : q.order('id');
+      };
+      return t.limit ? (check(await query().limit(t.limit)) as Row[]) : fetchAll<Row>((from, to) => query().range(from, to));
     }),
   );
-  const [settings, details, meta, votes] = await Promise.all([
+  const [settings, details, meta, votes, approvals] = await Promise.all([
     sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
     sb.from('unit_details').select('*').eq('building_id', buildingId),
-    sb.from('tx_meta').select('*').eq('building_id', buildingId),
+    fetchAll<Row>((from, to) => sb.from('tx_meta').select('*').eq('building_id', buildingId).order('tx_id').range(from, to)),
     sb.from('decision_votes').select('decision_id, voter_key, choice').eq('building_id', buildingId),
+    fetchAll<Row>((from, to) =>
+      sb.from('expense_approvals').select('tx_id, approved_name, approved_at').eq('building_id', buildingId).order('tx_id').range(from, to),
+    ),
   ]);
   const s = check(settings) as Row | null;
   const data = emptyBuildingOps();
@@ -321,7 +351,8 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
       voteRows.filter((v) => v.decision_id === d.id).map((v) => [String(v.voter_key), v.choice as 'yes' | 'no' | 'abstain']),
     ),
   }));
-  for (const r of (check(meta) ?? []) as Row[]) {
+  for (const a of approvals) data.approvals[String(a.tx_id)] = fromRow<ExpenseApproval>(a, ['tx_id']);
+  for (const r of meta) {
     const m = fromRow<TxMeta>(r, ['building_id']);
     data.txMeta[m.txId] = m;
   }
@@ -662,6 +693,14 @@ export async function nextReceiptNumber(buildingId: string): Promise<string> {
     });
   }
   return `REC-${year}-${String(nextNum).padStart(4, '0')}`;
+}
+
+/** Reads the building's data again after a server function changed it. */
+export async function reloadOps(buildingId: string) {
+  if (!opsAreRemote) return;
+  await opsSaved(buildingId);
+  remoteLoadedAt.delete(buildingId);
+  await loadRemoteOps(buildingId, true);
 }
 
 export function setTxMeta(buildingId: string, txId: string, meta: Omit<TxMeta, 'txId'>) {
@@ -1168,6 +1207,23 @@ export function seedUnionOpsIfEmpty(buildingId: string) {
       },
     ],
     announcementComments: [],
+    vaultTransfers: [],
+    cashCounts: [],
+    approvals: {},
+    budgets: [
+      {
+        id: 'bud-demo-1',
+        buildingId,
+        year: now.getFullYear(),
+        lines: { guard: 30000, cleaning: 9000, electricity: 5000, elevator: 14400, plumbing: 4000 },
+        otherIncome: 0,
+        approvedOn: null,
+      },
+    ],
+    recurringExpenses: [
+      { id: 'rec-demo-1', buildingId, name: 'أجر البواب', item: 'guard', categoryKey: 'internal_residents', amount: 2500, everyMonths: 1, startMonth: today.slice(0, 7), supplier: '', active: true, createdAt: now.toISOString() },
+      { id: 'rec-demo-2', buildingId, name: 'عقد صيانة المصعد', item: 'elevator', categoryKey: 'building_obligations', amount: 1200, everyMonths: 1, startMonth: today.slice(0, 7), supplier: 'شركة النيل للمصاعد', active: true, createdAt: now.toISOString() },
+    ],
     unitMeta: {},
     unitPhones: {},
     billingStart: '',

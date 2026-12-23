@@ -80,7 +80,7 @@ export function SharedReport() {
         <p className="muted">
           {data.building.address && <>{data.building.address} · </>}الفترة: {period} · تقرير للعرض فقط
         </p>
-        <SummaryCards s={s} />
+        <SummaryCards s={s} balanceLabel="الدخل ناقص المصروف" />
         <h3>الإيرادات والمصروفات حسب الشهر</h3>
         {chart.length ? <MonthlyChart data={chart} /> : <p className="muted">لا توجد بيانات في هذه الفترة.</p>}
         <h3>تفاصيل المعاملات ({rows.length})</h3>

@@ -19,6 +19,7 @@ const CompoundOnly = lazy(() => import('./pages/Compound').then((m) => ({ defaul
 const Law = lazy(() => import('./pages/Law').then((m) => ({ default: m.Law })));
 const LawShell = lazy(() => import('./pages/Law').then((m) => ({ default: m.LawShell })));
 const Dashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const Fund = lazy(() => import('./pages/Fund').then((m) => ({ default: m.Fund })));
 const GeneralAssembly = lazy(() => import('./pages/GeneralAssembly').then((m) => ({ default: m.GeneralAssembly })));
 const Portfolio = lazy(() => import('./pages/Portfolio').then((m) => ({ default: m.Portfolio })));
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })));
@@ -90,6 +91,7 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="building" element={<InspectRoute><BuildingPage /></InspectRoute>} />
           <Route path="transactions" element={<Transactions />} />
+          <Route path="fund" element={<Fund />} />
           <Route path="payments" element={<InspectRoute><Payments /></InspectRoute>} />
           <Route path="maintenance" element={<MaintenancePage />} />
           <Route path="reports" element={<Reports />} />

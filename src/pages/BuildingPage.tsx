@@ -9,7 +9,7 @@ import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { money } from '../services/export';
-import { summarizeByFund } from '../services/reports';
+import { round2, summarizeByFund } from '../services/reports';
 import {
   addSpecialAssessment,
   appendAuditLog,
@@ -145,6 +145,8 @@ export function BuildingPage() {
   }
 
   const funds = summarizeByFund(rows, list, ops.financeConfig);
+  const placed = finDraft.vaultOpening.cash_drawer + finDraft.vaultOpening.bank_instapay + finDraft.vaultOpening.emergency_reserve;
+  const openingGap = round2(finDraft.residencyOpeningBalance + finDraft.buildingOpeningBalance - placed);
 
   return (
     <section>
@@ -339,6 +341,11 @@ export function BuildingPage() {
               />
             </label>
           </div>
+          {openingGap !== 0 && (
+            <p className="warn-text small">
+              مجموع افتتاحي الصندوقين {openingGap > 0 ? 'أكبر' : 'أقل'} من مجموع افتتاحي الأماكن (الكاش والبنك والاحتياطي) بـ {money(Math.abs(openingGap))}. دي نفس الفلوس، فالمجموعين لازم يبقوا زي بعض.
+            </p>
+          )}
           <AdminOnly>
             <div className="actions">
               <button type="button" className="primary" onClick={saveFinance}>

@@ -14,7 +14,10 @@ import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { localDate, useToday } from '../lib/today';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
-import { summarize, summarizeByFund, summarizeByVault } from '../services/reports';
+import { budgetReport, sumFees } from '../services/budget';
+import { itemInfo } from '../services/expenseItems';
+import { fundPosition, pendingRecurring } from '../services/fund';
+import { summarize, summarizeByFund } from '../services/reports';
 import { appendAuditLog, useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
@@ -29,7 +32,7 @@ export function Dashboard() {
   const all = useTransactions();
   const ops = useBuildingOps(buildingId);
   const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
-  const { month } = useToday();
+  const { month, year } = useToday();
   const thisMonth = summarize(all.filter((t) => t.date.startsWith(month)));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
@@ -42,8 +45,14 @@ export function Dashboard() {
     startMonth: getBillingStartMonth(buildingId),
   });
   const funds = summarizeByFund(all, categories, ops.financeConfig);
-  const vaults = summarizeByVault(all, ops.txMeta, ops.financeConfig);
-  const total = summarize(all, ops.financeConfig.residencyOpeningBalance + ops.financeConfig.buildingOpeningBalance);
+  const position = fundPosition(all, ops.txMeta, ops.financeConfig, ops.vaultTransfers);
+  const [cash, bank, reserve] = position.places;
+  const unpaid = summarize(all).unpaid;
+  const budget = ops.budgets.find((b) => b.year === Number(year));
+  const over = budget
+    ? budgetReport({ year: budget.year, budget, transactions: all, meta: ops.txMeta, monthlyFees: sumFees(units), billingStart: getBillingStartMonth(buildingId) }).lines.filter((l) => l.state === 'over')
+    : [];
+  const dueNow = pendingRecurring(ops.recurringExpenses, ops.txMeta, month).length;
 
   const pendingReqs = ops.paymentRequests.filter((r) => r.status === 'pending').length;
   const openTickets = ops.maintenanceTickets.filter((t) => t.status !== 'resolved').length;
@@ -52,10 +61,12 @@ export function Dashboard() {
     pendingReqs > 0 && { to: '/payments', count: pendingReqs, text: 'تحويل من السكان مستني موافقتك' },
     openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'بلاغ صيانة مفتوح' },
     unpaidBills.length > 0 && {
-      to: '/transactions',
+      to: '/fund?t=debts',
       count: unpaidBills.length,
-      text: `مصروف لسه ما اتدفعش (${money(total.unpaid)})`,
+      text: `مصروف لسه ما اتدفعش (${money(unpaid)})`,
     },
+    dueNow > 0 && { to: '/fund?t=recurring', count: dueNow, text: 'مصروف ثابت مستني التسجيل' },
+    over.length > 0 && { to: '/fund?t=budget', count: over.length, text: `بند زاد عن الميزانية: ${over.map((l) => itemInfo(l.item).label).join('، ')}` },
   ].filter((x) => !!x);
 
   useEffect(() => {
@@ -165,21 +176,21 @@ export function Dashboard() {
 
       <div className="section-head">
         <h3>فلوس العمارة</h3>
-        <Link to="/reports" className="small">
-          التقارير
+        <Link to="/fund" className="small">
+          الصندوق والميزانية
         </Link>
       </div>
       <SummaryCards
         itemsOverride={[
           {
             label: 'الرصيد الموجود',
-            value: money(total.balance),
-            hint: `كاش ${money(vaults[0].balance)} · بنك ${money(vaults[1].balance)}`,
-            tone: total.balance < 0 ? 'bad' : 'good',
+            value: money(position.total),
+            hint: `كاش ${money(cash.balance)} · بنك ${money(bank.balance)}`,
+            tone: position.total < 0 ? 'bad' : 'good',
           },
           { label: `دخل في ${fmtMonth(month, false)}`, value: money(thisMonth.income) },
           { label: `اتصرف في ${fmtMonth(month, false)}`, value: money(thisMonth.expense) },
-          { label: VAULT_LABEL.emergency_reserve, value: money(vaults[2].balance) },
+          { label: VAULT_LABEL.emergency_reserve, value: money(reserve.balance) },
         ]}
       />
       <details className="more panel">

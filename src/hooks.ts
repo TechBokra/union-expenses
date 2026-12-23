@@ -2,7 +2,8 @@ import { api, useQuery } from './data';
 import { supabase } from './data/supabase';
 import { getUnitMetaMap } from './services/arrears';
 import { opsAreRemote } from './services/unionOps';
-import { useSession } from './store/session';
+import { sumFees } from './services/budget';
+import { useCanInspectAll, useSession } from './store/session';
 import type { OccupantType, UnitOccupancy, UnitType } from './types';
 
 export function useBuilding() {
@@ -74,6 +75,22 @@ export function useUnits(): ExtendedUnit[] {
       buildingId,
     };
   });
+}
+
+/** What the fees of all units add up to in a month; null until known. Residents can't read other units' fees, so the server adds them up. */
+export function useMonthlyFees(units: ExtendedUnit[]): number | null {
+  const buildingId = useSession((s) => s.buildingId);
+  const ask = !useCanInspectAll() && !!supabase;
+  const total = useQuery(
+    async () => {
+      if (!ask) return null;
+      const { data, error } = await supabase!.rpc('monthly_fees_total', { p_building: buildingId });
+      return error ? null : Number(data);
+    },
+    [ask, buildingId],
+    null as number | null,
+  );
+  return ask ? total : sumFees(units);
 }
 
 /** Contractors of the active building (Supabase mode only). */
@@ -150,5 +167,21 @@ export function useOccupants() {
     },
     [buildingId],
     [] as { unit: string; type: OccupantType | null; name: string }[],
+  );
+}
+
+/** Names of the building's people by user id, for "recorded by" (admins and auditors only). */
+export function useMemberNames(enabled: boolean) {
+  const buildingId = useSession((s) => s.buildingId);
+  return useQuery(
+    async () => {
+      if (!enabled) return {};
+      if (!supabase) return { 'u-admin': 'مدير الاتحاد' };
+      const { data } = await supabase.from('memberships').select('user_id, profiles(name)').eq('building_id', buildingId);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return Object.fromEntries((data ?? []).map((m: any) => [m.user_id as string, (m.profiles?.name as string) || '']));
+    },
+    [enabled, buildingId],
+    {} as Record<string, string>,
   );
 }

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit } from '../types';
 import { shrinkImage } from '../lib/image';
+import { fetchAll } from './fetchAll';
 import { applyFilters, attachmentType, validateTx, type Api, type TxInput } from './api';
 
 const BUCKET = 'attachments';
@@ -98,10 +99,13 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
       return rows(await sb.from('expense_categories').select('id, key, name').order('key', { ascending: false })) as ExpenseCategory[];
     },
     async listTransactions(buildingId, f) {
-      let q = sb.from('transactions').select('*').eq('building_id', buildingId);
-      if (f?.from) q = q.gte('date', f.from);
-      if (f?.to) q = q.lte('date', f.to);
-      return applyFilters(rows(await q).map(toTx), f);
+      const all = await fetchAll((from, to) => {
+        let q = sb.from('transactions').select('*').eq('building_id', buildingId);
+        if (f?.from) q = q.gte('date', f.from);
+        if (f?.to) q = q.lte('date', f.to);
+        return q.order('id').range(from, to);
+      });
+      return applyFilters(all.map(toTx), f);
     },
     async addTransaction(input, files = []) {
       validateTx(input, files);

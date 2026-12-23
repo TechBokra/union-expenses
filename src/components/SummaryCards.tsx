@@ -8,11 +8,11 @@ export interface ExtraCard {
   tone?: 'good' | 'bad' | 'warn';
 }
 
-export function SummaryCards({ s, itemsOverride }: { s?: Summary; itemsOverride?: ExtraCard[] }) {
+export function SummaryCards({ s, itemsOverride, balanceLabel = 'الرصيد الصافي' }: { s?: Summary; itemsOverride?: ExtraCard[]; balanceLabel?: string }) {
   const items: ExtraCard[] = itemsOverride ?? [
     { label: 'الإيرادات', value: money(s?.income ?? 0) },
     { label: 'المصروفات', value: money(s?.expense ?? 0) },
-    { label: 'الرصيد الصافي', value: money(s?.balance ?? 0), tone: (s?.balance ?? 0) < 0 ? 'bad' : 'good' },
+    { label: balanceLabel, value: money(s?.balance ?? 0), tone: (s?.balance ?? 0) < 0 ? 'bad' : 'good' },
     { label: 'مصروفات غير مدفوعة', value: money(s?.unpaid ?? 0), tone: (s?.unpaid ?? 0) > 0 ? 'warn' : undefined },
   ];
   return (
