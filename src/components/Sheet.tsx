@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /** Dialog that is centred on a computer and slides up from the bottom on a phone. Closes with Esc or a tap outside. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -7,7 +8,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  // Drawn on the page itself, so a sheet opened from the dark side menu doesn't take the menu's light text.
+  return createPortal(
     <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
@@ -20,6 +22,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

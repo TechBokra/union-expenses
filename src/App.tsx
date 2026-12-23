@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AccountBlocked } from './components/AccountBlocked';
 import { AuthSync, Onboarding, refreshMemberships, useAuth } from './components/AuthGate';
 import { Layout } from './components/Layout';
 import { Landing } from './pages/Landing';
@@ -47,6 +48,7 @@ function Protected() {
   const { pathname } = useLocation();
   if (status === 'loading') return <p className="center">جارٍ التحميل...</p>;
   if (status === 'out') return pathname === '/' ? <Landing /> : <Navigate to="/login" replace />;
+  if (status === 'blocked') return <AccountBlocked />;
   if (status === 'none' && managesCompound) return pathname === '/compound' ? <CompoundOnly /> : <Navigate to="/compound" replace />;
   if (status === 'none') return <Onboarding onDone={() => refreshMemberships()} />;
   return <Layout />;

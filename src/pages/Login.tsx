@@ -30,6 +30,7 @@ export function Shell({ admin, children }: { admin?: boolean; children: React.Re
 
 export async function signIn(email: string, password: string) {
   const { error } = await supabase!.auth.signInWithPassword({ email, password });
+  if (error?.code === 'user_banned') return 'الحساب ده موقوف. لو عايز تشغله تاني كلّم إدارة الموقع.';
   return error?.message === 'Invalid login credentials' ? 'البريد أو كلمة المرور غير صحيحة' : error?.message;
 }
 

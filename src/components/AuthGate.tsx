@@ -3,8 +3,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
 import { invalidate } from '../data';
-import { supabase } from '../data/supabase';
+import { ACCOUNT_BLOCKED, supabase } from '../data/supabase';
 import { createBuilding, createCompound } from '../services/compounds';
+import { AccountRequests } from './AccountRequests';
 import { AreaPicker } from './AreaPicker';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -12,10 +13,10 @@ import type { OccupantType, Role } from '../types';
 
 /**
  * Supabase auth state shared by the whole app.
- * status: loading → out (signed out) | none (signed in, no building) | ready.
+ * status: loading → out (signed out) | none (signed in, no building) | ready | blocked (suspended or deleted by the site's staff).
  * Local mode is always "ready".
  */
-type Status = 'loading' | 'out' | 'none' | 'ready';
+type Status = 'loading' | 'out' | 'none' | 'ready' | 'blocked';
 export const useAuth = create<{ status: Status; session: Session | null; managesCompound: boolean }>(() => ({
   status: supabase ? 'loading' : 'ready',
   session: null,
@@ -64,6 +65,7 @@ async function loadProfile(s: Session) {
     supabase!.from('membership_units').select('building_id, unit_number, occupant_type').eq('user_id', s.user.id).order('created_at'),
     supabase!.from('compound_admins').select('compound_id').eq('user_id', s.user.id).limit(1),
   ]);
+  if (useAuth.getState().status === 'blocked') return;
   const managesCompound = !!managed?.length;
   if (error || !mems?.length) {
     const p = takePending();
@@ -117,7 +119,12 @@ export function AuthSync() {
     };
     supabase.auth.getSession().then(({ data }) => apply(data.session));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => apply(s));
-    return () => data.subscription.unsubscribe();
+    const onBlocked = () => useAuth.setState({ status: 'blocked' });
+    window.addEventListener(ACCOUNT_BLOCKED, onBlocked);
+    return () => {
+      data.subscription.unsubscribe();
+      window.removeEventListener(ACCOUNT_BLOCKED, onBlocked);
+    };
   }, []);
   return null;
 }
@@ -221,9 +228,12 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
             إلغاء
           </button>
         ) : (
-          <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
-            تسجيل الخروج
-          </button>
+          <>
+            <AccountRequests />
+            <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+              تسجيل الخروج
+            </button>
+          </>
         )}
       </div>
     </div>

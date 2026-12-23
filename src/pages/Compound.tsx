@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { AccountRequests } from '../components/AccountRequests';
 import { AreaPicker } from '../components/AreaPicker';
 import { refreshMemberships } from '../components/AuthGate';
 import { invalidate, useQuery } from '../data';
@@ -143,9 +144,12 @@ export function CompoundOnly() {
     <main style={{ maxWidth: 1100, margin: '0 auto', padding: '1.25rem' }}>
       <div className="actions" style={{ justifyContent: 'space-between', marginBottom: '1rem' }}>
         <strong>اتحاد الشاغلين</strong>
-        <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
-          تسجيل الخروج
-        </button>
+        <span className="actions">
+          <AccountRequests />
+          <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
+            تسجيل الخروج
+          </button>
+        </span>
       </div>
       <Compound />
     </main>

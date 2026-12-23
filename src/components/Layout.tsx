@@ -7,6 +7,7 @@ import { useAppLang } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
+import { AccountRequests } from './AccountRequests';
 import { BuildingSwitcher } from './BuildingSwitcher';
 import { FeedbackButton } from './FeedbackButton';
 import { Sheet } from './Sheet';
@@ -230,6 +231,7 @@ export function Layout(): ReactNode {
         <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
           تسجيل الخروج
         </button>
+        <AccountRequests />
         <FeedbackButton />
       </div>
     );
