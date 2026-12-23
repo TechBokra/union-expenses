@@ -96,7 +96,7 @@ export function Notifications() {
     <section>
       <header className="page-head">
         <div>
-          <h1>التواصل والقرارات والاجتماعات</h1>
+          <h1>الإعلانات والقرارات</h1>
           <p className="page-head-sub">إعلانات العمارة بنقاش منظّم، محاضر الجمعية العمومية والتصويت، والتنبيهات</p>
         </div>
         <div className="tabs" role="tablist">
@@ -390,7 +390,7 @@ function PollResults({ yes, no, abstain, unitCount }: { yes: number; no: number;
           <span style={{ width: '5.5rem' }} className="small">
             {label}
           </span>
-          <div style={{ flex: 1, background: '#eef2f7', borderRadius: 6, height: 10, overflow: 'hidden' }}>
+          <div style={{ flex: 1, background: '#e6eeec', borderRadius: 6, height: 10, overflow: 'hidden' }}>
             <div style={{ width: `${pct(n)}%`, background: color, height: '100%' }} />
           </div>
           <span className="small num" style={{ width: '4.5rem', textAlign: 'end' }}>

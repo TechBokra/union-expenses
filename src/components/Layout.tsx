@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../data';
 import { supabase } from '../data/supabase';
 import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
@@ -9,8 +9,9 @@ import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
 import { BuildingSwitcher } from './BuildingSwitcher';
 import { FeedbackButton } from './FeedbackButton';
+import { Sheet } from './Sheet';
 
-type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench';
+type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more';
 
 function NavIcon({ name }: { name: IconKey }) {
   const props = {
@@ -65,6 +66,12 @@ function NavIcon({ name }: { name: IconKey }) {
           <path d="M13.7 21a2 2 0 0 1-3.4 0" />
         </svg>
       );
+    case 'more':
+      return (
+        <svg {...props}>
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      );
     case 'users':
       return (
         <svg {...props}>
@@ -92,22 +99,24 @@ interface NavItem {
   end?: boolean;
 }
 
+// On phones the first four links sit in the bottom bar and the rest open from "المزيد", so keep the most used first.
+const TAB_COUNT = 4;
 const ADMIN_LINKS: NavItem[] = [
-  { to: '/', label: 'لوحة الإدارة', enLabel: 'Dashboard', icon: 'home', end: true },
-  { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
+  { to: '/', label: 'الرئيسية', enLabel: 'Home', icon: 'home', end: true },
+  { to: '/payments', label: 'التحصيل', enLabel: 'Collection', icon: 'pay' },
   { to: '/transactions', label: 'المعاملات', enLabel: 'Transactions', icon: 'tx' },
-  { to: '/payments', label: 'المدفوعات والمتأخرات', enLabel: 'Payments & Dues', icon: 'pay' },
-  { to: '/maintenance', label: 'الصيانة والخدمات', enLabel: 'Maintenance', icon: 'wrench' },
-  { to: '/reports', label: 'التقارير والمراجعة', enLabel: 'Reports & Audit', icon: 'report' },
-  { to: '/notifications', label: 'التواصل والقرارات', enLabel: 'Decisions & Alerts', icon: 'bell' },
+  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
+  { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
+  { to: '/notifications', label: 'الإعلانات والقرارات', enLabel: 'News & Decisions', icon: 'bell' },
   { to: '/settings', label: 'المجلس والإعدادات', enLabel: 'Board & Settings', icon: 'users' },
 ];
 const MEMBER_LINKS: NavItem[] = [
-  { to: '/', label: 'وحدتي والعمارة', enLabel: 'My Unit', icon: 'home', end: true },
-  { to: '/transactions', label: 'مصروفات العمارة', enLabel: 'Expenses', icon: 'tx' },
-  { to: '/maintenance', label: 'الصيانة والخدمات', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/', label: 'وحدتي', enLabel: 'My Unit', icon: 'home', end: true },
+  { to: '/transactions', label: 'المصروفات', enLabel: 'Expenses', icon: 'tx' },
+  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
-  { to: '/notifications', label: 'التواصل والقرارات', enLabel: 'Decisions & Alerts', icon: 'bell' },
 ];
 const CONTRACTOR_LINKS: NavItem[] = [
   { to: '/', label: 'أعمالي', enLabel: 'My Jobs', icon: 'work', end: true },
@@ -146,6 +155,9 @@ export function Layout(): ReactNode {
   const { unread } = useNotifications();
   const [lang, setLang] = useAppLang();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [menuAt, setMenuAt] = useState(''); // the page the phone menu was opened on; moving to another page hides it
+  const menuOpen = menuAt === pathname;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -174,84 +186,128 @@ export function Layout(): ReactNode {
             : 'بوابة الساكن والمالك';
 
   const localSwitcherValue = isAuditor ? 'Auditor' : role;
+  const links = linksFor(role, isAuditor);
+  const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);
+  const badge = (l: NavItem) => l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>;
+  const restHasUnread = unread > 0 && links.slice(TAB_COUNT).some((l) => l.to === '/notifications');
+
+  const account =
+    api.mode === 'local' ? (
+      <label className="role">
+        الدور (وضع تجريبي محلي)
+        <select
+          value={localSwitcherValue}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'Auditor') setRole('Resident', true);
+            else setRole(v as Role, false);
+          }}
+        >
+          <option value="UnionAdmin">مدير الاتحاد</option>
+          <option value="Auditor">مراجع حسابات (للاطلاع فقط)</option>
+          <option value="Resident">ساكن / مالك</option>
+          <option value="Contractor">مقاول</option>
+        </select>
+      </label>
+    ) : (
+      <div className="role">
+        <span>{name}</span>
+        <small>{ROLE_LABEL[role]}</small>
+        <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
+          تسجيل الخروج
+        </button>
+        <FeedbackButton />
+      </div>
+    );
+  const langToggle = (
+    <button type="button" className="link lang-toggle" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>
+      {lang === 'ar' ? 'English' : 'عربي'}
+    </button>
+  );
 
   return (
     <div className="shell">
       <aside className="sidebar no-print">
         <div className="brand">
-          {photo ? (
-            <img className="brand-photo" src={photo} alt="" referrerPolicy="no-referrer" />
-          ) : (
-            <div className="brand-row">
-              <img className="brand-logo" src="/logo.svg" alt="" />
-              <div>
-                <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
-                <br />
-                <small>{portalSubtitle}</small>
-              </div>
-            </div>
-          )}
-          {photo && (
-            <>
+          {photo && <img className="brand-photo" src={photo} alt="" referrerPolicy="no-referrer" />}
+          <div className="brand-row">
+            {!photo && <img className="brand-logo" src="/logo.svg" alt="" />}
+            <div>
               <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
               <small>{portalSubtitle}</small>
-            </>
-          )}
+            </div>
+          </div>
         </div>
         {api.mode === 'supabase' && <BuildingSwitcher />}
         <nav aria-label="القائمة الرئيسية">
-          {linksFor(role, isAuditor).map((l) => (
+          {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
               <NavIcon name={l.icon} />
-              <span className="nav-label">{lang === 'en' ? l.enLabel : l.label}</span>
-              {l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>}
+              <span className="nav-label">{text(l)}</span>
+              {badge(l)}
             </NavLink>
           ))}
         </nav>
-        {api.mode === 'local' ? (
-          <label className="role">
-            الدور (وضع تجريبي محلي)
-            <select
-              value={localSwitcherValue}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === 'Auditor') setRole('Resident', true);
-                else setRole(v as Role, false);
-              }}
-            >
-              <option value="UnionAdmin">مدير الاتحاد</option>
-              <option value="Auditor">مراجع حسابات (للاطلاع فقط)</option>
-              <option value="Resident">ساكن / مالك</option>
-              <option value="Contractor">مقاول</option>
-            </select>
-          </label>
-        ) : (
-          <div className="role">
-            <span>{name}</span>
-            <small>{ROLE_LABEL[role]}</small>
-            <button className="link" onClick={() => supabase!.auth.signOut().then(() => navigate('/'))}>
-              تسجيل الخروج
-            </button>
-            <FeedbackButton />
-          </div>
-        )}
+        {account}
         <footer>
-          <small>مجاني من TechBokra</small>
-          <button
-            type="button"
-            className="link lang-toggle"
-            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-          >
-            {lang === 'ar' ? 'EN' : 'عربي'}
-          </button>
+          <small>من TechBokra</small>
+          {langToggle}
         </footer>
       </aside>
+
+      <header className="topbar no-print">
+        <img className="brand-logo" src={photo || '/logo.svg'} alt="" referrerPolicy="no-referrer" />
+        <div>
+          <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
+          <small>{portalSubtitle}</small>
+        </div>
+      </header>
+
       <main>
         <OfflineBanner />
         <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
           <Outlet />
         </Suspense>
       </main>
+
+      <nav className="tabbar no-print" aria-label="التنقل السريع">
+        {links.slice(0, TAB_COUNT).map((l) => (
+          <NavLink key={l.to} to={l.to} end={l.end}>
+            <NavIcon name={l.icon} />
+            <span>{text(l)}</span>
+            {badge(l)}
+          </NavLink>
+        ))}
+        <button
+          type="button"
+          className={links.slice(TAB_COUNT).some((l) => pathname.startsWith(l.to)) ? 'active' : ''}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuAt(pathname)}
+        >
+          <NavIcon name="more" />
+          <span>{lang === 'en' ? 'More' : 'المزيد'}</span>
+          {restHasUnread && <span className="new-badge">{unread}</span>}
+        </button>
+      </nav>
+
+      {menuOpen && (
+        <Sheet title={lang === 'en' ? 'Menu' : 'القائمة'} onClose={() => setMenuAt('')}>
+          <div className="menu-sheet">
+            <nav aria-label="باقي الصفحات">
+              {links.slice(TAB_COUNT).map((l) => (
+                <NavLink key={l.to} to={l.to} onClick={() => setMenuAt('')}>
+                  <NavIcon name={l.icon} />
+                  <span>{text(l)}</span>
+                  {badge(l)}
+                </NavLink>
+              ))}
+            </nav>
+            {api.mode === 'supabase' && <BuildingSwitcher />}
+            {account}
+            {langToggle}
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
