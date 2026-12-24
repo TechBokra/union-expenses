@@ -6,7 +6,10 @@ import { Unreachable, useAuth } from '../components/AuthGate';
 import { InstallButton } from '../components/InstallButton';
 import { PushSwitch } from '../components/PushSwitch';
 import { supabase } from '../data/supabase';
-import { Shell, signIn } from './Login';
+import { errorText } from '../lib/errors';
+import { MIN_PASSWORD } from '../lib/invites';
+import { cleanTotp, confirmTotp } from '../services/mfa';
+import { Shell, signIn, WRONG_LOGIN } from './Login';
 
 /** The signed-in person's own account. Open to people without a building too. */
 export function Account() {
@@ -23,7 +26,7 @@ export function Account() {
         <bdi>{session.user.email}</bdi>
       </p>
       <PushSwitch />
-      <PasswordForm email={session.user.email ?? ''} />
+      <PasswordForm email={session.user.email ?? ''} twoStep={!!session.user.factors?.some((f) => f.status === 'verified')} />
       <div className="actions">
         <InstallButton />
         <AccountRequests start="cancel" label="حذف حسابي" />
@@ -35,9 +38,10 @@ export function Account() {
   );
 }
 
-const EMPTY = { current: '', next: '', again: '' };
+const EMPTY = { current: '', next: '', again: '', totp: '' };
+type Key = 'current' | 'next' | 'again';
 
-function PasswordForm({ email }: { email: string }) {
+function PasswordForm({ email, twoStep }: { email: string; twoStep: boolean }) {
   const [form, setForm] = useState(EMPTY);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +51,14 @@ function PasswordForm({ email }: { email: string }) {
     if (form.next === form.current) return { ok: false, text: 'اختار كلمة مرور مختلفة عن الحالية.' };
     // Someone holding an unlocked phone must not be able to take over the account.
     const wrong = await signIn(email, form.current);
-    if (wrong) return { ok: false, text: wrong === 'البريد أو كلمة المرور غير صحيحة' ? 'كلمة المرور الحالية غلط.' : wrong };
+    if (wrong) return { ok: false, text: wrong === WRONG_LOGIN ? 'كلمة المرور الحالية غلط.' : wrong };
+    if (twoStep) {
+      try {
+        await confirmTotp(form.totp);
+      } catch (e) {
+        return { ok: false, text: errorText(e) };
+      }
+    }
     const { error } = await supabase!.auth.updateUser({ password: form.next, current_password: form.current });
     if (error) return { ok: false, text: error.message };
     const { error: othersError } = await supabase!.auth.signOut({ scope: 'others' });
@@ -66,14 +77,14 @@ function PasswordForm({ email }: { email: string }) {
     setBusy(false);
   }
 
-  const field = (key: keyof typeof EMPTY, label: string, autoComplete: string) => (
+  const field = (key: Key, label: string, autoComplete: string) => (
     <label>
       {label}
       <input
         type="password"
         dir="ltr"
         required
-        minLength={key === 'current' ? undefined : 6}
+        minLength={key === 'current' ? undefined : MIN_PASSWORD}
         autoComplete={autoComplete}
         value={form[key]}
         onChange={(e) => setForm({ ...form, [key]: e.target.value })}
@@ -86,8 +97,14 @@ function PasswordForm({ email }: { email: string }) {
       <h3>تغيير كلمة المرور</h3>
       <input type="email" autoComplete="username" value={email} readOnly hidden />
       {field('current', 'كلمة المرور الحالية', 'current-password')}
-      {field('next', 'كلمة المرور الجديدة (6 حروف أو أكتر)', 'new-password')}
+      {field('next', `كلمة المرور الجديدة (${MIN_PASSWORD} حروف أو أكتر)`, 'new-password')}
       {field('again', 'اكتب الجديدة تاني', 'new-password')}
+      {twoStep && (
+        <label>
+          الكود من تطبيق الأكواد
+          <input required dir="ltr" inputMode="numeric" autoComplete="one-time-code" value={form.totp} onChange={(e) => setForm({ ...form, totp: cleanTotp(e.target.value) })} />
+        </label>
+      )}
       {msg && (
         <p className={msg.ok ? 'ok' : 'error'} role="status">
           {msg.text}

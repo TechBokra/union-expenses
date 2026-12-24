@@ -6,6 +6,7 @@ import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../types';
 import { errorText } from '../lib/errors';
+import { BAD_CODE, isCompoundCode, MAX_CODE, MIN_CODE, MIN_PASSWORD } from '../lib/invites';
 
 interface InviteInfo {
   building_name: string;
@@ -29,10 +30,13 @@ export function Shell({ admin, children }: { admin?: boolean; children: React.Re
   );
 }
 
+/** Wrong-password text, also used to tell that apart from other failures. */
+export const WRONG_LOGIN = 'البريد أو كلمة المرور غير صحيحة';
+
 export async function signIn(email: string, password: string) {
   const { error } = await supabase!.auth.signInWithPassword({ email, password });
   if (error?.code === 'user_banned') return 'الحساب ده موقوف. لو عايز تشغله تاني كلّم إدارة الموقع.';
-  return error?.message === 'Invalid login credentials' ? 'البريد أو كلمة المرور غير صحيحة' : error?.message;
+  return error?.message === 'Invalid login credentials' ? WRONG_LOGIN : error?.message;
 }
 
 /**
@@ -64,7 +68,7 @@ export function ResidentAuthForm({
     else if (row?.name && !form.name) setForm((f) => ({ ...f, name: row.name }));
   }
   useEffect(() => {
-    if (form.code.length === 8) checkCode();
+    if (form.code.length >= MIN_CODE) checkCode();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -117,14 +121,14 @@ export function ResidentAuthForm({
                 <input
                   required
                   dir="ltr"
-                  maxLength={8}
+                  maxLength={MAX_CODE}
                   value={form.code}
                   onChange={(e) => {
                     setInfo(null);
                     setForm({ ...form, code: e.target.value.toUpperCase() });
                   }}
                 />
-                <button type="button" onClick={() => checkCode()} disabled={form.code.length < 8}>
+                <button type="button" onClick={() => checkCode()} disabled={form.code.length < MIN_CODE}>
                   تحقق
                 </button>
               </div>
@@ -145,8 +149,8 @@ export function ResidentAuthForm({
               <input type="email" dir="ltr" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </label>
             <label>
-              كلمة المرور {tab === 'invite' && <small className="muted">(6 حروف أو أكتر)</small>}
-              <input type="password" dir="ltr" minLength={6} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              كلمة المرور {tab === 'invite' && <small className="muted">({MIN_PASSWORD} حروف أو أكتر)</small>}
+              <input type="password" dir="ltr" minLength={tab === 'invite' ? MIN_PASSWORD : undefined} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </label>
             <button className="primary" disabled={busy}>
               {tab === 'in' ? 'دخول' : 'إنشاء الحساب والانضمام'}
@@ -173,12 +177,17 @@ function InviteSummary({ info }: { info: InviteInfo }) {
 
 /** What an unused code is for, or why it can't be used here. */
 async function lookupInvite(code: string, link?: string): Promise<{ row: InviteInfo | null; error: string }> {
-  const [{ data }, { data: codeLink }] = await Promise.all([
+  if (isCompoundCode(code)) {
+    const { data: name, error } = await supabase!.rpc('compound_invite_info', { p_code: code });
+    if (!name) return { row: null, error: error?.message ?? BAD_CODE };
+    return { row: { building_name: `إدارة «${name}»`, name: '', unit_number: null, occupant_type: null, role: 'Resident' }, error: '' };
+  }
+  const [{ data, error }, { data: codeLink }] = await Promise.all([
     supabase!.rpc('invite_info', { p_code: code }),
     supabase!.rpc('invite_link', { p_code: code }),
   ]);
   const row = (data as InviteInfo[] | null)?.[0] ?? null;
-  if (!row) return { row: null, error: 'الكود غير صحيح أو اتستخدم قبل كده. اطلب كود جديد من إدارة العمارة.' };
+  if (!row) return { row: null, error: error?.message ?? BAD_CODE };
   if (link && codeLink !== link) return { row: null, error: 'الكود ده لعمارة تانية. افتح الرابط اللي وصلك مع الكود.' };
   return { row, error: '' };
 }
@@ -198,7 +207,7 @@ export function RedeemForAccount({ initialCode = '', link, onDone }: { initialCo
     setMsg(error);
   }
   useEffect(() => {
-    if (code.length === 8) check();
+    if (code.length >= MIN_CODE) check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -232,7 +241,7 @@ export function RedeemForAccount({ initialCode = '', link, onDone }: { initialCo
         <input
           required
           dir="ltr"
-          maxLength={8}
+          maxLength={MAX_CODE}
           value={code}
           onChange={(e) => {
             setInfo(null);
@@ -242,7 +251,7 @@ export function RedeemForAccount({ initialCode = '', link, onDone }: { initialCo
       </label>
       {info && <InviteSummary info={info} />}
       {msg && <p className="error">{msg}</p>}
-      <button className="primary" disabled={busy || code.length < 8}>
+      <button className="primary" disabled={busy || code.length < MIN_CODE}>
         {info ? 'إضافة لحسابي' : 'تحقق من الكود'}
       </button>
       <button type="button" className="link" onClick={() => supabase!.auth.signOut()}>
@@ -388,8 +397,8 @@ export function AdminLogin() {
           <input type="email" dir="ltr" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </label>
         <label>
-          كلمة المرور
-          <input type="password" dir="ltr" minLength={6} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          كلمة المرور {tab !== 'in' && <small className="muted">({MIN_PASSWORD} حروف أو أكتر)</small>}
+          <input type="password" dir="ltr" minLength={tab === 'in' ? undefined : MIN_PASSWORD} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </label>
         {msg && <p className="error">{msg}</p>}
         <button className="primary" disabled={busy}>

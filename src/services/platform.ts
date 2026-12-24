@@ -3,6 +3,13 @@ import type { OccupantType, Role } from '../types';
 import type { RequestKind, RequestStatus } from './accountRequests';
 import { normArea, type District } from './city';
 
+/** none: not site staff. enroll / verify: staff who still have to link an authenticator app / type its code. */
+export type StaffAccess = 'none' | 'enroll' | 'verify' | 'ok';
+export async function staffAccess(): Promise<{ state: StaffAccess; failed: boolean }> {
+  const { data, error } = await supabase!.rpc('staff_access');
+  return { state: (data as StaffAccess | null) ?? 'none', failed: !!error };
+}
+
 /** Site-wide counts and sizes. "new", "active" and activity numbers cover the last 30 days. */
 export interface Usage {
   buildings: number;

@@ -147,7 +147,7 @@ function PlaceSheet({ kind, place, onClose, onDone }: { kind: Place['kind']; pla
           <label>
             إيميل المدير
             <input type="email" dir="ltr" required value={form.adminEmail} onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
-            <small className="muted">لازم يكون عنده حساب على الموقع. هو اللي هيدير {noun} ويضيف أعضاءها.</small>
+            <small className="muted">لازم يكون عنده حساب على الموقع. اسأله الأول إن الحساب ده بتاعه فعلاً، لأن الإيميلات مبتتأكدش عند التسجيل. هو اللي هيدير {noun} ويضيف أعضاءها.</small>
           </label>
         )}
         {err && <p className="error" role="alert">{err}</p>}

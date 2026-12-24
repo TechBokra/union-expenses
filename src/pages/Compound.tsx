@@ -8,7 +8,6 @@ import { supabase } from '../data/supabase';
 import { appUrl, isDemo } from '../demo/mode';
 import { localDate } from '../lib/today';
 import {
-  addCompoundAdmin,
   addExpense,
   attachBuilding,
   bookCharge,
@@ -23,7 +22,9 @@ import {
   deleteService,
   detachBuilding,
   listCharges,
+  inviteUrl,
   listCompoundAdmins,
+  newCompoundInvite,
   listCompounds,
   listExpenses,
   listServices,
@@ -771,9 +772,11 @@ function Buildings({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuild
 function CompoundSettings({ c }: { c: CompoundInfo }) {
   const [form, setForm] = useState({ name: c.name, area: c.area, address: c.address, contact: c.contact, default_split: c.default_split });
   const [saved, setSaved] = useState(false);
-  const [email, setEmail] = useState('');
+  const [invite, setInvite] = useState('');
+  const [copied, setCopied] = useState(false);
   const { msg, busy, run } = useAction();
   const admins = useQuery(() => listCompoundAdmins(c.id), [c.id], []);
+  const inviteText = `أهلاً، دي دعوة لإدارة كمبوند «${c.name}» على تطبيق اتحاد الشاغلين. الكود: ${invite}\nافتح الرابط وادخل بحسابك أو اعمل حساب جديد (الكود لمرة واحدة وشغال 7 أيام): ${inviteUrl(invite)}`;
 
   return (
     <>
@@ -838,19 +841,37 @@ function CompoundSettings({ c }: { c: CompoundInfo }) {
           </div>
         ))}
         {admins.length === 1 && (
-          <form
-            style={{ display: 'flex', gap: '0.5rem', alignItems: 'end', marginTop: '0.75rem', maxWidth: 460 }}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await run(() => addCompoundAdmin(c.id, email))) setEmail('');
-            }}
-          >
-            <label style={{ flex: 1 }}>
-              إيميل المدير التاني (لازم يكون ليه حساب)
-              <input required type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <button disabled={busy}>إضافة</button>
-          </form>
+          <div className="stack" style={{ marginTop: '0.75rem' }}>
+            <p className="muted">عشان تضيف مدير تاني، اعمل كود وابعتهوله. الكود لمرة واحدة وشغال 7 أيام، والكود الجديد بيلغي اللي قبله.</p>
+            {invite && (
+              <p>
+                الكود: <b dir="ltr" className="mono">{invite}</b>
+              </p>
+            )}
+            <div className="actions">
+              <button type="button" disabled={busy} onClick={() => run(async () => setInvite(await newCompoundInvite(c.id)))}>
+                {invite ? 'كود جديد' : 'اعمل كود دعوة'}
+              </button>
+              {invite && (
+                <>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={async () => {
+                      await navigator.clipboard?.writeText(inviteText);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    }}
+                  >
+                    {copied ? 'تم النسخ ✓' : 'نسخ الدعوة'}
+                  </button>
+                  <a className="wa-btn" href={`https://wa.me/?text=${encodeURIComponent(inviteText)}`} target="_blank" rel="noreferrer">
+                    واتساب
+                  </a>
+                </>
+              )}
+            </div>
+          </div>
         )}
       </div>
 

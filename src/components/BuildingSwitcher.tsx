@@ -4,6 +4,7 @@ import { supabase } from '../data/supabase';
 import { isDemo } from '../demo/mode';
 import { invalidate } from '../data';
 import { backupLate } from '../services/backup';
+import { staffAccess } from '../services/platform';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL } from '../types';
@@ -17,9 +18,10 @@ export function BuildingSwitcher() {
   const [staff, setStaff] = useState(false);
   const [late, setLate] = useState(false);
   useEffect(() => {
-    supabase?.rpc('is_platform_admin').then(({ data }) => {
-      setStaff(!!data);
-      if (data) void backupLate().then(setLate);
+    if (!supabase) return;
+    void staffAccess().then(({ state }) => {
+      setStaff(state !== 'none');
+      if (state !== 'none') void backupLate().then(setLate);
     });
   }, []);
   const managed = buildings.filter((b) => b.role === 'UnionAdmin' || b.isAuditor).length;
