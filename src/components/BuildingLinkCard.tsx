@@ -113,7 +113,7 @@ export function BuildingLinkCard() {
             >
               <label style={{ flex: 1 }}>
                 كود الكمبوند (من مديره)
-                <input required dir="ltr" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                <input required dir="ltr" maxLength={20} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
               </label>
               <button>انضمام</button>
             </form>

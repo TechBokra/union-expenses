@@ -97,14 +97,20 @@ async function lock(publicKey: string, data: Uint8Array<ArrayBuffer>): Promise<U
   return new Uint8Array(await new Blob(['ETB1', await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, secret), iv, locked]).arrayBuffer());
 }
 
+/** As in src/lib/backupKey.ts, and in the name of the owner's key file. */
+async function keyId(publicKey: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', Uint8Array.from(atob(publicKey), (c) => c.charCodeAt(0)));
+  return Array.from(new Uint8Array(hash).slice(0, 4), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function backup(started: number) {
   const link = await rpc<{ app_key: string; refresh_token: string; public_key?: string | null } | null>('backup_connection');
   if (!link) throw new Told('Dropbox لسه مش مربوط.');
   const { access_token: access } = await token({ grant_type: 'refresh_token', refresh_token: link.refresh_token, client_id: link.app_key });
 
-  // Locked copies have a folder of their own, beside the open ones made before there was a key.
+  // Every key has a folder of its own, so a new key never mixes with copies that only the old one opens.
   const key = link.public_key;
-  const root = key ? '/encrypted' : '';
+  const root = key ? `/encrypted/${await keyId(key)}` : '';
   const put = async (path: string, data: Uint8Array<ArrayBuffer>) => upload(access, `${root}${path}${key ? '.enc' : ''}`, key ? await lock(key, data) : data);
 
   const sql = await rpc<string>('backup_dump');
