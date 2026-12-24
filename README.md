@@ -3,7 +3,7 @@
 تطبيق ويب عربي (RTL) لتتبع مصروفات وإيرادات مبنى واحد لصالح اتحاد الشاغلين.
 أداة مجانية وغير تجارية لسكان مدينة هليوبوليس الجديدة، تطوير TechBokra.
 
-**رابط التطبيق:** https://union-expenses.vercel.app
+**رابط التطبيق:** https://ettehad.tech-bokra.com (والرابط الأول https://union-expenses.vercel.app لسه شغال)
 
 وثيقة التصميم (مخطط ER، wireframes، مقتطفات الكود): https://claude.ai/artifact/LnrvHWQHH1c6XxChtE33v5
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '../data';
 import { supabase } from '../data/supabase';
+import { linkOrigin } from '../demo/mode';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 
@@ -31,7 +32,7 @@ export function ShareLinks() {
     [buildingId, v],
     [],
   );
-  const url = (t: string) => `${location.origin}/r/${t}`;
+  const url = (t: string) => `${linkOrigin(location.origin)}/r/${t}`;
   const period = (s: { from_date: string | null; to_date: string | null }) => `${s.from_date ?? 'البداية'} إلى ${s.to_date ?? 'اليوم'}`;
 
   async function create() {

@@ -4,6 +4,7 @@ import { api, useQuery } from '../data';
 import { useBuilding, useOccupants } from '../hooks';
 import { buildingUrl } from '../services/compounds';
 import { supabase } from '../data/supabase';
+import { linkOrigin } from '../demo/mode';
 import {
   addBoardMember,
   deleteBoardMember,
@@ -240,7 +241,7 @@ function Invites() {
     [],
   );
   const linkCode = useBuilding()?.linkCode;
-  const link = (code: string) => (linkCode ? buildingUrl(linkCode, code) : `${location.origin}/login?code=${code}`);
+  const link = (code: string) => (linkCode ? buildingUrl(linkCode, code) : `${linkOrigin(location.origin)}/login?code=${code}`);
   const share = (i: Invite) =>
     `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
 

@@ -1,6 +1,7 @@
 import { normArea } from './city';
 import { check } from '../data/fetchAll';
 import { supabase } from '../data/supabase';
+import { linkOrigin } from '../demo/mode';
 import type { CategoryKey } from '../types';
 import type { SplitMode } from './split';
 
@@ -196,4 +197,4 @@ export const areaCounts = async (): Promise<Record<string, number>> =>
 export const buildingByLink = async (link: string) =>
   ((await rpc<{ id: string; name: string; area: string; compound_name: string }[]>('building_by_link', { p_link: link })) ?? [])[0] ?? null;
 export const buildingUrl = (link: string, inviteCode?: string) =>
-  `${location.origin}/b/${link}${inviteCode ? `?code=${inviteCode}` : ''}`;
+  `${linkOrigin(location.origin)}/b/${link}${inviteCode ? `?code=${inviteCode}` : ''}`;
