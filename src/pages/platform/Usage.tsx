@@ -3,6 +3,7 @@ import { fmtMonth, num } from '../../lib/dates';
 import { byArea, FREE_LIMITS, percentOf, sitePlaces, siteUsage, type Place, type Usage } from '../../services/platform';
 import { useContent } from '../../services/siteContent';
 import { OCCUPANT_LABEL } from '../../types';
+import { errorText } from '../../lib/errors';
 
 const mb = (bytes: number) => (bytes / 1024 ** 2).toLocaleString('ar-EG', { maximumFractionDigits: 1 });
 
@@ -14,7 +15,7 @@ export function UsageTab() {
   useEffect(() => {
     Promise.all([siteUsage(), sitePlaces()]).then(
       ([u, places]) => setData({ u, places }),
-      (e) => setErr(e instanceof Error ? e.message : 'حصل خطأ، حاول تاني'),
+      (e) => setErr(errorText(e)),
     );
   }, []);
   const areas = useMemo(() => (data ? byArea(data.places, districts) : []), [data, districts]);

@@ -8,31 +8,33 @@ import { SummaryCards } from '../components/SummaryCards';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
 import { UnitWindows } from '../components/UnitWindows';
-import { api, mutate, useQuery } from '../data';
+import { api, mutate } from '../data';
 import { appStorage } from '../demo/mode';
-import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
+import { useAnnouncements, useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
-import { localDate, useToday } from '../lib/today';
+import { useToday } from '../lib/today';
+import { postAnnouncement } from '../services/announcements';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
 import { budgetReport, sumFees } from '../services/budget';
 import { itemInfo } from '../services/expenseItems';
 import { fundPosition, pendingRecurring } from '../services/fund';
 import { summarize, summarizeByFund } from '../services/reports';
-import { appendAuditLog, useBuildingOps } from '../services/unionOps';
+import { useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
+import { errorText } from '../lib/errors';
 
 /** Admin home: the daily jobs first, then what needs attention, then who paid, then the money. */
 export function Dashboard() {
-  const { buildingId, name: actorName } = useSession();
+  const { buildingId } = useSession();
   const isAdmin = useIsAdmin();
   const building = useBuilding();
   const units = useUnits();
   const { list: categories } = useCategories();
   const all = useTransactions();
   const ops = useBuildingOps(buildingId);
-  const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
+  const announcements = useAnnouncements();
   const { month, year } = useToday();
   const thisMonth = summarize(all.filter((t) => t.date.startsWith(month)));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
@@ -79,22 +81,15 @@ export function Dashboard() {
   const [ann, setAnn] = useState({ title: '', body: '' });
   const [annErr, setAnnErr] = useState('');
 
-  async function postAnnouncement(e: FormEvent) {
+  async function submitAnnouncement(e: FormEvent) {
     e.preventDefault();
     if (!ann.title.trim()) return;
     setAnnErr('');
     try {
-      await mutate(() => api.addAnnouncement({ buildingId, ...ann, date: localDate() }));
+      await postAnnouncement(buildingId, ann.title, ann.body);
     } catch (x) {
-      return setAnnErr(x instanceof Error ? x.message : 'تعذّر النشر');
+      return setAnnErr(errorText(x, 'تعذّر النشر'));
     }
-    appendAuditLog(buildingId, {
-      actorName: actorName || 'مدير الاتحاد',
-      actorRole: 'مدير الاتحاد',
-      action: 'نشر إعلان من لوحة الإدارة',
-      target: ann.title.trim(),
-      details: ann.body.slice(0, 80),
-    });
     setAnn({ title: '', body: '' });
     setAnnouncing(false);
   }
@@ -270,7 +265,7 @@ export function Dashboard() {
       )}
       {announcing && (
         <Sheet title="إعلان للسكان" onClose={() => setAnnouncing(false)}>
-          <form className="stack" onSubmit={postAnnouncement}>
+          <form className="stack" onSubmit={submitAnnouncement}>
             <label>
               العنوان
               <input required autoFocus value={ann.title} onChange={(e) => setAnn({ ...ann, title: e.target.value })} />

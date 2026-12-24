@@ -9,12 +9,15 @@ export interface Api {
   getBuilding(id: string): Promise<Building | undefined>;
   updateBuilding(b: Building): Promise<void>;
   listCategories(): Promise<ExpenseCategory[]>;
-  listTransactions(buildingId: string, f?: Filters): Promise<Transaction[]>;
+  listTransactions(buildingId: string): Promise<Transaction[]>;
   addTransaction(input: TxInput, files?: File[]): Promise<Transaction>;
+  /** Many at once, without files: all of them or none. */
+  addTransactions(inputs: TxInput[]): Promise<void>;
   updateTransaction(id: string, input: TxInput, newFiles?: File[]): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
   setStatus(id: string, status: Transaction['status']): Promise<void>;
-  listAttachments(transactionId: string): Promise<Attachment[]>;
+  /** The files of all the building's transactions. */
+  listAttachments(buildingId: string): Promise<Attachment[]>;
   deleteAttachment(a: Attachment): Promise<void>;
   attachmentUrl(a: Attachment): Promise<string | undefined>;
   listAnnouncements(buildingId: string): Promise<Announcement[]>;
@@ -26,7 +29,7 @@ export interface Api {
   uploadBuildingPhoto(buildingId: string, file: File): Promise<void>;
 }
 
-export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 export function validateTx(input: TxInput, files: File[]) {
   if (!input.description.trim()) throw new Error('الوصف مطلوب');

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { invalidate, useQuery } from '../data';
 import { useBuilding } from '../hooks';
 import { attachBuilding, buildingUrl, detachBuilding, listCompounds } from '../services/compounds';
+import { errorText } from '../lib/errors';
 
 /** Building admin: the building's own link (with QR) and the compound it belongs to. Online mode only. */
 export function BuildingLinkCard() {
@@ -31,7 +32,7 @@ export function BuildingLinkCard() {
       setCode('');
       invalidate();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
+      setMsg(errorText(e));
     }
   }
 

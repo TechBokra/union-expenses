@@ -5,6 +5,7 @@ import {
   defaultVaultForMethod,
   hasDuplicateReference,
   opsSaved,
+  requireOps,
   pictureToDataUrl,
   submitPaymentRequest,
   useBuildingOps,
@@ -13,6 +14,7 @@ import { useSession } from '../store/session';
 import type { CategoryKey, PaymentMethod } from '../types';
 import { Choice, FilePick } from './Choice';
 import { Sheet } from './Sheet';
+import { errorText } from '../lib/errors';
 
 function CopyRow({ label, value }: { label: string; value: string }) {
   const [state, setState] = useState<'idle' | 'ok' | 'failed'>('idle');
@@ -81,7 +83,7 @@ export function PaySheet({
     try {
       setFile({ dataUrl: await pictureToDataUrl(f), name: f.name });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+      setErr(errorText(e, 'تعذّر قراءة الصورة'));
     } finally {
       setBusy('');
     }
@@ -93,6 +95,13 @@ export function PaySheet({
     if (!(value > 0)) return setErr('اكتب المبلغ اللي حوّلته');
     if (reference.trim() && hasDuplicateReference(buildingId, reference)) {
       return setErr('رقم العملية ده متسجل قبل كده. راجع الرقم.');
+    }
+    setBusy('sending');
+    try {
+      await requireOps(buildingId);
+    } catch (x) {
+      setBusy('');
+      return setErr((x as Error).message);
     }
     submitPaymentRequest(buildingId, {
       unitNumber: row.unitNumber,
@@ -108,7 +117,6 @@ export function PaySheet({
       proofName: file?.name,
     });
     // Say it arrived only once it did; on failure the form stays as typed.
-    setBusy('sending');
     const saved = await opsSaved(buildingId);
     setBusy('');
     if (!saved) return setErr('ما وصلش للإدارة. حاول تاني.');

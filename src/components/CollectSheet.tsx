@@ -11,6 +11,7 @@ import { Choice, FilePick } from './Choice';
 import { ReceiptModal } from './ReceiptModal';
 import { Sheet } from './Sheet';
 import { UnitWindows } from './UnitWindows';
+import { errorText } from '../lib/errors';
 
 const METHOD_SHORT: [PaymentMethod, string][] = [
   ['cash', 'كاش'],
@@ -102,7 +103,7 @@ export function CollectSheet({
         ),
       );
     } catch (x) {
-      setErr(x instanceof Error ? x.message : 'حدث خطأ');
+      setErr(errorText(x));
     } finally {
       setBusy(false);
     }

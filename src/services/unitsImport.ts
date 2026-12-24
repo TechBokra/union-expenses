@@ -2,7 +2,7 @@ import type { ExtendedUnit } from '../hooks';
 import type { UnitOccupancy, UnitType } from '../types';
 import { normDigits, pick } from './sheet';
 
-export type UnitPatch = Partial<
+type UnitPatch = Partial<
   Pick<
     ExtendedUnit,
     'areaM2' | 'monthlyFee' | 'ownerFee' | 'unitType' | 'occupancy' | 'ownerName' | 'ownerPhone' | 'tenantName' | 'tenantPhone'

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, mutate } from '../data';
-import { useBuilding, useOccupants, useUnits } from '../hooks';
-import { getUnitPhones, saveUnitMetaMap, setUnitPhone, unitPublicUrl } from '../services/arrears';
+import { unitsLoaded, useBuilding, useOccupants, useUnits } from '../hooks';
+import { getUnitPhones, saveUnitDetails, unitPublicUrl } from '../services/arrears';
 import { exportUnitsTemplateCsv, money } from '../services/export';
 import { parseUnitRows } from '../services/unitsImport';
 import { readXlsxRows } from '../services/sheet';
 import Papa from 'papaparse';
 import { suggestedOccupancy } from '../services/occupancy';
-import { appendAuditLog } from '../services/unionOps';
+import { assertOpsLoaded, opsSaved } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import {
   OCCUPANT_LABEL,
@@ -16,6 +16,7 @@ import {
   type UnitOccupancy,
   type UnitType,
 } from '../types';
+import { errorText } from '../lib/errors';
 
 /** Area, unit type (apartment/shop/office), occupancy, dual fees, opening balances, and WhatsApp contacts per unit. */
 export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> }) {
@@ -25,7 +26,9 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
   const { buildingId, name: actorName } = useSession();
   const occupants = useOccupants();
   const [draft, setDraft] = useState(units);
-  const [phones, setPhones] = useState<Record<string, string>>(() => getUnitPhones(buildingId));
+  const savedPhones = getUnitPhones(buildingId);
+  const [phones, setPhones] = useState(savedPhones);
+  const [busy, setBusy] = useState(false);
   const [resRate, setResRate] = useState(0);
   const [ownerRate, setOwnerRate] = useState(0);
   const [rateScope, setRateScope] = useState<'all' | 'apartment'>('all');
@@ -35,7 +38,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => setDraft(units), [JSON.stringify(units)]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPhones(getUnitPhones(buildingId)), [buildingId]);
+  useEffect(() => setPhones(savedPhones), [JSON.stringify(savedPhones)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (i: number, patch: Partial<(typeof units)[number]>) =>
     setDraft(draft.map((u, j) => (j === i ? { ...u, ...patch } : u)));
@@ -66,18 +69,15 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
 
   async function save() {
     setMsg('');
+    setBusy(true);
     try {
+      // First of all: boxes whose saved figures never arrived are empty here, and would be saved as zeros.
+      assertOpsLoaded(buildingId);
+      if (!unitsLoaded(buildingId)) throw new Error('جدول الوحدات لسه ما اتحملش، فمحفظناش حاجة. اتأكد من النت وحاول تاني.');
       await mutate(() =>
-        api.saveUnits(
-          draft.map((u) => ({
-            buildingId: u.buildingId,
-            unitNumber: u.unitNumber,
-            areaM2: u.areaM2,
-            monthlyFee: u.monthlyFee,
-          })),
-        ),
+        api.saveUnits(draft.map((u) => ({ buildingId: u.buildingId, unitNumber: u.unitNumber, areaM2: u.areaM2, monthlyFee: u.monthlyFee }))),
       );
-      saveUnitMetaMap(
+      saveUnitDetails(
         buildingId,
         Object.fromEntries(
           draft.map((u) => [
@@ -96,21 +96,20 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
             },
           ]),
         ),
+        Object.fromEntries(draft.map((u) => [u.unitNumber, phones[u.unitNumber] || u.tenantPhone || u.ownerPhone || ''])),
+        {
+          actorName: actorName || 'مدير الاتحاد',
+          actorRole: 'مدير الاتحاد',
+          action: 'تحديث جدول الوحدات والرسوم',
+          target: building?.name ?? 'العمارة',
+          details: `${draft.length} وحدة · إجمالي الإقامة ${totalRes} ج.م · الملاك ${totalOwn} ج.م`,
+        },
       );
-      for (const u of draft) {
-        const primaryPhone = phones[u.unitNumber] || u.tenantPhone || u.ownerPhone || '';
-        setUnitPhone(buildingId, u.unitNumber, primaryPhone);
-      }
-      appendAuditLog(buildingId, {
-        actorName: actorName || 'مدير الاتحاد',
-        actorRole: 'مدير الاتحاد',
-        action: 'تحديث جدول الوحدات والرسوم',
-        target: building?.name ?? 'العمارة',
-        details: `${draft.length} وحدة · إجمالي الإقامة ${totalRes} ج.م · الملاك ${totalOwn} ج.م`,
-      });
-      setMsg('تم الحفظ');
+      setMsg((await opsSaved(buildingId)) ? 'تم الحفظ' : 'التعديل ما اتحفظش كله. حاول تاني.');
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حدث خطأ');
+      setMsg(errorText(e));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -429,8 +428,8 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
         {isAdmin && (
           <div className="actions">
             {msg && <span className={msg === 'تم الحفظ' ? 'ok' : 'error'}>{msg}</span>}
-            <button type="button" className="primary" onClick={save}>
-              حفظ بيانات الوحدات
+            <button type="button" className="primary" disabled={busy} onClick={save}>
+              {busy ? 'جارٍ الحفظ...' : 'حفظ بيانات الوحدات'}
             </button>
           </div>
         )}

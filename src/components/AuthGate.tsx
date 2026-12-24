@@ -2,7 +2,7 @@ import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { create } from 'zustand';
-import { invalidate } from '../data';
+import { clearQueries, invalidate } from '../data';
 import { ACCOUNT_BLOCKED, supabase } from '../data/supabase';
 import { createBuilding, createCompound } from '../services/compounds';
 import { AccountRequests } from './AccountRequests';
@@ -11,6 +11,7 @@ import { resetRemoteOps } from '../services/unionOps';
 import { forgetPush } from '../services/push';
 import { useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
+import { errorText } from '../lib/errors';
 
 /**
  * Supabase auth state shared by the whole app.
@@ -43,7 +44,7 @@ function takePending(): Pending | null {
 
 const isNetworkError = (e: unknown) => !navigator.onLine || (e instanceof Error && /fetch|network|load failed/i.test(e.message));
 
-export async function runPending(p: Pending) {
+async function runPending(p: Pending) {
   if (p.type === 'compound') {
     await createCompound({ name: p.name, area: p.area, address: '', contact: p.contact });
   } else if (p.type === 'building') {
@@ -130,6 +131,12 @@ function retryAuth() {
   loadProfile(session);
 }
 
+/** Another account must never see what the last one had on screen. */
+function forget() {
+  resetRemoteOps();
+  clearQueries();
+}
+
 /** Mount once: keeps useAuth in sync with Supabase. */
 export function AuthSync() {
   useEffect(() => {
@@ -138,13 +145,13 @@ export function AuthSync() {
     const apply = (s: Session | null) => {
       if (!s) {
         last = undefined;
-        resetRemoteOps();
+        forget();
         forgetPush().catch((e) => console.error('push', e));
         return useAuth.setState({ status: 'out', session: null, managesCompound: false });
       }
       if (s.user.id === last) return useAuth.setState({ session: s });
       last = s.user.id;
-      resetRemoteOps();
+      forget();
       useAuth.setState({ status: 'loading', session: s });
       loadProfile(s);
     };
@@ -204,7 +211,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
       await work();
       onDone();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'حصل خطأ، حاول تاني');
+      setMsg(errorText(err));
     } finally {
       setBusy(false);
     }

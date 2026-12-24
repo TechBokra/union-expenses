@@ -7,14 +7,11 @@ import { elementToPdf } from '../services/pdf';
 import { suggestBudget } from '../services/budget';
 import { ALL_ITEMS } from '../services/expenseItems';
 import { fundPosition, spendingByItem } from '../services/fund';
-import { round2, summarize, summarizeAnnual } from '../services/reports';
+import { round2, summarize, summarizeAnnual, summarizePeriod, type Summary } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
-import { BOARD_TITLE_LABEL, VAULT_LABEL, type Transaction } from '../types';
+import { BOARD_TITLE_LABEL, VAULT_LABEL } from '../types';
 import { useToday } from '../lib/today';
-
-const paid = (rows: Transaction[], type: Transaction['type']) =>
-  rows.filter((t) => t.type === type && t.status === 'Paid').reduce((s, t) => s + t.amount, 0);
 
 /**
  * Annual general assembly report: everything the owners need to approve the year's accounts,
@@ -39,23 +36,12 @@ export function GeneralAssembly() {
   const years = Array.from(new Set([thisYear, ...all.map((t) => t.date.slice(0, 4))])).sort((a, b) => b.localeCompare(a));
   const start = `${year}-01-01`;
   const end = `${year}-12-31`;
-  const before = all.filter((t) => t.date < start);
   const inYear = all.filter((t) => t.date >= start && t.date <= end);
-  const residencyIds = new Set(categories.filter((c) => c.key === 'internal_residents').map((c) => c.id));
-  const fund = (rows: Transaction[], residency: boolean) => rows.filter((t) => residencyIds.has(t.categoryId) === residency);
 
-  // Balances: the opening balance of the year is the starting balance plus everything paid before it.
-  const fc = ops.financeConfig;
-  const fundRow = (label: string, residency: boolean, base: number) => {
-    const opening = base + paid(fund(before, residency), 'income') - paid(fund(before, residency), 'expense');
-    const income = paid(fund(inYear, residency), 'income');
-    const expense = paid(fund(inYear, residency), 'expense');
-    return { label, opening, income, expense, closing: opening + income - expense };
-  };
-  const funds = [
-    fundRow('صندوق الإقامة (الشاغلين)', true, fc.residencyOpeningBalance),
-    fundRow('صندوق العمارة (الملاك)', false, fc.buildingOpeningBalance),
-  ];
+  // The opening balance of the year is the starting balance plus everything paid before it.
+  const period = summarizePeriod(all, categories, ops.financeConfig, start, end);
+  const fundRow = (label: string, f: Summary) => ({ label, opening: f.opening, income: f.income, expense: f.expense, closing: f.balance });
+  const funds = [fundRow('صندوق الإقامة (الشاغلين)', period.residency), fundRow('صندوق العمارة (الملاك)', period.building)];
   const total = funds.reduce(
     (a, f) => ({ opening: a.opening + f.opening, income: a.income + f.income, expense: a.expense + f.expense, closing: a.closing + f.closing }),
     { opening: 0, income: 0, expense: 0, closing: 0 },

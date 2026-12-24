@@ -11,7 +11,7 @@ export interface ExpenseItem {
 }
 
 /** The order matters: the first item whose words match a description wins. */
-export const EXPENSE_ITEMS: ExpenseItem[] = [
+const EXPENSE_ITEMS: ExpenseItem[] = [
   { key: 'compound', label: 'نصيب الكمبوند', kind: 'fixed', fund: 'internal_residents', words: /كمبوند/ },
   { key: 'elevator_repair', label: 'أعطال الأسانسير', kind: 'variable', fund: 'building_obligations', words: /(عطل|اعطال|تصليح|اصلاح|قطع غيار).*(مصعد|مصاعد|اسانسير)/ },
   { key: 'elevator', label: 'صيانة الأسانسير الدورية', kind: 'fixed', fund: 'building_obligations', words: /مصعد|مصاعد|اسانسير/ },
@@ -30,7 +30,7 @@ export const EXPENSE_ITEMS: ExpenseItem[] = [
   { key: 'improvements', label: 'تحسينات في العمارة', kind: 'variable', fund: 'building_obligations', words: /تحسين|تجديد/ },
 ];
 /** Last in every list: whatever fits none of the items above. */
-export const OTHER_ITEM: ExpenseItem = { key: 'other', label: 'مصاريف تانية', kind: 'variable', fund: 'building_obligations', words: /(?!)/ };
+const OTHER_ITEM: ExpenseItem = { key: 'other', label: 'مصاريف تانية', kind: 'variable', fund: 'building_obligations', words: /(?!)/ };
 export const ALL_ITEMS = [...EXPENSE_ITEMS, OTHER_ITEM];
 
 const byKey = new Map(ALL_ITEMS.map((i) => [i.key, i]));

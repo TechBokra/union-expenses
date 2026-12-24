@@ -25,11 +25,25 @@ interface Shared {
 export function SharedReport() {
   const { token = '' } = useParams();
   const [data, setData] = useState<Shared | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!supabase) return setData(null);
-    supabase.rpc('shared_report', { p_token: token }).then(({ data }) => setData((data as Shared) ?? null));
+    supabase.rpc('shared_report', { p_token: token }).then(({ data, error }) => (error ? setFailed(true) : setData((data as Shared) ?? null)));
   }, [token]);
 
+  if (failed)
+    return (
+      <div className="auth">
+        <div className="panel">
+          <img src="/logo.svg" alt="" className="auth-logo" />
+          <h2>التقرير ما فتحش</h2>
+          <p className="muted">اتأكد من الإنترنت وحاول تاني.</p>
+          <button type="button" className="primary" onClick={() => location.reload()}>
+            حاول تاني
+          </button>
+        </div>
+      </div>
+    );
   if (data === undefined) return <p className="center">جارٍ تحميل التقرير...</p>;
   if (data === null)
     return (

@@ -4,7 +4,7 @@ import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { isDemo } from '../demo/mode';
 import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
-import { useAppLang } from '../services/unionOps';
+import { useAppLang, useOpsFailed } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
@@ -160,11 +160,12 @@ const CONTRACTOR_LINKS: NavItem[] = [
   { to: '/notifications', label: 'الإشعارات', enLabel: 'Alerts', icon: 'bell' },
 ];
 
-export const linksFor = (role: Role, isAuditor = false): NavItem[] =>
+const linksFor = (role: Role, isAuditor = false): NavItem[] =>
   role === 'UnionAdmin' || isAuditor ? ADMIN_LINKS : role === 'Contractor' ? CONTRACTOR_LINKS : MEMBER_LINKS;
 
 /** Shown while the phone has no internet: what's on screen stays readable, but changes can't be saved. */
 function OfflineBanner() {
+  const failed = useOpsFailed(useSession((s) => s.buildingId));
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
     const on = () => setOnline(true);
@@ -176,6 +177,12 @@ function OfflineBanner() {
       window.removeEventListener('offline', off);
     };
   }, []);
+  if (online && failed)
+    return (
+      <p className="error no-print" role="alert" style={{ margin: '0 0 1rem' }}>
+        بيانات العمارة ما اتحملتش كلها، فالأرقام اللي قدامك ممكن تكون ناقصة. هنحاول تاني لوحدنا، أو اقفل الصفحة وافتحها.
+      </p>
+    );
   if (online) return null;
   return (
     <p className="error no-print" role="status" style={{ margin: '0 0 1rem' }}>

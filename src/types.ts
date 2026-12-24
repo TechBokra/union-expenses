@@ -234,6 +234,8 @@ export interface PaymentRequest {
   transactionId?: string;
   rejectionReason?: string;
   proofDataUrl?: string;
+  /** Where the picture is stored; proofDataUrl is then a link to it that ends after an hour. */
+  proofPath?: string;
   proofName?: string;
   createdAt: string;
   reviewedAt?: string;
@@ -261,6 +263,7 @@ export interface MaintenanceTicket {
   title: string;
   description: string;
   photoDataUrl?: string;
+  photoPath?: string;
   status: MaintenanceStatus;
   contractorName?: string;
   estimatedCost?: number;

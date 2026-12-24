@@ -1,19 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
-import { api, invalidate, mutate, useQuery } from '../data';
+import { api, invalidate, mutate } from '../data';
 import { supabase } from '../data/supabase';
-import { useBuilding, useNotifications } from '../hooks';
+import { useAnnouncements, useBuilding, useNotifications } from '../hooks';
+import { postAnnouncement } from '../services/announcements';
 import {
   addAnnouncementComment,
   addMeetingDecision,
-  appendAuditLog,
   castDecisionVote,
   deleteMeetingDecision,
   useBuildingOps,
 } from '../services/unionOps';
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import { localDate } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 const TABS = ['announcements', 'decisions', 'alerts'] as const;
 
@@ -26,7 +27,7 @@ export function Notifications() {
   const voterKeys = myUnits.length ? myUnits.map((u) => `وحدة ${u.unitNumber}`) : [userId || 'member'];
 
   const { list, seenAt } = useNotifications();
-  const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
+  const announcements = useAnnouncements();
   const ops = useBuildingOps(buildingId);
   const unitCount = useBuilding()?.unitCount ?? 0;
 
@@ -35,6 +36,7 @@ export function Notifications() {
   const tab = TABS.find((t) => t === params.get('tab')) ?? 'announcements';
   const setTab = (t: (typeof TABS)[number]) => setParams({ tab: t }, { replace: true });
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
+  const [annErr, setAnnErr] = useState('');
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [decisionForm, setDecisionForm] = useState(() => ({
     title: '',
@@ -54,24 +56,15 @@ export function Notifications() {
     else import('../demo/queries').then((d) => d.markNotificationsSeen(buildingId)).then(() => setTimeout(invalidate, 300));
   }, [buildingId]);
 
-  async function postAnnouncement(e: FormEvent) {
+  async function submitAnnouncement(e: FormEvent) {
     e.preventDefault();
     if (!annForm.title.trim()) return;
-    await mutate(() =>
-      api.addAnnouncement({
-        buildingId,
-        title: annForm.title.trim(),
-        body: annForm.body.trim(),
-        date: new Date().toISOString().slice(0, 10),
-      }),
-    );
-    appendAuditLog(buildingId, {
-      actorName: userName || 'مدير الاتحاد',
-      actorRole: 'مدير الاتحاد',
-      action: 'نشر إعلان للعمارة',
-      target: annForm.title.trim(),
-      details: annForm.body.slice(0, 80),
-    });
+    setAnnErr('');
+    try {
+      await postAnnouncement(buildingId, annForm.title, annForm.body);
+    } catch (x) {
+      return setAnnErr(errorText(x, 'تعذّر النشر'));
+    }
     setAnnForm({ title: '', body: '' });
   }
 
@@ -92,7 +85,7 @@ export function Notifications() {
     );
     setDecisionForm({
       title: '',
-      meetingDate: new Date().toISOString().slice(0, 10),
+      meetingDate: localDate(),
       attendeesSummary: '',
       decisionsText: '',
       pollQuestion: '',
@@ -123,7 +116,7 @@ export function Notifications() {
       {tab === 'announcements' && (
         <>
           <AdminOnly>
-            <form className="panel inline" onSubmit={postAnnouncement}>
+            <form className="panel inline" onSubmit={submitAnnouncement}>
               <h3 style={{ marginTop: 0 }}>نشر إعلان رسمي للعمارة</h3>
               <div className="stack">
                 <input
@@ -137,6 +130,7 @@ export function Notifications() {
                   value={annForm.body}
                   onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })}
                 />
+                {annErr && <p className="error" role="alert">{annErr}</p>}
                 <div className="actions">
                   <button type="submit" className="primary">
                     نشر الإعلان

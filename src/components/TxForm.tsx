@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { Choice, FilePick } from './Choice';
 import { Sheet } from './Sheet';
+import { errorText } from '../lib/errors';
 
 interface Props {
   initial?: Transaction;
@@ -29,7 +30,7 @@ const COMMON_EXPENSES = ['كهرباء السلم', 'مياه', 'نظافة', '�
 export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const { list, idOf } = useCategories();
   const { buildingId, userId } = useSession();
-  const existing = useAttachments(initial?.id ?? '');
+  const existing = useAttachments().get(initial?.id ?? '') ?? [];
   const contractors = useContractors();
   const units = useUnits();
   const initialMeta = initial ? getBuildingOps(buildingId).txMeta[initial.id] : undefined;
@@ -91,7 +92,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ');
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

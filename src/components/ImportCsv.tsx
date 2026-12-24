@@ -1,10 +1,13 @@
 import Papa from 'papaparse';
 import { useState } from 'react';
-import { api, mutate } from '../data';
+import { api, invalidate } from '../data';
 import type { TxInput } from '../data/api';
 import { useCategories } from '../hooks';
 import { useSession } from '../store/session';
 import { normDigits, pick, readXlsxRows } from '../services/sheet';
+
+/** Sent together: each group goes in whole or not at all. */
+const CHUNK = 200;
 
 function toIsoDate(s: string) {
   s = normDigits(s);
@@ -53,6 +56,7 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
 
   async function parse(file: File) {
     setMsg('');
+    setBad(0);
     setRows([]);
     if (/\.xlsx$/i.test(file.name)) {
       try {
@@ -70,17 +74,19 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
     setMsg('');
     let done = 0;
     try {
-      for (const r of rows) {
-        await api.addTransaction(r);
-        done++;
+      while (done < rows.length) {
+        const part = rows.slice(done, done + CHUNK);
+        await api.addTransactions(part);
+        done += part.length;
       }
       setMsg(`تم استيراد ${done} معاملة`);
-      setRows([]);
     } catch (e) {
       setMsg(`توقف الاستيراد بعد ${done} معاملة: ${(e as Error).message}`);
     } finally {
+      // What went in is taken off the list, so trying again never records it twice.
+      setRows(rows.slice(done));
       setBusy(false);
-      mutate(async () => undefined);
+      invalidate();
     }
   }
 

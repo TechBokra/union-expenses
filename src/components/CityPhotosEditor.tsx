@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchCityPhotos, PHOTO_SLOT_LABEL, saveCityPhoto, type CityPhoto } from '../services/cityPhotos';
+import { errorText } from '../lib/errors';
 
 /** Staff: change the city pictures on the home page. */
 export function CityPhotosEditor() {
@@ -20,7 +21,7 @@ export function CityPhotosEditor() {
       setPhotos((old) => fresh.map((f) => (f.slot === p.slot ? f : (old?.find((o) => o.slot === f.slot) ?? f))));
       setMsg({ ok: true, text: `تم حفظ ${PHOTO_SLOT_LABEL[p.slot]}.${change?.file ? ' راجع الكلام تحتها لو الصورة لمكان تاني.' : ''}` });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'حصل خطأ، حاول تاني' });
+      setMsg({ ok: false, text: errorText(e) });
     } finally {
       setBusy(false);
     }

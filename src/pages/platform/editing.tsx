@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { fetchContent, saveContent, type ContentKey } from '../../services/siteContent';
 import type { SiteContent } from '../../services/siteDefaults';
+import { errorText } from '../../lib/errors';
 
 export interface EditorProps {
   /** Tells the page there are unsaved changes, so leaving asks first. */
@@ -61,7 +62,7 @@ export function ContentForm<K extends ContentKey>({
       setDraft(fresh);
       setMsg({ ok: true, text: done });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'حصل خطأ، حاول تاني' });
+      setMsg({ ok: false, text: errorText(e) });
     } finally {
       setBusy(false);
     }

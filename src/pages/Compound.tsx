@@ -40,6 +40,7 @@ import { SPLIT_LABEL, splitShares, type SplitMode } from '../services/split';
 import { appendAuditLog } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { CategoryKey } from '../types';
+import { errorText } from '../lib/errors';
 
 /** Runs an action, refreshes the page's data and keeps the error text to show. */
 function useAction() {
@@ -52,7 +53,7 @@ function useAction() {
       await work();
       return true;
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
+      setMsg(errorText(e));
       return false;
     } finally {
       setBusy(false);

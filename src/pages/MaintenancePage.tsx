@@ -9,11 +9,13 @@ import {
   addServiceContact,
   deleteServiceContact,
   opsSaved,
+  requireOps,
   pictureToDataUrl,
   updateMaintenanceTicket,
   useBuildingOps,
 } from '../services/unionOps';
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
+import { localDate } from '../lib/today';
 import {
   MAINT_CATEGORY_LABEL,
   MAINT_PRIORITY_LABEL,
@@ -24,6 +26,7 @@ import {
   type MaintenanceStatus,
   type MaintenanceTicket,
 } from '../types';
+import { errorText } from '../lib/errors';
 
 export function MaintenancePage() {
   const { buildingId, name: userName, role, userId } = useSession();
@@ -80,7 +83,7 @@ export function MaintenancePage() {
       const url = await pictureToDataUrl(file);
       setTicketForm((f) => ({ ...f, photoDataUrl: url }));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+      setErr(errorText(e, 'تعذّر قراءة الصورة'));
     } finally {
       setBusy('');
     }
@@ -91,6 +94,11 @@ export function MaintenancePage() {
     setErr('');
     setMsg('');
     if (!ticketForm.title.trim()) return setErr('عنوان البلاغ مطلوب');
+    try {
+      await requireOps(buildingId);
+    } catch (x) {
+      return setErr((x as Error).message);
+    }
     addMaintenanceTicket(buildingId, {
       title: ticketForm.title.trim(),
       category: ticketForm.category,
@@ -118,7 +126,7 @@ export function MaintenancePage() {
         buildingId,
         categoryId: idOf(expenseFund),
         type: 'expense',
-        date: new Date().toISOString().slice(0, 10),
+        date: localDate(),
         description: `صيانة: ${expenseTarget.title}`,
         amount: expenseAmount,
         status: 'Paid',
@@ -134,6 +142,8 @@ export function MaintenancePage() {
       setExpenseTarget(null);
       setExpenseAmount(0);
       setMsg('تم ترحيل تكلفة الصيانة كمصروف في السجل المالي.');
+    } catch (x) {
+      setErr(errorText(x, 'تعذّر الترحيل'));
     } finally {
       setExpenseBusy(false);
     }

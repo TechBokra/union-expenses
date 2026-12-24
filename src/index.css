@@ -414,7 +414,6 @@ button.tag:hover:not(:disabled) { background: var(--surface-subtle); border-colo
   margin-bottom: 0.75rem;
 }
 .announcement p { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.92rem; }
-.ann-form { display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
 
 .notif {
   background: var(--panel);
@@ -636,9 +635,7 @@ td select { min-width: 124px; }
 .pub-foot a { color: #ffffff; }
 .pub-foot-links { display: flex; gap: 1.25rem; }
 .about { display: flex; gap: 1.5rem; align-items: center; max-width: 860px; margin: 0 auto; }
-.about-logo { width: 96px; height: 96px; object-fit: contain; flex: none; }
 .pub-lead.start { text-align: right; margin: 0 0 0.8rem; }
-.contact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; max-width: 860px; margin: 1.75rem auto 1rem; }
 .contact {
   display: flex;
   flex-direction: column;
@@ -966,7 +963,6 @@ details.period { margin: -0.75rem 0 0.75rem; }
   .pub-section { padding: 2.75rem 5vw; }
   .pub-head nav { display: none; }
   .about { flex-direction: column; }
-  .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .receipt-body, .receipt-details { grid-template-columns: minmax(0, 1fr); }
   .proof-card { flex-direction: column; }
   .pay-channels { grid-template-columns: minmax(0, 1fr); }

@@ -5,6 +5,7 @@ import { AreaPicker } from '../components/AreaPicker';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../types';
+import { errorText } from '../lib/errors';
 
 interface InviteInfo {
   building_name: string;
@@ -209,7 +210,7 @@ export function RedeemForAccount({ initialCode = '', link, onDone }: { initialCo
       await refreshMemberships();
       onDone();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
+      setMsg(errorText(e));
       setBusy(false);
     }
   }

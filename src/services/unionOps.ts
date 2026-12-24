@@ -1,7 +1,8 @@
-import { fetchAll } from '../data/fetchAll';
+import { check, fetchAll } from '../data/fetchAll';
 import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
-import { invalidate } from '../data';
+import { invalidate, redraw, useRedraw, useSharedQuery } from '../data';
+import { clearSignedUrls, signedUrls } from '../data/signedUrls';
 import { supabase } from '../data/supabase';
 import { appStorage } from '../demo/mode';
 import type { UnitMeta } from './arrears';
@@ -29,7 +30,7 @@ import type {
   VaultType,
 } from '../types';
 
-export type AppLang = 'ar' | 'en';
+type AppLang = 'ar' | 'en';
 
 export interface BuildingOpsData {
   financeConfig: BuildingFinanceConfig;
@@ -42,6 +43,7 @@ export interface BuildingOpsData {
   boardMembers: BoardMemberRecord[];
   meetingDecisions: MeetingDecision[];
   announcementComments: AnnouncementComment[];
+  /** In the demo, the whole log. On Supabase only lines added since the last read: useAuditLogs reads the log itself. */
   auditLogs: AuditLogEntry[];
   vaultTransfers: VaultTransfer[];
   cashCounts: CashCount[];
@@ -60,7 +62,7 @@ export interface BuildingOpsData {
 const OPS_KEY = 'union-ops-data-v1';
 const LANG_KEY = 'union-app-lang';
 
-export const DEFAULT_FINANCE_CONFIG: BuildingFinanceConfig = {
+const DEFAULT_FINANCE_CONFIG: BuildingFinanceConfig = {
   residencyOpeningBalance: 0,
   buildingOpeningBalance: 0,
   vaultOpening: {
@@ -100,12 +102,18 @@ function emptyBuildingOps(): BuildingOpsData {
   };
 }
 
+/** The demo's records, parsed again only when what is stored has changed. */
+let parsed: { raw: string; all: Record<string, BuildingOpsData> } = { raw: '{}', all: {} };
+
 function readAllOps(): Record<string, BuildingOpsData> {
+  const raw = appStorage().getItem(OPS_KEY) || '{}';
+  if (raw === parsed.raw) return parsed.all;
   try {
-    return JSON.parse(appStorage().getItem(OPS_KEY) || '{}') as Record<string, BuildingOpsData>;
+    parsed = { raw, all: JSON.parse(raw) as Record<string, BuildingOpsData> };
   } catch {
-    return {};
+    parsed = { raw, all: {} };
   }
+  return parsed.all;
 }
 
 function writeAllOps(all: Record<string, BuildingOpsData>) {
@@ -117,9 +125,11 @@ function writeAllOps(all: Record<string, BuildingOpsData>) {
   emitOpsChanged();
 }
 
+/** Redraws what shows these records. The demo's other answers are made from them too, so there it also reads those again. */
 function emitOpsChanged() {
   window.dispatchEvent(new Event('union-ops-changed'));
-  invalidate();
+  redraw();
+  if (!opsAreRemote) invalidate();
 }
 
 function withDefaults(cur: Partial<BuildingOpsData>): BuildingOpsData {
@@ -160,17 +170,36 @@ export function updateBuildingOps(
 ) {
   if (!buildingId) return;
   if (opsAreRemote) {
-    const prev = getBuildingOps(buildingId);
+    const prev = remoteCache.get(buildingId);
+    if (!prev) {
+      // Without the saved records we can't tell what changed, and saving would put zeros over real figures.
+      window.alert(OPS_NOT_LOADED);
+      assertOpsLoaded(buildingId);
+      return;
+    }
     const next = updater(prev);
+    bumpEpoch(buildingId);
     remoteCache.set(buildingId, next);
     emitOpsChanged();
     queueRemoteSave(buildingId, prev, next, onSaved);
     return;
   }
-  const all = readAllOps();
-  all[buildingId] = updater(getBuildingOps(buildingId));
-  writeAllOps(all);
+  writeAllOps({ ...readAllOps(), [buildingId]: updater(getBuildingOps(buildingId)) });
   onSaved?.();
+}
+
+/** Throws unless the building's records are on screen. For forms that save everything they show. */
+export function assertOpsLoaded(buildingId: string) {
+  if (!opsAreRemote || remoteCache.has(buildingId)) return;
+  void loadRemoteOps(buildingId);
+  throw new Error(OPS_NOT_LOADED);
+}
+
+/** Waits for the building's records before a change made of several steps. Throws when they can't be read. */
+export async function requireOps(buildingId: string) {
+  if (!opsAreRemote || remoteCache.has(buildingId)) return;
+  await loadRemoteOps(buildingId);
+  assertOpsLoaded(buildingId);
 }
 
 export function useBuildingOps(buildingId: string): BuildingOpsData {
@@ -178,35 +207,80 @@ export function useBuildingOps(buildingId: string): BuildingOpsData {
   useEffect(() => {
     const sync = () => setData(getBuildingOps(buildingId));
     sync();
-    // On Supabase, refresh when the screen opens and when the user comes back to the tab,
-    // so an admin sees new payment proofs and tickets sent from residents' phones.
-    const refresh = () => {
-      if (opsAreRemote && buildingId && document.visibilityState === 'visible') void loadRemoteOps(buildingId, true);
-    };
-    refresh();
     window.addEventListener('union-ops-changed', sync);
-    document.addEventListener('visibilitychange', refresh);
-    const timer = opsAreRemote ? window.setInterval(refresh, 60_000) : 0;
+    const unwatch = watchBuilding(buildingId);
     return () => {
       window.removeEventListener('union-ops-changed', sync);
-      document.removeEventListener('visibilitychange', refresh);
-      if (timer) window.clearInterval(timer);
+      unwatch();
     };
   }, [buildingId]);
   return data;
 }
 
+/** True when the building's records could not be read, so its figures on screen are not real. */
+export function useOpsFailed(buildingId: string): boolean {
+  useRedraw();
+  return remoteFailed.has(buildingId) && !remoteCache.has(buildingId);
+}
+
+/* ---------- Keeping the screen up to date ---------- */
+const REFRESH_MS = 60_000;
+const watched = new Map<string, number>();
+let timer = 0;
+
+/** Every minute, and when the user comes back to the tab: new payment proofs, tickets and transactions from other phones. */
+function refreshWatched() {
+  if (document.visibilityState !== 'visible') return;
+  for (const id of watched.keys()) void loadRemoteOps(id, true);
+  invalidate();
+}
+
+/** One refresh for the whole page, however many parts of it show the building. */
+function watchBuilding(buildingId: string): () => void {
+  if (!opsAreRemote || !buildingId) return () => {};
+  void loadRemoteOps(buildingId, true);
+  if (!watched.size) {
+    timer = window.setInterval(refreshWatched, REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshWatched);
+  }
+  watched.set(buildingId, (watched.get(buildingId) ?? 0) + 1);
+  return () => {
+    const left = watched.get(buildingId)! - 1;
+    if (left) watched.set(buildingId, left);
+    else watched.delete(buildingId);
+    if (!watched.size) {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWatched);
+    }
+  };
+}
+
 /* ---------- Supabase storage for ops data ---------- */
+const OPS_NOT_LOADED = 'بيانات العمارة لسه ما اتحملتش، فمحفظناش حاجة. اتأكد من النت وحاول تاني.';
+/** Moving between pages this soon after a read uses what we have. */
+const FRESH_MS = 20_000;
 const remoteCache = new Map<string, BuildingOpsData>();
-const remoteLoads = new Map<string, Promise<void>>();
+const remoteLoads = new Map<string, { epoch: number; done: Promise<void> }>();
 const remoteLoadedAt = new Map<string, number>();
+const remoteFailed = new Set<string>();
+/** Buildings whose units are known to have their access codes. */
+const ensuredUnits = new Set<string>();
 /** Resolves to whether the save reached the server. */
 const remoteSaves = new Map<string, Promise<boolean>>();
+/** Goes up with every change, so an answer that was on its way when the change was made is not shown over it. */
+const epochs = new Map<string, number>();
+let accountEpoch = 0;
+const epochOf = (buildingId: string) => accountEpoch + (epochs.get(buildingId) ?? 0);
+const bumpEpoch = (buildingId: string) => void epochs.set(buildingId, (epochs.get(buildingId) ?? 0) + 1);
 
 /** Forget everything cached (on sign-in / sign-out). */
 export function resetRemoteOps() {
+  accountEpoch += 1;
   remoteCache.clear();
   remoteLoadedAt.clear();
+  remoteFailed.clear();
+  ensuredUnits.clear();
+  clearSignedUrls();
 }
 
 type Row = Record<string, unknown>;
@@ -214,9 +288,17 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const camel = (k: string) => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate']);
 
-/** App object -> table row (camelCase -> snake_case; drops undefined and empty dates). */
-function toRow(obj: object, omit: string[] = []): Row {
+/**
+ * App object -> table row (camelCase -> snake_case; drops undefined and empty dates).
+ * With `old`, a field that had a value and was emptied is sent as null, so it is emptied on the server too.
+ */
+export function toRow(obj: object, omit: string[] = [], old?: object): Row {
   const row: Row = {};
+  const now = obj as Row;
+  for (const [k, v] of Object.entries(old ?? {})) {
+    if (omit.includes(k) || v === undefined || v === null || v === '') continue;
+    if (now[k] === undefined || (now[k] === '' && DATE_KEYS.has(k))) row[snake(k)] = null;
+  }
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined || omit.includes(k)) continue;
     if (v === '' && DATE_KEYS.has(k)) continue;
@@ -243,13 +325,12 @@ type ListKey =
   | 'boardMembers'
   | 'meetingDecisions'
   | 'announcementComments'
-  | 'auditLogs'
   | 'vaultTransfers'
   | 'cashCounts'
   | 'budgets'
   | 'recurringExpenses';
 
-const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number; omit?: string[] }[] = [
+const LIST_TABLES: { key: ListKey; table: string; order?: string; omit?: string[] }[] = [
   { key: 'paymentRequests', table: 'payment_requests', order: 'created_at', omit: ['proofDataUrl'] },
   { key: 'specialAssessments', table: 'special_assessments', order: 'created_at' },
   { key: 'maintenanceTickets', table: 'maintenance_tickets', order: 'created_at', omit: ['photoDataUrl'] },
@@ -257,8 +338,6 @@ const LIST_TABLES: { key: ListKey; table: string; order?: string; limit?: number
   { key: 'boardMembers', table: 'board_members' },
   { key: 'meetingDecisions', table: 'meeting_decisions', order: 'created_at', omit: ['votes'] },
   { key: 'announcementComments', table: 'announcement_comments', order: 'created_at' },
-  // Append-only: never updated or deleted from the app.
-  { key: 'auditLogs', table: 'audit_logs', order: 'created_at', limit: 500, omit: ['createdAt'] },
   // Who and when are stamped by the server.
   { key: 'vaultTransfers', table: 'vault_transfers', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
   { key: 'cashCounts', table: 'cash_counts', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
@@ -278,57 +357,69 @@ const UNIT_META_KEYS = [
   'tenantPhone',
 ] as const;
 
-function check<T>(res: { data: T | null; error: { message: string } | null }): T {
-  if (res.error) throw new Error(res.error.message);
-  return res.data as T;
-}
-
 const isUuid = (id: unknown) => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 /** Loads all ops data of a building from Supabase into the cache (once, or again when `force`). */
-export function loadRemoteOps(buildingId: string, force = false): Promise<void> {
+function loadRemoteOps(buildingId: string, force = false): Promise<void> {
   if (!opsAreRemote || !buildingId) return Promise.resolve();
+  const epoch = epochOf(buildingId);
   const running = remoteLoads.get(buildingId);
-  if (running) return running;
+  if (running?.epoch === epoch) return running.done;
   if (!force && remoteCache.has(buildingId)) return Promise.resolve();
-  if (force && Date.now() - (remoteLoadedAt.get(buildingId) ?? 0) < 5_000) return Promise.resolve();
-  const p = fetchRemoteOps(buildingId)
-    .then((data) => {
-      // Don't overwrite changes that are still being saved.
-      if (remoteSaves.has(buildingId)) return;
-      remoteCache.set(buildingId, data);
-      remoteLoadedAt.set(buildingId, Date.now());
-      emitOpsChanged();
-    })
-    .catch((e) => console.error('ops load failed', e))
-    .finally(() => remoteLoads.delete(buildingId));
-  remoteLoads.set(buildingId, p);
-  return p;
+  if (force && Date.now() - (remoteLoadedAt.get(buildingId) ?? 0) < FRESH_MS) return Promise.resolve();
+  const current = () => epochOf(buildingId) === epoch;
+  const load = {
+    epoch,
+    done: fetchRemoteOps(buildingId)
+      .then((data) => {
+        // Changes made meanwhile win; they read everything again once they are saved.
+        if (!current() || remoteSaves.has(buildingId)) return;
+        remoteCache.set(buildingId, data);
+        remoteLoadedAt.set(buildingId, Date.now());
+        remoteFailed.delete(buildingId);
+        emitOpsChanged();
+      })
+      .catch((e) => {
+        console.error('ops load failed', e);
+        if (!current()) return;
+        remoteFailed.add(buildingId);
+        redraw();
+      })
+      .finally(() => {
+        if (remoteLoads.get(buildingId) === load) remoteLoads.delete(buildingId);
+      }),
+  };
+  remoteLoads.set(buildingId, load);
+  return load.done;
 }
 
 async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
   const sb = supabase!;
-  // Admins: make sure every unit has a row with a random private access code. Fails quietly for non-admins.
-  const ensure = await sb.rpc('ensure_unit_details', { p_building: buildingId });
-  const isAdmin = !ensure.error;
-
-  const lists = await Promise.all(
-    LIST_TABLES.map(async (t) => {
-      const query = () => {
-        const q = sb.from(t.table).select('*').eq('building_id', buildingId);
-        return t.order ? q.order(t.order, { ascending: false }).order('id') : q.order('id');
-      };
-      return t.limit ? (check(await query().limit(t.limit)) as Row[]) : fetchAll<Row>((from, to) => query().range(from, to));
-    }),
-  );
-  const [settings, details, meta, votes, approvals] = await Promise.all([
-    sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
-    sb.from('unit_details').select('*').eq('building_id', buildingId),
-    fetchAll<Row>((from, to) => sb.from('tx_meta').select('*').eq('building_id', buildingId).order('tx_id').range(from, to)),
-    sb.from('decision_votes').select('decision_id, voter_key, choice').eq('building_id', buildingId),
+  const all = (table: string, order: string[]) =>
     fetchAll<Row>((from, to) =>
-      sb.from('expense_approvals').select('tx_id, approved_name, approved_at').eq('building_id', buildingId).order('tx_id').range(from, to),
+      order.reduce((q, column) => q.order(column), sb.from(table).select('*').eq('building_id', buildingId)).range(from, to),
+    );
+  // Admins: make sure every unit has a row with a random private access code. Refused for everyone else.
+  const readDetails = async () => {
+    const first = !ensuredUnits.has(buildingId);
+    const isAdmin = first && !(await sb.rpc('ensure_unit_details', { p_building: buildingId })).error;
+    ensuredUnits.add(buildingId);
+    return { isAdmin, details: await all('unit_details', ['unit_number']) };
+  };
+  const [{ isAdmin, details }, lists, settings, meta, votes, approvals] = await Promise.all([
+    readDetails(),
+    Promise.all(
+      LIST_TABLES.map((t) =>
+        fetchAll<Row>((from, to) => {
+          const q = sb.from(t.table).select('*').eq('building_id', buildingId);
+          return (t.order ? q.order(t.order, { ascending: false }).order('id') : q.order('id')).range(from, to);
+        }),
+      ),
     ),
+    sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
+    all('tx_meta', ['tx_id']),
+    all('decision_votes', ['decision_id', 'voter_key']),
+    all('expense_approvals', ['tx_id']),
   ]);
   const s = check(settings) as Row | null;
   const data = emptyBuildingOps();
@@ -336,19 +427,18 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
     (data[t.key] as unknown[]) = lists[i].map((r) => fromRow(r));
   });
   await attachSignedImageUrls(data);
-  const voteRows = (check(votes) ?? []) as Row[];
   data.meetingDecisions = data.meetingDecisions.map((d) => ({
     ...d,
     votes: Object.fromEntries(
-      voteRows.filter((v) => v.decision_id === d.id).map((v) => [String(v.voter_key), v.choice as 'yes' | 'no' | 'abstain']),
+      votes.filter((v) => v.decision_id === d.id).map((v) => [String(v.voter_key), v.choice as 'yes' | 'no' | 'abstain']),
     ),
   }));
-  for (const a of approvals) data.approvals[String(a.tx_id)] = fromRow<ExpenseApproval>(a, ['tx_id']);
+  for (const a of approvals) data.approvals[String(a.tx_id)] = fromRow<ExpenseApproval>(a, ['tx_id', 'building_id', 'approved_by']);
   for (const r of meta) {
     const m = fromRow<TxMeta>(r, ['building_id']);
     data.txMeta[m.txId] = m;
   }
-  for (const r of (check(details) ?? []) as Row[]) {
+  for (const r of details) {
     const unit = String(r.unit_number);
     const d = fromRow<Row>(r, ['building_id', 'unit_number', 'phone']);
     data.unitMeta[unit] = d as unknown as UnitMeta;
@@ -395,7 +485,6 @@ async function migrateLocalOps(buildingId: string, server: BuildingOpsData) {
   if (local) {
     const l = withDefaults(local);
     for (const t of LIST_TABLES) {
-      if (t.key === 'auditLogs') continue;
       const have = new Set((server[t.key] as { id: string }[]).map((x) => x.id));
       const extra = (l[t.key] as { id: string }[]).filter((x) => isUuid(x.id) && !have.has(x.id));
       (next[t.key] as unknown[]) = [...(server[t.key] as unknown[]), ...extra];
@@ -428,16 +517,12 @@ async function uploadDataUrl(path: string, dataUrl: string) {
 
 /** Turns stored picture paths into short-lived links the page can show. */
 async function attachSignedImageUrls(data: BuildingOpsData) {
-  const items = [
-    ...data.paymentRequests.map((r) => ({ path: (r as { proofPath?: string }).proofPath, set: (u: string) => (r.proofDataUrl = u) })),
-    ...data.maintenanceTickets.map((m) => ({ path: (m as { photoPath?: string }).photoPath, set: (u: string) => (m.photoDataUrl = u) })),
-  ].filter((x): x is { path: string; set: (u: string) => string } => !!x.path);
-  if (!items.length) return;
-  const { data: signed } = await supabase!.storage.from(BUCKET).createSignedUrls(items.map((x) => x.path), 3600);
-  for (const sgn of signed ?? []) {
-    if (!sgn.signedUrl) continue;
-    for (const x of items) if (x.path === sgn.path) x.set(sgn.signedUrl);
-  }
+  const urls = await signedUrls(
+    supabase!,
+    [...data.paymentRequests.map((r) => r.proofPath), ...data.maintenanceTickets.map((m) => m.photoPath)].filter((p): p is string => !!p),
+  );
+  for (const r of data.paymentRequests) if (r.proofPath) r.proofDataUrl = urls.get(r.proofPath) ?? r.proofDataUrl;
+  for (const m of data.maintenanceTickets) if (m.photoPath) m.photoDataUrl = urls.get(m.photoPath) ?? m.photoDataUrl;
 }
 
 async function saveNotifications(rows: { buildingId: string; unitNumber?: string; title: string; body: string }[]) {
@@ -447,7 +532,7 @@ async function saveNotifications(rows: { buildingId: string; unitNumber?: string
 }
 
 /** An in-app notification to one unit (or the whole building when unitNumber is empty). */
-export const sendInAppNotification = (buildingId: string, unitNumber: string | undefined, title: string, body: string) =>
+const sendInAppNotification = (buildingId: string, unitNumber: string | undefined, title: string, body: string) =>
   saveNotifications([{ buildingId, unitNumber, title, body }]);
 
 /** One reminder per unit that owes money. Returns how many were sent. */
@@ -483,6 +568,7 @@ function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: Buildi
       console.error('ops save failed', e);
       const noNet = !navigator.onLine || /fetch|network|load failed/i.test(e.message);
       window.alert(noNet ? 'النت فصل والتعديل ما اتحفظش. اتأكد من النت وحاول تاني.' : `تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
+      bumpEpoch(buildingId);
       remoteCache.delete(buildingId);
       return false;
     })
@@ -491,7 +577,10 @@ function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: Buildi
         remoteSaves.delete(buildingId);
         // Re-read so codes, server timestamps and other people's changes show up.
         remoteLoadedAt.delete(buildingId);
+        ensuredUnits.delete(buildingId);
         void loadRemoteOps(buildingId, true);
+        // The database may have changed other things in turn (notifications, for one).
+        invalidate();
       }
     });
   remoteSaves.set(buildingId, p);
@@ -531,7 +620,7 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
       unitRows.push({
         building_id: buildingId,
         unit_number: u,
-        ...toRow(pick(a)),
+        ...toRow(pick(a), [], pick(b)),
         phone: next.unitPhones[u] || null,
       });
     }
@@ -542,14 +631,12 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
   for (const t of LIST_TABLES) {
     const before = new Map((prev[t.key] as { id: string }[]).map((x) => [x.id, x]));
     const after = next[t.key] as { id: string }[];
-    const strip = (x: object) => toRow(x, t.omit);
+    const strip = (x: object, old?: object) => toRow(x, t.omit, old);
     const inserts: Row[] = [];
     for (const item of after) {
       const old = before.get(item.id);
       if (!old) inserts.push({ ...strip(item), building_id: buildingId });
-      else if (t.key !== 'auditLogs' && changed(strip(old), strip(item))) {
-        check(await sb.from(t.table).update(strip(item)).eq('id', item.id));
-      }
+      else if (changed(strip(old), strip(item))) check(await sb.from(t.table).update(strip(item, old)).eq('id', item.id));
     }
     // Pictures go to Storage; the row keeps only the file path.
     if (t.key === 'paymentRequests' || t.key === 'maintenanceTickets') {
@@ -574,11 +661,9 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
       if (asPending.length) check(await sb.from(t.table).insert(asPending));
       for (const r of reviewed) check(await sb.from(t.table).update(r).eq('id', r.id as string));
     } else if (inserts.length) check(await sb.from(t.table).insert(inserts));
-    if (t.key !== 'auditLogs') {
-      const keep = new Set(after.map((x) => x.id));
-      const removed = [...before.keys()].filter((id) => !keep.has(id));
-      if (removed.length) check(await sb.from(t.table).delete().in('id', removed));
-    }
+    const keep = new Set(after.map((x) => x.id));
+    const removed = [...before.keys()].filter((id) => !keep.has(id));
+    if (removed.length) check(await sb.from(t.table).delete().in('id', removed));
   }
 
   // Votes: one row per voter per decision.
@@ -595,19 +680,21 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
   for (const [txId, m] of Object.entries(next.txMeta)) {
     const old = prev.txMeta[txId];
     if (!old) check(await sb.from('tx_meta').insert({ ...toRow(m), building_id: buildingId }));
-    else if (changed(old, m)) check(await sb.from('tx_meta').update(toRow(m)).eq('tx_id', txId));
+    else if (changed(old, m)) check(await sb.from('tx_meta').update(toRow(m, [], old)).eq('tx_id', txId));
   }
   const removedMeta = Object.keys(prev.txMeta).filter((id) => !(id in next.txMeta));
   if (removedMeta.length) check(await sb.from('tx_meta').delete().in('tx_id', removedMeta));
+
+  // The log is append-only, and written last: it tells only what was really saved.
+  const logged = new Set(prev.auditLogs.map((l) => l.id));
+  const lines = next.auditLogs.filter((l) => !logged.has(l.id)).map((l) => ({ ...toRow(l, ['createdAt']), building_id: buildingId }));
+  if (lines.length) check(await sb.from('audit_logs').insert(lines));
 }
 
 /* ---------- Language Toggle (Optional AR / EN) ---------- */
-export function getAppLang(): AppLang {
-  const v = localStorage.getItem(LANG_KEY);
-  return v === 'en' ? 'en' : 'ar';
-}
+const getAppLang = (): AppLang => (localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ar');
 
-export function setAppLang(lang: AppLang) {
+function setAppLang(lang: AppLang) {
   localStorage.setItem(LANG_KEY, lang);
   window.dispatchEvent(new Event('union-lang-changed'));
 }
@@ -623,47 +710,69 @@ export function useAppLang(): [AppLang, (l: AppLang) => void] {
 }
 
 /* ---------- Audit Log ---------- */
-export function appendAuditLog(
+const MAX_LOG = 500;
+type LogLine = Omit<AuditLogEntry, 'id' | 'buildingId' | 'createdAt'>;
+interface Actor {
+  name: string;
+  role: string;
+}
+const by = (actor: Actor) => ({ actorName: actor.name || 'مدير الاتحاد', actorRole: actor.role });
+
+/** The records with one more line in the log. */
+const withLog = (cur: BuildingOpsData, buildingId: string, line: LogLine): BuildingOpsData => ({
+  ...cur,
+  auditLogs: [{ ...line, id: crypto.randomUUID(), buildingId, createdAt: new Date().toISOString() }, ...cur.auditLogs].slice(0, MAX_LOG),
+});
+
+/** Applies a change together with its line in the log. */
+export function changeWithLog(
   buildingId: string,
-  entry: Omit<AuditLogEntry, 'id' | 'buildingId' | 'createdAt'>,
+  line: LogLine | ((cur: BuildingOpsData) => LogLine),
+  change: (cur: BuildingOpsData) => BuildingOpsData,
+  onSaved?: () => void,
 ) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    auditLogs: [
-      {
-        ...entry,
-        id: crypto.randomUUID(),
-        buildingId,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
+  updateBuildingOps(buildingId, (cur) => withLog(change(cur), buildingId, typeof line === 'function' ? line(cur) : line), onSaved);
+}
+
+/** A line about something already saved elsewhere, so it is written even when the building's records aren't loaded. */
+export function appendAuditLog(buildingId: string, line: LogLine) {
+  if (!opsAreRemote || remoteCache.has(buildingId)) return changeWithLog(buildingId, line, (cur) => cur);
+  void supabase!
+    .from('audit_logs')
+    .insert({ ...toRow(line), building_id: buildingId })
+    .then(({ error }) => error && console.error('audit log', error.message));
+}
+
+/** The building's log, newest first. Read only where it is shown: it is the longest list we keep. */
+export function useAuditLogs(buildingId: string, enabled: boolean): AuditLogEntry[] {
+  const local = useBuildingOps(buildingId).auditLogs;
+  const remote = useSharedQuery(
+    ['audit', buildingId, enabled],
+    async () => {
+      if (!opsAreRemote || !enabled || !buildingId) return [];
+      const q = supabase!.from('audit_logs').select('*').eq('building_id', buildingId);
+      const rows = check(await q.order('created_at', { ascending: false }).order('id').limit(MAX_LOG)) as Row[];
+      return rows.map((r) => fromRow<AuditLogEntry>(r));
+    },
+    [] as AuditLogEntry[],
+  );
+  if (!opsAreRemote) return local;
+  const have = new Set(remote.map((l) => l.id));
+  return [...local.filter((l) => !have.has(l.id)), ...remote].slice(0, MAX_LOG);
 }
 
 /* ---------- Finance Config & Opening Balances ---------- */
-export function saveBuildingFinanceConfig(
-  buildingId: string,
-  config: BuildingFinanceConfig,
-  actor: { name: string; role: string },
-) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    financeConfig: config,
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: actor.name || 'مدير الاتحاد',
-        actorRole: actor.role,
-        action: 'تحديث الأرصدة الافتتاحية وقنوات السداد',
-        target: 'الخزينة والإعدادات المالية',
-        details: `افتتاحي الإقامة ${config.residencyOpeningBalance} ج.م · الملاك ${config.buildingOpeningBalance} ج.م`,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
+export function saveBuildingFinanceConfig(buildingId: string, config: BuildingFinanceConfig, actor: Actor) {
+  changeWithLog(
+    buildingId,
+    {
+      ...by(actor),
+      action: 'تحديث الأرصدة الافتتاحية وقنوات السداد',
+      target: 'الخزينة والإعدادات المالية',
+      details: `افتتاحي الإقامة ${config.residencyOpeningBalance} ج.م · الملاك ${config.buildingOpeningBalance} ج.م`,
+    },
+    (cur) => ({ ...cur, financeConfig: config }),
+  );
 }
 
 /* ---------- Transaction Metadata & Receipt Numbers ---------- */
@@ -672,11 +781,7 @@ export async function nextReceiptNumber(buildingId: string): Promise<string> {
   const year = new Date().getFullYear();
   let nextNum = 1;
   if (opsAreRemote) {
-    const { data, error } = await supabase!.rpc('next_receipt_number', { p_building: buildingId });
-    if (error) throw new Error(error.message);
-    nextNum = Number(data);
-    const cur = remoteCache.get(buildingId);
-    if (cur) remoteCache.set(buildingId, { ...cur, receiptSeq: nextNum });
+    nextNum = Number(check(await supabase!.rpc('next_receipt_number', { p_building: buildingId })));
   } else {
     updateBuildingOps(buildingId, (cur) => {
       nextNum = (cur.receiptSeq || 0) + 1;
@@ -690,6 +795,7 @@ export async function nextReceiptNumber(buildingId: string): Promise<string> {
 export async function reloadOps(buildingId: string) {
   if (!opsAreRemote) return;
   await opsSaved(buildingId);
+  bumpEpoch(buildingId);
   remoteLoadedAt.delete(buildingId);
   await loadRemoteOps(buildingId, true);
 }
@@ -697,11 +803,20 @@ export async function reloadOps(buildingId: string) {
 export function setTxMeta(buildingId: string, txId: string, meta: Omit<TxMeta, 'txId'>) {
   updateBuildingOps(buildingId, (cur) => ({
     ...cur,
-    txMeta: {
-      ...cur.txMeta,
-      [txId]: { ...cur.txMeta[txId], ...meta, txId },
-    },
+    txMeta: { ...cur.txMeta, [txId]: { ...cur.txMeta[txId], ...meta, txId } },
   }));
+}
+
+/** After a transaction is deleted. The server drops its details by itself, so this only clears our copy. */
+export function forgetTx(buildingId: string, txId: string) {
+  const drop = (cur: BuildingOpsData): BuildingOpsData => {
+    const { [txId]: _meta, ...txMeta } = cur.txMeta;
+    const { [txId]: _approval, ...approvals } = cur.approvals;
+    return { ...cur, txMeta, approvals };
+  };
+  if (!opsAreRemote) return updateBuildingOps(buildingId, drop);
+  const cur = remoteCache.get(buildingId);
+  if (cur) remoteCache.set(buildingId, drop(cur));
 }
 
 export function defaultVaultForMethod(method: PaymentMethod): VaultType {
@@ -723,371 +838,230 @@ export function hasDuplicateReference(buildingId: string, referenceCode: string,
 export function submitPaymentRequest(
   buildingId: string,
   req: Omit<PaymentRequest, 'id' | 'buildingId' | 'status' | 'createdAt'>,
-): PaymentRequest {
-  const item: PaymentRequest = {
-    ...req,
-    id: crypto.randomUUID(),
+) {
+  const item: PaymentRequest = { ...req, id: crypto.randomUUID(), buildingId, status: 'pending', createdAt: new Date().toISOString() };
+  changeWithLog(
     buildingId,
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-  };
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    paymentRequests: [item, ...cur.paymentRequests],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: req.submittedBy || `شقة ${req.unitNumber}`,
-        actorRole: 'ساكن',
-        action: 'إرسال إثبات سداد للمراجعة',
-        target: `شقة ${req.unitNumber}`,
-        details: `${req.amount} ج.م · ${req.paymentMethod}${req.referenceCode ? ` · مرجع ${req.referenceCode}` : ''}`,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
-  return item;
+    {
+      actorName: req.submittedBy || `شقة ${req.unitNumber}`,
+      actorRole: 'ساكن',
+      action: 'إرسال إثبات سداد للمراجعة',
+      target: `شقة ${req.unitNumber}`,
+      details: `${req.amount} ج.م · ${req.paymentMethod}${req.referenceCode ? ` · مرجع ${req.referenceCode}` : ''}`,
+    },
+    (cur) => ({ ...cur, paymentRequests: [item, ...cur.paymentRequests] }),
+  );
 }
 
-export function markPaymentRequestApproved(
+/** A review that was started and never finished (the phone closed) is open to others again after this long. */
+const CLAIM_MS = 2 * 60_000;
+
+/**
+ * Takes a pending request for review, so one transfer can't be recorded twice (a double tap, or both admins at once).
+ * Throws when it was already reviewed or someone is on it. Give it back with releasePaymentRequest if the review fails.
+ */
+export async function claimPaymentRequest(buildingId: string, reqId: string) {
+  await requireOps(buildingId);
+  if (opsAreRemote) {
+    // Two plain filters, one after the other: the API refuses an "or" on a column that the update doesn't return.
+    const claim = () => supabase!.from('payment_requests').update({ reviewed_at: new Date().toISOString() }).eq('id', reqId).eq('status', 'pending');
+    if (check(await claim().is('reviewed_at', null).select('id')).length) return;
+    if (check(await claim().lt('reviewed_at', new Date(Date.now() - CLAIM_MS).toISOString()).select('id')).length) return;
+    void reloadOps(buildingId);
+  } else if (getBuildingOps(buildingId).paymentRequests.some((r) => r.id === reqId && r.status === 'pending')) return;
+  throw new Error('التحويل ده اتراجع قبل كده أو المدير التاني بيراجعه دلوقتي.');
+}
+
+export async function releasePaymentRequest(reqId: string) {
+  if (opsAreRemote) await supabase!.from('payment_requests').update({ reviewed_at: null }).eq('id', reqId).eq('status', 'pending');
+}
+
+/** Saves the outcome of a review and tells the unit about it. */
+function reviewPaymentRequest(
   buildingId: string,
   reqId: string,
-  receiptNumber: string,
-  transactionId: string,
-  actor: { name: string; role: string },
+  patch: Partial<PaymentRequest>,
+  line: (req?: PaymentRequest) => LogLine,
+  message: (req: PaymentRequest) => [title: string, body: string],
 ) {
-  const approved = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
-  const notify = () => {
-    if (!approved) return;
-    void sendInAppNotification(
-      buildingId,
-      approved.unitNumber,
-      'تم اعتماد دفعتك ✅',
-      `تم اعتماد تحويل بمبلغ ${approved.amount} ج.م عن شهر ${approved.month}، ورقم الإيصال ${receiptNumber}.`,
-    ).catch((e) => console.error(e));
-  };
-  updateBuildingOps(buildingId, (cur) => {
-    const req = cur.paymentRequests.find((r) => r.id === reqId);
-    return {
+  const find = (ops: BuildingOpsData) => ops.paymentRequests.find((r) => r.id === reqId);
+  const req = find(getBuildingOps(buildingId));
+  changeWithLog(
+    buildingId,
+    (cur) => line(find(cur)),
+    (cur) => ({
       ...cur,
-      paymentRequests: cur.paymentRequests.map((r) =>
-        r.id === reqId
-          ? { ...r, status: 'approved', receiptNumber, transactionId, reviewedAt: new Date().toISOString() }
-          : r,
-      ),
-      auditLogs: [
-        {
-          id: crypto.randomUUID(),
-          buildingId,
-          actorName: actor.name || 'مدير الاتحاد',
-          actorRole: actor.role,
-          action: 'اعتماد تحويل وإصدار إيصال',
-          target: `شقة ${req?.unitNumber ?? ''}`,
-          details: `إيصال ${receiptNumber} بمبلغ ${req?.amount ?? 0} ج.م`,
-          createdAt: new Date().toISOString(),
-        },
-        ...cur.auditLogs,
-      ].slice(0, 500),
-    };
-  }, notify);
+      paymentRequests: cur.paymentRequests.map((r) => (r.id === reqId ? { ...r, ...patch, reviewedAt: new Date().toISOString() } : r)),
+    }),
+    () => {
+      if (req) void sendInAppNotification(buildingId, req.unitNumber, ...message(req)).catch((e) => console.error(e));
+    },
+  );
 }
 
-export function rejectPaymentRequest(
-  buildingId: string,
-  reqId: string,
-  reason: string,
-  actor: { name: string; role: string },
-) {
-  const rejected = getBuildingOps(buildingId).paymentRequests.find((r) => r.id === reqId);
-  const notify = () => {
-    if (!rejected) return;
-    void sendInAppNotification(
-      buildingId,
-      rejected.unitNumber,
+export function markPaymentRequestApproved(buildingId: string, reqId: string, receiptNumber: string, transactionId: string, actor: Actor) {
+  reviewPaymentRequest(
+    buildingId,
+    reqId,
+    { status: 'approved', receiptNumber, transactionId },
+    (req) => ({
+      ...by(actor),
+      action: 'اعتماد تحويل وإصدار إيصال',
+      target: `شقة ${req?.unitNumber ?? ''}`,
+      details: `إيصال ${receiptNumber} بمبلغ ${req?.amount ?? 0} ج.م`,
+    }),
+    (req) => ['تم اعتماد دفعتك ✅', `تم اعتماد تحويل بمبلغ ${req.amount} ج.م عن شهر ${req.month}، ورقم الإيصال ${receiptNumber}.`],
+  );
+}
+
+export function rejectPaymentRequest(buildingId: string, reqId: string, reason: string, actor: Actor) {
+  const why = reason.trim() || 'لم يتم التحقق من التحويل';
+  reviewPaymentRequest(
+    buildingId,
+    reqId,
+    { status: 'rejected', rejectionReason: why },
+    (req) => ({
+      ...by(actor),
+      action: 'رفض إثبات سداد',
+      target: `شقة ${req?.unitNumber ?? ''}`,
+      details: reason.trim() || 'بيانات غير مطابقة',
+    }),
+    (req) => [
       'لم يتم اعتماد التحويل',
-      `تحويل بمبلغ ${rejected.amount} ج.م عن شهر ${rejected.month} لم يُعتمد: ${reason.trim() || 'لم يتم التحقق من التحويل'}. تواصل مع إدارة العمارة أو أرسل إثباتًا جديدًا.`,
-    ).catch((e) => console.error(e));
-  };
-  updateBuildingOps(buildingId, (cur) => {
-    const req = cur.paymentRequests.find((r) => r.id === reqId);
-    return {
-      ...cur,
-      paymentRequests: cur.paymentRequests.map((r) =>
-        r.id === reqId
-          ? { ...r, status: 'rejected', rejectionReason: reason.trim() || 'لم يتم التحقق من التحويل', reviewedAt: new Date().toISOString() }
-          : r,
-      ),
-      auditLogs: [
-        {
-          id: crypto.randomUUID(),
-          buildingId,
-          actorName: actor.name || 'مدير الاتحاد',
-          actorRole: actor.role,
-          action: 'رفض إثبات سداد',
-          target: `شقة ${req?.unitNumber ?? ''}`,
-          details: reason.trim() || 'بيانات غير مطابقة',
-          createdAt: new Date().toISOString(),
-        },
-        ...cur.auditLogs,
-      ].slice(0, 500),
-    };
-  }, notify);
+      `تحويل بمبلغ ${req.amount} ج.م عن شهر ${req.month} لم يُعتمد: ${why}. تواصل مع إدارة العمارة أو أرسل إثباتًا جديدًا.`,
+    ],
+  );
 }
 
 /* ---------- Special Assessments (Emergency Building Obligations) ---------- */
 export function addSpecialAssessment(
   buildingId: string,
   assessment: Omit<SpecialAssessment, 'id' | 'buildingId' | 'createdAt'>,
-  actor: { name: string; role: string },
-): SpecialAssessment {
-  const item: SpecialAssessment = {
-    ...assessment,
-    id: crypto.randomUUID(),
+  actor: Actor,
+) {
+  const item: SpecialAssessment = { ...assessment, id: crypto.randomUUID(), buildingId, createdAt: new Date().toISOString() };
+  changeWithLog(
     buildingId,
-    createdAt: new Date().toISOString(),
-  };
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    specialAssessments: [item, ...cur.specialAssessments],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: actor.name || 'مدير الاتحاد',
-        actorRole: actor.role,
-        action: 'اعتماد مطالبة مالية على الملاك',
-        target: item.title,
-        details: `إجمالي ${item.totalAmount} ج.م موزع على ${Object.keys(item.perUnit).length} وحدة`,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
-  return item;
+    {
+      ...by(actor),
+      action: 'اعتماد مطالبة مالية على الملاك',
+      target: item.title,
+      details: `إجمالي ${item.totalAmount} ج.م موزع على ${Object.keys(item.perUnit).length} وحدة`,
+    },
+    (cur) => ({ ...cur, specialAssessments: [item, ...cur.specialAssessments] }),
+  );
 }
 
-export function deleteSpecialAssessment(
-  buildingId: string,
-  id: string,
-  actor: { name: string; role: string },
-) {
-  updateBuildingOps(buildingId, (cur) => {
-    const item = cur.specialAssessments.find((a) => a.id === id);
-    return {
-      ...cur,
-      specialAssessments: cur.specialAssessments.filter((a) => a.id !== id),
-      auditLogs: [
-        {
-          id: crypto.randomUUID(),
-          buildingId,
-          actorName: actor.name || 'مدير الاتحاد',
-          actorRole: actor.role,
-          action: 'إلغاء مطالبة استثنائية',
-          target: item?.title ?? id,
-          details: `مبلغ ${item?.totalAmount ?? 0} ج.م`,
-          createdAt: new Date().toISOString(),
-        },
-        ...cur.auditLogs,
-      ].slice(0, 500),
-    };
-  });
+export function deleteSpecialAssessment(buildingId: string, id: string, actor: Actor) {
+  changeWithLog(
+    buildingId,
+    (cur) => {
+      const item = cur.specialAssessments.find((a) => a.id === id);
+      return { ...by(actor), action: 'إلغاء مطالبة استثنائية', target: item?.title ?? id, details: `مبلغ ${item?.totalAmount ?? 0} ج.م` };
+    },
+    (cur) => ({ ...cur, specialAssessments: cur.specialAssessments.filter((a) => a.id !== id) }),
+  );
 }
 
 /* ---------- Maintenance Tickets ---------- */
 export function addMaintenanceTicket(
   buildingId: string,
   ticket: Omit<MaintenanceTicket, 'id' | 'buildingId' | 'status' | 'createdAt' | 'updatedAt'>,
-): MaintenanceTicket {
-  const now = new Date().toISOString();
-  const item: MaintenanceTicket = {
-    ...ticket,
-    id: crypto.randomUUID(),
-    buildingId,
-    status: 'new',
-    createdAt: now,
-    updatedAt: now,
-  };
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    maintenanceTickets: [item, ...cur.maintenanceTickets],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: ticket.reportedBy || 'عضو',
-        actorRole: 'بلاغ صيانة',
-        action: 'فتح بلاغ صيانة جديد',
-        target: ticket.title,
-        details: ticket.unitNumber ? `وحدة ${ticket.unitNumber}` : 'المرافق العامة',
-        createdAt: now,
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
-  return item;
-}
-
-export function updateMaintenanceTicket(
-  buildingId: string,
-  id: string,
-  patch: Partial<MaintenanceTicket>,
-  actor: { name: string; role: string },
 ) {
   const now = new Date().toISOString();
-  updateBuildingOps(buildingId, (cur) => {
-    const prev = cur.maintenanceTickets.find((t) => t.id === id);
-    return {
+  const item: MaintenanceTicket = { ...ticket, id: crypto.randomUUID(), buildingId, status: 'new', createdAt: now, updatedAt: now };
+  changeWithLog(
+    buildingId,
+    {
+      actorName: ticket.reportedBy || 'عضو',
+      actorRole: 'بلاغ صيانة',
+      action: 'فتح بلاغ صيانة جديد',
+      target: ticket.title,
+      details: ticket.unitNumber ? `وحدة ${ticket.unitNumber}` : 'المرافق العامة',
+    },
+    (cur) => ({ ...cur, maintenanceTickets: [item, ...cur.maintenanceTickets] }),
+  );
+}
+
+export function updateMaintenanceTicket(buildingId: string, id: string, patch: Partial<MaintenanceTicket>, actor: Actor) {
+  changeWithLog(
+    buildingId,
+    (cur) => ({
+      ...by(actor),
+      action: 'تحديث بلاغ صيانة',
+      target: cur.maintenanceTickets.find((t) => t.id === id)?.title ?? id,
+      details: `${patch.status ? `الحالة: ${patch.status}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
+    }),
+    (cur) => ({
       ...cur,
-      maintenanceTickets: cur.maintenanceTickets.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: now } : t)),
-      auditLogs: [
-        {
-          id: crypto.randomUUID(),
-          buildingId,
-          actorName: actor.name || 'مدير الاتحاد',
-          actorRole: actor.role,
-          action: 'تحديث بلاغ صيانة',
-          target: prev?.title ?? id,
-          details: `${patch.status ? `الحالة: ${patch.status}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
-          createdAt: now,
-        },
-        ...cur.auditLogs,
-      ].slice(0, 500),
-    };
-  });
+      maintenanceTickets: cur.maintenanceTickets.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
+    }),
+  );
 }
 
 /* ---------- Service & Emergency Directory ---------- */
-export function addServiceContact(
-  buildingId: string,
-  contact: Omit<ServiceContact, 'id' | 'buildingId'>,
-  actor: { name: string; role: string },
-) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    serviceContacts: [{ ...contact, id: crypto.randomUUID(), buildingId }, ...cur.serviceContacts],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: actor.name || 'مدير الاتحاد',
-        actorRole: actor.role,
-        action: 'إضافة جهة خدمة لدليل العمارة',
-        target: contact.name,
-        details: `${contact.specialty} · ${contact.phone}`,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
+export function addServiceContact(buildingId: string, contact: Omit<ServiceContact, 'id' | 'buildingId'>, actor: Actor) {
+  changeWithLog(
+    buildingId,
+    { ...by(actor), action: 'إضافة جهة خدمة لدليل العمارة', target: contact.name, details: `${contact.specialty} · ${contact.phone}` },
+    (cur) => ({ ...cur, serviceContacts: [{ ...contact, id: crypto.randomUUID(), buildingId }, ...cur.serviceContacts] }),
+  );
 }
 
 export function deleteServiceContact(buildingId: string, id: string) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    serviceContacts: cur.serviceContacts.filter((c) => c.id !== id),
-  }));
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, serviceContacts: cur.serviceContacts.filter((c) => c.id !== id) }));
 }
 
 /* ---------- Board Structure & Max 3 Auditors ---------- */
-export function addBoardMember(
-  buildingId: string,
-  member: Omit<BoardMemberRecord, 'id' | 'buildingId'>,
-  actor: { name: string; role: string },
-) {
-  const cur = getBuildingOps(buildingId);
-  if (member.title === 'auditor') {
-    const auditorsCount = cur.boardMembers.filter((m) => m.title === 'auditor').length;
-    if (auditorsCount >= 3) {
-      throw new Error('الحد الأقصى لمراجعي الحسابات هو 3 مراجعين للعمارة');
-    }
-  }
-  updateBuildingOps(buildingId, (state) => ({
-    ...state,
-    boardMembers: [...state.boardMembers, { ...member, id: crypto.randomUUID(), buildingId }],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: actor.name || 'مدير الاتحاد',
-        actorRole: actor.role,
-        action: 'تعيين عضو مجلس إدارة / مراجع',
-        target: member.name,
-        details: member.title,
-        createdAt: new Date().toISOString(),
-      },
-      ...state.auditLogs,
-    ].slice(0, 500),
-  }));
+function checkAuditorLimit(buildingId: string, title: BoardTitle, exceptId?: string) {
+  if (title !== 'auditor') return;
+  const others = getBuildingOps(buildingId).boardMembers.filter((m) => m.id !== exceptId && m.title === 'auditor').length;
+  if (others >= 3) throw new Error('الحد الأقصى لمراجعي الحسابات هو 3 مراجعين للعمارة');
+}
+
+export function addBoardMember(buildingId: string, member: Omit<BoardMemberRecord, 'id' | 'buildingId'>, actor: Actor) {
+  checkAuditorLimit(buildingId, member.title);
+  changeWithLog(
+    buildingId,
+    { ...by(actor), action: 'تعيين عضو مجلس إدارة / مراجع', target: member.name, details: member.title },
+    (cur) => ({ ...cur, boardMembers: [...cur.boardMembers, { ...member, id: crypto.randomUUID(), buildingId }] }),
+  );
 }
 
 export function updateBoardMemberTitle(buildingId: string, id: string, title: BoardTitle) {
-  const cur = getBuildingOps(buildingId);
-  if (title === 'auditor') {
-    const others = cur.boardMembers.filter((m) => m.id !== id && m.title === 'auditor').length;
-    if (others >= 3) throw new Error('الحد الأقصى لمراجعي الحسابات هو 3 مراجعين للعمارة');
-  }
-  updateBuildingOps(buildingId, (state) => ({
-    ...state,
-    boardMembers: state.boardMembers.map((m) => (m.id === id ? { ...m, title } : m)),
-  }));
+  checkAuditorLimit(buildingId, title, id);
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, boardMembers: cur.boardMembers.map((m) => (m.id === id ? { ...m, title } : m)) }));
 }
 
 export function deleteBoardMember(buildingId: string, id: string) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    boardMembers: cur.boardMembers.filter((m) => m.id !== id),
-  }));
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, boardMembers: cur.boardMembers.filter((m) => m.id !== id) }));
 }
 
 /* ---------- Meeting Minutes & Voting ---------- */
 export function addMeetingDecision(
   buildingId: string,
   decision: Omit<MeetingDecision, 'id' | 'buildingId' | 'votes' | 'createdAt'>,
-  actor: { name: string; role: string },
+  actor: Actor,
 ) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    meetingDecisions: [
-      { ...decision, id: crypto.randomUUID(), buildingId, votes: {}, createdAt: new Date().toISOString() },
-      ...cur.meetingDecisions,
-    ],
-    auditLogs: [
-      {
-        id: crypto.randomUUID(),
-        buildingId,
-        actorName: actor.name || 'مدير الاتحاد',
-        actorRole: actor.role,
-        action: 'نشر محضر اجتماع / قرار جمعية',
-        target: decision.title,
-        details: decision.meetingDate,
-        createdAt: new Date().toISOString(),
-      },
-      ...cur.auditLogs,
-    ].slice(0, 500),
-  }));
+  changeWithLog(
+    buildingId,
+    { ...by(actor), action: 'نشر محضر اجتماع / قرار جمعية', target: decision.title, details: decision.meetingDate },
+    (cur) => ({
+      ...cur,
+      meetingDecisions: [{ ...decision, id: crypto.randomUUID(), buildingId, votes: {}, createdAt: new Date().toISOString() }, ...cur.meetingDecisions],
+    }),
+  );
 }
 
-export function castDecisionVote(
-  buildingId: string,
-  decisionId: string,
-  voterKey: string,
-  choice: 'yes' | 'no' | 'abstain',
-) {
+export function castDecisionVote(buildingId: string, decisionId: string, voterKey: string, choice: 'yes' | 'no' | 'abstain') {
   updateBuildingOps(buildingId, (cur) => ({
     ...cur,
-    meetingDecisions: cur.meetingDecisions.map((d) =>
-      d.id === decisionId ? { ...d, votes: { ...d.votes, [voterKey]: choice } } : d,
-    ),
+    meetingDecisions: cur.meetingDecisions.map((d) => (d.id === decisionId ? { ...d, votes: { ...d.votes, [voterKey]: choice } } : d)),
   }));
 }
 
 export function deleteMeetingDecision(buildingId: string, id: string) {
-  updateBuildingOps(buildingId, (cur) => ({
-    ...cur,
-    meetingDecisions: cur.meetingDecisions.filter((d) => d.id !== id),
-  }));
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, meetingDecisions: cur.meetingDecisions.filter((d) => d.id !== id) }));
 }
 
 /* ---------- Structured Comments on Announcements ---------- */
