@@ -12,14 +12,14 @@ Not included: open sessions and one-time codes (people sign in again, same passw
 
 ### Locked copies
 
-From the moment site staff make a key in `/platform`, tab «النسخ الاحتياطي», every copy is locked before it leaves the server and goes to `encrypted/` in the same folder, with `.enc` at the end of each name. The key file (`ettehad-backup-key-XXXXXXXX.pem`) is made in the browser and kept by the site owner only: the server has just the public half and can't open old copies. **Without the key file nobody can open them.** Copies made before the key stay readable until they are deleted from Dropbox.
+From the moment site staff make a key in `/platform`, tab «النسخ الاحتياطي», every copy is locked before it leaves the server and goes to `encrypted/<key>/` in the same folder (`<key>` is the 8 letters in the key file's name; a new key starts a new folder), with `.enc` at the end of each name. The key file (`ettehad-backup-key-XXXXXXXX.pem`) is made in the browser and kept by the site owner only: the server has just the public half and can't open old copies. **Without the key file nobody can open them.** Copies made before the key stay readable until they are deleted from Dropbox.
 
 ## Restore
 
 Always into a **new, empty** Supabase project. The file refuses to run on a database that already has the tool's tables.
 
 1. Create a project with the same Postgres major version (17) and copy its connection string (Connect, Session pooler).
-2. Locked copies first: download the `encrypted` folder, then `node scripts/open-backup.mjs <key file>.pem encrypted opened`. The `opened` folder has the plain files for the next steps.
+2. Locked copies first: download the `encrypted/<key>` folder, then `node scripts/open-backup.mjs ettehad-backup-key-<key>.pem <that folder> opened`. The `opened` folder has the plain files for the next steps.
 3. `gunzip ettehad-<date>.sql.gz`, then `psql "<connection string>" -f ettehad-<date>.sql`. It must end without an error.
 4. Files: `SUPABASE_URL=... SUPABASE_SECRET_KEY=... node scripts/restore-files.mjs ettehad-<date>.files.json <folder>`, with the `.files.json` of the same date.
 5. Deploy the edge functions `push` and `backup` (both without JWT verification: they check their own callers).

@@ -4,8 +4,12 @@ import { downloadBlob } from '../lib/download';
 export async function elementToPdf(el: HTMLElement, fileName: string, share = false) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')]);
   document.body.classList.add('pdf-render');
+  // Long lists are drawn in parts (components/MoreRows.tsx): a file needs every row, like printing does.
+  window.dispatchEvent(new Event('beforeprint'));
   try {
-    const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    // Browsers refuse a picture taller than about 65,000 pixels.
+    const scale = Math.min(2, 60_000 / el.scrollHeight);
+    const canvas = await html2canvas(el, { scale, backgroundColor: '#ffffff', useCORS: true });
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = pdf.internal.pageSize.getWidth();
     const pageH = pdf.internal.pageSize.getHeight();
@@ -29,6 +33,7 @@ export async function elementToPdf(el: HTMLElement, fileName: string, share = fa
     }
     downloadBlob(blob, fileName);
   } finally {
+    window.dispatchEvent(new Event('afterprint'));
     document.body.classList.remove('pdf-render');
   }
 }
