@@ -4,6 +4,7 @@ import { Unreachable, useAuth } from '../../components/AuthGate';
 import { CityPhotosEditor } from '../../components/CityPhotosEditor';
 import { supabase } from '../../data/supabase';
 import { Shell, signIn } from '../Login';
+import { BackupTab } from './Backup';
 import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
 import { PlacesTab } from './Places';
@@ -20,6 +21,7 @@ const TABS = [
   ['policy', 'سياسة الاستخدام'],
   ['contact', 'التواصل'],
   ['inbox', 'الملاحظات والحسابات'],
+  ['backup', 'النسخ الاحتياطي'],
 ] as const;
 const LEAVE = 'فيه تعديل لسه متحفظش. تسيبه وتكمل؟';
 
@@ -108,6 +110,7 @@ function Panel() {
         {tab === 'policy' && <PolicyEditor onDirty={onDirty} />}
         {tab === 'contact' && <ContactEditor onDirty={onDirty} />}
         {tab === 'places' && <PlacesTab />}
+        {tab === 'backup' && <BackupTab />}
         {tab === 'inbox' && (
           <>
             <FeedbackInbox />
