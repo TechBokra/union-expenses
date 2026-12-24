@@ -6,6 +6,7 @@ import { supabase } from '../../data/supabase';
 import { staffAccess, type StaffAccess } from '../../services/platform';
 import { Shell, signIn } from '../Login';
 import { BackupTab } from './Backup';
+import { ErrorsTab } from './Errors';
 import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
 import { PlacesTab } from './Places';
@@ -24,6 +25,7 @@ const TABS = [
   ['contact', 'التواصل'],
   ['inbox', 'الملاحظات والحسابات'],
   ['backup', 'النسخ الاحتياطي'],
+  ['errors', 'أعطال التطبيق'],
 ] as const;
 const LEAVE = 'فيه تعديل لسه متحفظش. تسيبه وتكمل؟';
 
@@ -115,6 +117,7 @@ function Panel() {
         {tab === 'contact' && <ContactEditor onDirty={onDirty} />}
         {tab === 'places' && <PlacesTab />}
         {tab === 'backup' && <BackupTab />}
+        {tab === 'errors' && <ErrorsTab />}
         {tab === 'inbox' && (
           <>
             <FeedbackInbox />

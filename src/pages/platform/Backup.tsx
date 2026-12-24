@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { newBackupKey, savedKeyId } from '../../lib/backupKey';
 import { num } from '../../lib/dates';
+import { downloadBlob } from '../../lib/download';
 import { errorText } from '../../lib/errors';
-import { backupNow, backupStatus, connectDropbox, dropboxLink, newVerifier, type BackupRun, type BackupStatus } from '../../services/backup';
+import { backupNow, backupStatus, connectDropbox, dropboxLink, newVerifier, setBackupKey, type BackupRun, type BackupStatus } from '../../services/backup';
 
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 const size = (bytes: number) => `${(bytes / 1024).toLocaleString('ar-EG', { maximumFractionDigits: 0 })} كيلو`;
@@ -67,11 +69,86 @@ export function BackupTab() {
         )}
       </div>
       {(!status.connected || linking) && <LinkForm busy={busy} onLink={(key, code, verifier) => act(() => connectDropbox(key, code, verifier))} />}
+      {status.connected && <LockForm keyId={status.key_id} busy={busy} onKey={(key) => act(async () => (await setBackupKey(key), backupNow()))} />}
       {status.runs.length > 0 && <Runs runs={status.runs} />}
       <p className="muted small">
-        النسخة فيها البيانات كلها وحسابات الدخول والصور والملفات. اللي بيفتح فولدر النسخ على Dropbox يقدر يشوفها، فمتشاركوش مع حد.
+        النسخة فيها البيانات كلها وحسابات الدخول والصور والملفات.{' '}
+        {status.key_id ? 'مقفولة بمفتاحك، بس برضه متشاركش الفولدر مع حد.' : 'اللي بيفتح فولدر النسخ على Dropbox يقدر يشوفها، فمتشاركوش مع حد.'}
       </p>
     </>
+  );
+}
+
+const download = (k: { id: string; file: string }) => downloadBlob(new Blob([k.file], { type: 'application/x-pem-file' }), `ettehad-backup-key-${k.id}.pem`);
+
+/** Locks the copies with a key that only the site owner keeps. The key is used only after its saved file was opened once. */
+function LockForm({ keyId, busy, onKey }: { keyId: string | null; busy: boolean; onKey: (publicKey: string) => void }) {
+  const [fresh, setFresh] = useState<{ publicKey: string; id: string; file: string } | null>(null);
+  const [making, setMaking] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const expected = fresh?.id ?? keyId;
+  async function make() {
+    setMaking(true);
+    setNote(null);
+    try {
+      const made = await newBackupKey();
+      setFresh(made);
+      download(made);
+    } catch (e) {
+      setNote({ ok: false, text: errorText(e) });
+    }
+    setMaking(false);
+  }
+  async function check(file: File | undefined) {
+    if (!file) return;
+    const id = await savedKeyId(await file.text());
+    if (id !== expected) return setNote({ ok: false, text: id ? 'ده مفتاح تاني، مش المفتاح المطلوب.' : 'الملف ده مش ملف المفتاح.' });
+    setNote({ ok: true, text: 'الملف سليم، وهو المفتاح الصح.' });
+    if (fresh) {
+      setFresh(null);
+      onKey(fresh.publicKey);
+    }
+  }
+  return (
+    <div className="panel inline stack">
+      <h2>قفل النسخ بمفتاح</h2>
+      {keyId ? (
+        <>
+          <p className="ok">
+            النسخ مقفولة بالمفتاح <bdi dir="ltr">{keyId}</bdi>، وموجودة في فولدر <bdi dir="ltr">encrypted</bdi> على Dropbox.
+          </p>
+          <p>النسخ اللي اتعملت قبل القفل لسه مفتوحة. بعد أول نسخة سليمة، امسح من Dropbox فولدرين database و files اللي بره فولدر encrypted.</p>
+        </>
+      ) : (
+        <p>النسخ على Dropbox مش مقفولة. اعمل مفتاح، ومن بعدها محدش يقدر يفتحها غير اللي معاه ملف المفتاح.</p>
+      )}
+      <p className="error">من غير ملف المفتاح مفيش طريقة تفتح النسخ، ولا حتى إحنا. احفظه في مكانين بره Dropbox، ومتبعتوش لحد.</p>
+      {fresh ? (
+        <p>
+          1. نزل ملف اسمه <bdi dir="ltr">ettehad-backup-key-{fresh.id}.pem</bdi>. احفظه.{' '}
+          <button type="button" className="link" onClick={() => download(fresh)}>
+            نزّله تاني
+          </button>
+        </p>
+      ) : (
+        <div className="actions">
+          <button type="button" className={keyId ? 'link' : 'primary'} disabled={busy || making} onClick={make}>
+            {making ? 'بنعمل المفتاح...' : keyId ? 'اعمل مفتاح جديد' : 'اعمل مفتاح ونزّله'}
+          </button>
+        </div>
+      )}
+      {(fresh || keyId) && (
+        <label>
+          {fresh ? '2. اختار الملف اللي حفظته، عشان نتأكد إنه سليم ونقفل النسخ' : 'اتأكد إن ملف المفتاح اللي معاك هو الصح'}
+          <input type="file" disabled={busy} onChange={(e) => void check(e.target.files?.[0])} />
+        </label>
+      )}
+      {note && (
+        <p role="status" className={note.ok ? 'ok' : 'error'}>
+          {note.text}
+        </p>
+      )}
+    </div>
   );
 }
 

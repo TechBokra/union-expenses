@@ -15,6 +15,8 @@ export interface BackupStatus {
   /** Dropbox is linked. */
   connected: boolean;
   late: boolean;
+  /** Names the key that locks the copies; null while they are not locked. */
+  key_id: string | null;
   last_ok: string | null;
   runs: BackupRun[];
 }
@@ -31,6 +33,10 @@ async function ask(body: Record<string, string>): Promise<void> {
   const { data, error } = await supabase!.functions.invoke('backup', { body });
   if (error) throw new Error('تعذّر الاتصال. حاول تاني بعد شوية.');
   if (data?.error) throw new Error(data.error);
+}
+export async function setBackupKey(publicKey: string): Promise<void> {
+  const { error } = await supabase!.rpc('site_set_backup_key', { p_key: publicKey });
+  if (error) throw new Error(error.message);
 }
 export const backupNow = () => ask({ action: 'run' });
 /** Trades the code Dropbox showed for a lasting link, then makes the first copy. */
