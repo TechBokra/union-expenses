@@ -49,6 +49,11 @@ npm run preview    # معاينة نسخة الإنتاج
 
 المشروع موقع ثابت: Framework = Vite، Build = `npm run build`، Output = `dist`. لوضع Supabase أضف متغيري البيئة في إعدادات المشروع على Vercel. التوجيه يستخدم HashRouter فلا يحتاج إعدادات إضافية.
 
+## النسخ الاحتياطي ومنع التوقف
+
+- كل يوم جمعة بتتعمل نسخة كاملة على Dropbox (البيانات وحسابات الدخول والملفات). الربط والمتابعة من `/platform` تبويب «النسخ الاحتياطي»، وطريقة الاسترجاع في [docs/backup.md](docs/backup.md).
+- `api/keep-awake.js` بيتنادى كل 4 ساعات من Vercel (`schedules` في `vercel.json`) عشان Supabase المجاني ميوقفش المشروع من قلة الاستخدام.
+
 ## الهيكل
 
 ```

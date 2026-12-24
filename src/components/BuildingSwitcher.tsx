@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../data/supabase';
 import { isDemo } from '../demo/mode';
 import { invalidate } from '../data';
+import { backupLate } from '../services/backup';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL } from '../types';
@@ -14,8 +15,12 @@ export function BuildingSwitcher() {
   const clear = useFilters((s) => s.clear);
   const [adding, setAdding] = useState(false);
   const [staff, setStaff] = useState(false);
+  const [late, setLate] = useState(false);
   useEffect(() => {
-    supabase?.rpc('is_platform_admin').then(({ data }) => setStaff(!!data));
+    supabase?.rpc('is_platform_admin').then(({ data }) => {
+      setStaff(!!data);
+      if (data) void backupLate().then(setLate);
+    });
   }, []);
   const managed = buildings.filter((b) => b.role === 'UnionAdmin' || b.isAuditor).length;
   return (
@@ -50,6 +55,11 @@ export function BuildingSwitcher() {
       {staff && (
         <Link to="/platform" className="link">
           إدارة الموقع
+        </Link>
+      )}
+      {late && (
+        <Link to="/platform?tab=backup" className="link">
+          ⚠ النسخ الاحتياطي متأخر
         </Link>
       )}
       {adding && (
