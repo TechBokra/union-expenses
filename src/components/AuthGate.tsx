@@ -65,10 +65,18 @@ export async function redeemInvite(code: string) {
   if (!compound) useSession.setState({ buildingId: data as string });
 }
 
+/** Whether the screen shows what the server said, not only what this device remembers from the last visit. */
+let confirmed = false;
+
 /** A failed read says nothing about the account: keep a working screen as it is, otherwise ask to try again. */
 function setUnreachable(session: Session | null) {
-  if (useAuth.getState().status !== 'ready') useAuth.setState({ status: 'offline', session });
+  if (useAuth.getState().status !== 'ready' || !confirmed) useAuth.setState({ status: 'offline', session });
 }
+
+const profileOf = () => {
+  const { userId, role, isAuditor, buildingId, buildings } = useSession.getState();
+  return { userId, role, isAuditor, buildingId, buildings };
+};
 
 async function loadProfile(s: Session): Promise<void> {
   const [{ data: prof }, { data: mems, error }, { data: units, error: unitsError }, { data: managed, error: managedError }] = await Promise.all([
@@ -104,6 +112,7 @@ async function loadProfile(s: Session): Promise<void> {
     here.searchParams.delete('b');
     history.replaceState(history.state, '', here);
   }
+  const before = JSON.stringify(profileOf());
   localStorage.removeItem(PENDING_KEY); // already done, even if its reply never arrived
   useSession.getState().setProfile({
     userId: s.user.id,
@@ -116,8 +125,12 @@ async function loadProfile(s: Session): Promise<void> {
         .sort((a, b) => a.unitNumber.localeCompare(b.unitNumber, 'en', { numeric: true })),
     })),
   });
+  // Opened from memory with nothing changed since: its reads are already on their way.
+  const early = !confirmed && useAuth.getState().status === 'ready';
+  const same = JSON.stringify(profileOf()) === before;
+  confirmed = true;
   useAuth.setState({ status: 'ready', session: s, managesCompound });
-  invalidate();
+  if (!early || !same) invalidate();
 }
 
 /** Re-reads the signed-in user's buildings (after joining or creating one). */
@@ -155,7 +168,11 @@ export function AuthSync() {
       if (s.user.id === last) return useAuth.setState({ session: s });
       last = s.user.id;
       forget();
-      useAuth.setState({ status: 'loading', session: s });
+      confirmed = false;
+      // Same person as last time: show their screen at once, and check the account behind it.
+      const known = useSession.getState();
+      const status = known.userId === s.user.id && known.buildings.length && !localStorage.getItem(PENDING_KEY) ? 'ready' : 'loading';
+      useAuth.setState({ status, session: s });
       loadProfile(s);
     };
     // With no internet an expired sign-in can't be renewed. It is still saved, so that is not the same as signed out.

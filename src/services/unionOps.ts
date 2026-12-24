@@ -1,4 +1,4 @@
-import { check, fetchAll } from '../data/fetchAll';
+import { check } from '../data/fetchAll';
 import { shrinkImage } from '../lib/image';
 import { useEffect, useState } from 'react';
 import { invalidate, redraw, useRedraw, useSharedQuery } from '../data';
@@ -264,7 +264,6 @@ const remoteLoads = new Map<string, { epoch: number; done: Promise<void> }>();
 const remoteLoadedAt = new Map<string, number>();
 const remoteFailed = new Set<string>();
 /** Buildings whose units are known to have their access codes. */
-const ensuredUnits = new Set<string>();
 /** Resolves to whether the save reached the server. */
 const remoteSaves = new Map<string, Promise<boolean>>();
 /** Goes up with every change, so an answer that was on its way when the change was made is not shown over it. */
@@ -279,7 +278,6 @@ export function resetRemoteOps() {
   remoteCache.clear();
   remoteLoadedAt.clear();
   remoteFailed.clear();
-  ensuredUnits.clear();
   clearSignedUrls();
 }
 
@@ -330,19 +328,19 @@ type ListKey =
   | 'budgets'
   | 'recurringExpenses';
 
-const LIST_TABLES: { key: ListKey; table: string; order?: string; omit?: string[] }[] = [
-  { key: 'paymentRequests', table: 'payment_requests', order: 'created_at', omit: ['proofDataUrl'] },
-  { key: 'specialAssessments', table: 'special_assessments', order: 'created_at' },
-  { key: 'maintenanceTickets', table: 'maintenance_tickets', order: 'created_at', omit: ['photoDataUrl'] },
+const LIST_TABLES: { key: ListKey; table: string; omit?: string[] }[] = [
+  { key: 'paymentRequests', table: 'payment_requests', omit: ['proofDataUrl'] },
+  { key: 'specialAssessments', table: 'special_assessments' },
+  { key: 'maintenanceTickets', table: 'maintenance_tickets', omit: ['photoDataUrl'] },
   { key: 'serviceContacts', table: 'service_contacts' },
   { key: 'boardMembers', table: 'board_members' },
-  { key: 'meetingDecisions', table: 'meeting_decisions', order: 'created_at', omit: ['votes'] },
-  { key: 'announcementComments', table: 'announcement_comments', order: 'created_at' },
+  { key: 'meetingDecisions', table: 'meeting_decisions', omit: ['votes'] },
+  { key: 'announcementComments', table: 'announcement_comments' },
   // Who and when are stamped by the server.
-  { key: 'vaultTransfers', table: 'vault_transfers', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
-  { key: 'cashCounts', table: 'cash_counts', order: 'created_at', omit: ['createdAt', 'createdByName', 'createdBy'] },
-  { key: 'budgets', table: 'budgets', order: 'year' },
-  { key: 'recurringExpenses', table: 'recurring_expenses', order: 'created_at', omit: ['createdAt'] },
+  { key: 'vaultTransfers', table: 'vault_transfers', omit: ['createdAt', 'createdByName', 'createdBy'] },
+  { key: 'cashCounts', table: 'cash_counts', omit: ['createdAt', 'createdByName', 'createdBy'] },
+  { key: 'budgets', table: 'budgets' },
+  { key: 'recurringExpenses', table: 'recurring_expenses', omit: ['createdAt'] },
 ];
 
 const UNIT_META_KEYS = [
@@ -378,6 +376,7 @@ function loadRemoteOps(buildingId: string, force = false): Promise<void> {
         remoteLoadedAt.set(buildingId, Date.now());
         remoteFailed.delete(buildingId);
         emitOpsChanged();
+        addPictureLinks(buildingId).catch((e) => console.error('picture links', e));
       })
       .catch((e) => {
         console.error('ops load failed', e);
@@ -394,40 +393,11 @@ function loadRemoteOps(buildingId: string, force = false): Promise<void> {
 }
 
 async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
-  const sb = supabase!;
-  const all = (table: string, order: string[]) =>
-    fetchAll<Row>((from, to) =>
-      order.reduce((q, column) => q.order(column), sb.from(table).select('*').eq('building_id', buildingId)).range(from, to),
-    );
-  // Admins: make sure every unit has a row with a random private access code. Refused for everyone else.
-  const readDetails = async () => {
-    const first = !ensuredUnits.has(buildingId);
-    const isAdmin = first && !(await sb.rpc('ensure_unit_details', { p_building: buildingId })).error;
-    ensuredUnits.add(buildingId);
-    return { isAdmin, details: await all('unit_details', ['unit_number']) };
-  };
-  const [{ isAdmin, details }, lists, settings, meta, votes, approvals] = await Promise.all([
-    readDetails(),
-    Promise.all(
-      LIST_TABLES.map((t) =>
-        fetchAll<Row>((from, to) => {
-          const q = sb.from(t.table).select('*').eq('building_id', buildingId);
-          return (t.order ? q.order(t.order, { ascending: false }).order('id') : q.order('id')).range(from, to);
-        }),
-      ),
-    ),
-    sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
-    // Leaves out payer names, receipts and transfer numbers of other people's units.
-    fetchAll<Row>((from, to) => sb.rpc('building_tx_meta', { p_building: buildingId }).order('tx_id').range(from, to)),
-    all('decision_votes', ['decision_id', 'voter_key']),
-    all('expense_approvals', ['tx_id']),
-  ]);
-  const s = check(settings) as Row | null;
+  // Everything in one answer. Payer names, receipts and transfer numbers of other people's units are left out.
+  const all = check(await supabase!.rpc('building_ops', { p_building: buildingId })) as Record<string, Row[]> & { is_admin: boolean; building_settings: Row | null };
+  const { is_admin: isAdmin, building_settings: s, unit_details: details, tx_meta: meta, decision_votes: votes, expense_approvals: approvals } = all;
   const data = emptyBuildingOps();
-  LIST_TABLES.forEach((t, i) => {
-    (data[t.key] as unknown[]) = lists[i].map((r) => fromRow(r));
-  });
-  await attachSignedImageUrls(data);
+  for (const t of LIST_TABLES) (data[t.key] as unknown[]) = all[t.table].map((r) => fromRow(r));
   data.meetingDecisions = data.meetingDecisions.map((d) => ({
     ...d,
     votes: Object.fromEntries(
@@ -517,13 +487,23 @@ async function uploadDataUrl(path: string, dataUrl: string) {
 }
 
 /** Turns stored picture paths into short-lived links the page can show. */
-async function attachSignedImageUrls(data: BuildingOpsData) {
-  const urls = await signedUrls(
-    supabase!,
-    [...data.paymentRequests.map((r) => r.proofPath), ...data.maintenanceTickets.map((m) => m.photoPath)].filter((p): p is string => !!p),
-  );
-  for (const r of data.paymentRequests) if (r.proofPath) r.proofDataUrl = urls.get(r.proofPath) ?? r.proofDataUrl;
-  for (const m of data.maintenanceTickets) if (m.photoPath) m.photoDataUrl = urls.get(m.photoPath) ?? m.photoDataUrl;
+/** Links to the pictures come after the records, so the screen doesn't wait for them. */
+async function addPictureLinks(buildingId: string) {
+  const now = remoteCache.get(buildingId);
+  if (!now) return;
+  const epoch = epochOf(buildingId);
+  const paths = [...now.paymentRequests.map((r) => r.proofPath), ...now.maintenanceTickets.map((m) => m.photoPath)].filter((p): p is string => !!p);
+  if (!paths.length) return;
+  const urls = await signedUrls(supabase!, paths);
+  const cur = remoteCache.get(buildingId);
+  if (!cur || epochOf(buildingId) !== epoch) return;
+  const link = (path?: string) => (path ? urls.get(path) : undefined);
+  remoteCache.set(buildingId, {
+    ...cur,
+    paymentRequests: cur.paymentRequests.map((r) => ({ ...r, proofDataUrl: link(r.proofPath) ?? r.proofDataUrl })),
+    maintenanceTickets: cur.maintenanceTickets.map((m) => ({ ...m, photoDataUrl: link(m.photoPath) ?? m.photoDataUrl })),
+  });
+  emitOpsChanged();
 }
 
 async function saveNotifications(rows: { buildingId: string; unitNumber?: string; title: string; body: string }[]) {
@@ -578,7 +558,6 @@ function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: Buildi
         remoteSaves.delete(buildingId);
         // Re-read so codes, server timestamps and other people's changes show up.
         remoteLoadedAt.delete(buildingId);
-        ensuredUnits.delete(buildingId);
         void loadRemoteOps(buildingId, true);
         // The database may have changed other things in turn (notifications, for one).
         invalidate();

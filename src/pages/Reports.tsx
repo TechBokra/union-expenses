@@ -6,6 +6,7 @@ import { MonthlyChart } from '../components/MonthlyChart';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { ShareLinks } from '../components/ShareLinks';
 import { SummaryCards } from '../components/SummaryCards';
+import { useSomeRows } from '../components/MoreRows';
 import { TxTable } from '../components/TxTable';
 import { UnitStatementModal } from '../components/UnitStatementModal';
 import { api } from '../data';
@@ -117,6 +118,7 @@ export function Reports() {
       l.details.toLowerCase().includes(q)
     );
   });
+  const someLogs = useSomeRows(filteredLogs);
 
   const years = Array.from(
     new Set([today.year, ...allRows.map((r) => r.date.slice(0, 4))]),
@@ -451,7 +453,7 @@ export function Reports() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLogs.map((l) => (
+                    {someLogs.shown.map((l) => (
                       <tr key={l.id}>
                         <td className="num small">{new Date(l.createdAt).toLocaleString('ar-EG')}</td>
                         <td>
@@ -467,6 +469,7 @@ export function Reports() {
                     ))}
                   </tbody>
                 </table>
+                {someLogs.more}
               </div>
             ) : (
               <div className="empty-state">
