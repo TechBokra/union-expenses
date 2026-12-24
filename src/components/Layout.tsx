@@ -12,6 +12,8 @@ import { AccountRequests } from './AccountRequests';
 import { BuildingSwitcher } from './BuildingSwitcher';
 import { FeedbackButton } from './FeedbackButton';
 import { InstallButton } from './InstallButton';
+import { PushInvite } from './PushSwitch';
+import { loadPush, showUnread } from '../services/push';
 import { Sheet } from './Sheet';
 
 type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law' | 'fund';
@@ -209,6 +211,18 @@ export function Layout(): ReactNode {
     };
   }, [lang]);
 
+  useEffect(() => {
+    if (isDemo) return;
+    void loadPush();
+    // A notification that arrives while the app is open updates the list too.
+    const onPush = (e: MessageEvent) => e.data === 'push' && invalidate();
+    navigator.serviceWorker?.addEventListener('message', onPush);
+    return () => navigator.serviceWorker?.removeEventListener('message', onPush);
+  }, []);
+  useEffect(() => {
+    if (!isDemo) showUnread(unread);
+  }, [unread]);
+
   const showCompound = role === 'UnionAdmin' || !!building?.compoundId;
   const links = linksFor(role, isAuditor).filter((l) => l !== COMPOUND_LINK || showCompound);
 
@@ -316,6 +330,7 @@ export function Layout(): ReactNode {
 
       <main>
         <OfflineBanner />
+        {!isDemo && pathname === '/' && <PushInvite />}
         <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
           <Outlet />
         </Suspense>

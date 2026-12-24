@@ -4,6 +4,7 @@ import { AccountBlocked } from '../components/AccountBlocked';
 import { AccountRequests } from '../components/AccountRequests';
 import { Unreachable, useAuth } from '../components/AuthGate';
 import { InstallButton } from '../components/InstallButton';
+import { PushSwitch } from '../components/PushSwitch';
 import { supabase } from '../data/supabase';
 import { Shell, signIn } from './Login';
 
@@ -21,6 +22,7 @@ export function Account() {
       <p className="muted">
         <bdi>{session.user.email}</bdi>
       </p>
+      <PushSwitch />
       <PasswordForm email={session.user.email ?? ''} />
       <div className="actions">
         <InstallButton />

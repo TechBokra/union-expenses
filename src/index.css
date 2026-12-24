@@ -161,7 +161,7 @@ label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.88rem;
 .demo-start h1 { font-size: 1.55rem; margin: 0; }
 .demo-start .muted { margin: 0; line-height: 1.8; }
 .demo-start .doors { grid-template-columns: minmax(0, 1fr); margin-top: 0.5rem; max-width: none; }
-.demo-start .doors button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.9rem 1.15rem; text-align: start; border-radius: var(--radius-lg); }
+.demo-start .doors button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.9rem 1.15rem; text-align: start; white-space: normal; border-radius: var(--radius-lg); }
 .demo-start .doors button:first-child { background: var(--lamp); color: var(--lamp-ink); border-color: var(--lamp); }
 
 /* ---------- Workspace Shell ---------- */
@@ -940,6 +940,7 @@ details.period { margin: -0.75rem 0 0.75rem; }
   .quick button:not(.primary) strong { font-size: 0.95rem; }
   .facade { padding: 1.15rem; gap: 1.25rem; }
   .due-hero { grid-template-columns: minmax(0, 1fr); margin: -1.15rem -1rem 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  main:has(.push-invite) .due-hero { margin-top: 1rem; border-radius: var(--radius-lg); }
   .unit-picker + .due-hero { margin-top: 0; }
   .due-hero > img { order: 0; min-height: 0; height: 150px; }
   .due { padding: 1.15rem 1rem 1.35rem; }

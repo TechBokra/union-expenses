@@ -16,7 +16,7 @@ export function installWay(p: { installed: boolean; hasPrompt: boolean; userAgen
   return /Android/.test(p.userAgent) ? 'android' : 'none';
 }
 
-const runsInstalled = () =>
+export const runsInstalled = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const useInstallState = create<{ event: InstallPromptEvent | null; installed: boolean }>(() => ({ event: null, installed: runsInstalled() }));

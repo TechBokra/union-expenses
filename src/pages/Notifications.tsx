@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, mutate } from '../data';
 import { supabase } from '../data/supabase';
@@ -15,6 +16,8 @@ import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import { localDate } from '../lib/today';
 import { errorText } from '../lib/errors';
 
+const TABS = ['announcements', 'decisions', 'alerts'] as const;
+
 export function Notifications() {
   const { buildingId, name: userName, userId, role } = useSession();
   const isAdmin = useIsAdmin();
@@ -28,7 +31,10 @@ export function Notifications() {
   const ops = useBuildingOps(buildingId);
   const unitCount = useBuilding()?.unitCount ?? 0;
 
-  const [tab, setTab] = useState<'announcements' | 'decisions' | 'alerts'>('announcements');
+  // In the address, so a notification can open the right tab.
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'announcements';
+  const setTab = (t: (typeof TABS)[number]) => setParams({ tab: t }, { replace: true });
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
   const [annErr, setAnnErr] = useState('');
   const [commentText, setCommentText] = useState<Record<string, string>>({});
@@ -356,6 +362,7 @@ export function Notifications() {
               <strong>{n.title}</strong>
               <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
               {n.body && <p>{n.body}</p>}
+              {n.link && n.link !== '/notifications' && <Link to={n.link}>افتح</Link>}
             </article>
           ))}
           {!list.length && (
