@@ -5,7 +5,8 @@
 In the app's own folder (`Apps/<app name>/`):
 
 - `database/ettehad-<date>.sql.gz`: one file per week, the last 26 kept. It rebuilds the whole database in an empty project: every migration as applied, all data, sign-in accounts with their password hashes, and who may use what.
-- `files/`: every uploaded picture and document, plus `index.json`. New and changed files are added; files deleted from the app stay here.
+- `database/ettehad-<date>.files.json`: the uploaded files that belong to that copy.
+- `files/`: every uploaded picture and document. New and changed files are added; files deleted from the app stay here.
 
 Not included: open sessions and one-time codes (people sign in again, same password), the project's Auth settings (Site URL, email confirmation off), API keys, and the Dropbox link itself.
 
@@ -17,7 +18,7 @@ Always into a **new, empty** Supabase project. The file refuses to run on a data
 
 1. Create a project with the same Postgres major version (17) and copy its connection string (Connect, Session pooler).
 2. `gunzip ettehad-<date>.sql.gz`, then `psql "<connection string>" -f ettehad-<date>.sql`. It must end without an error.
-3. Files: download the `files` folder, then `SUPABASE_URL=... SUPABASE_SECRET_KEY=... node scripts/restore-files.mjs <folder>`.
+3. Files: download the `files` folder, then `SUPABASE_URL=... SUPABASE_SECRET_KEY=... node scripts/restore-files.mjs ettehad-<date>.files.json <folder>`, with the `.files.json` of the same date.
 4. Deploy the edge functions `push` and `backup` (both without JWT verification: they check their own callers).
 5. In the SQL editor, with the new project's address:
    ```sql

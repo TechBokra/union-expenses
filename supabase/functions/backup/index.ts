@@ -92,9 +92,12 @@ async function backup(started: number) {
   const { access_token: access } = await token({ grant_type: 'refresh_token', refresh_token: link.refresh_token, client_id: link.app_key });
 
   const sql = await rpc<string>('backup_dump');
+  const index = new TextEncoder().encode(await (await call('backup_files_index')).text());
   if (!sql.endsWith('-- end of backup\n')) throw new Error('the database copy is incomplete');
   const zipped = new Uint8Array(await new Response(new Blob([sql]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   const stamp = new Date().toISOString().slice(0, 19).replace('T', '-').replaceAll(':', '');
+  // Every copy keeps its own list of files: a picture replaced later must still come back with this copy.
+  await upload(access, `/database/ettehad-${stamp}.files.json`, index);
   await upload(access, `/database/ettehad-${stamp}.sql.gz`, zipped);
 
   let files = 0;
@@ -111,14 +114,15 @@ async function backup(started: number) {
       files++;
     }
   }
-  await upload(access, '/files/index.json', new TextEncoder().encode(await (await call('backup_files_index')).text()));
   if (left) throw Object.assign(new Told('البيانات اتنسخت، ولسه فيه ملفات هتكمل في الساعة الجاية.'), { bytes: zipped.length, files });
 
   // Only after a good copy: drop the oldest ones beyond KEEP.
   let page = await api<{ entries: { name: string; path_lower: string }[]; has_more: boolean; cursor: string }>(access, 'files/list_folder', { path: '/database' });
   const copies = page.entries;
   while (page.has_more) copies.push(...(page = await api(access, 'files/list_folder/continue', { cursor: page.cursor })).entries);
-  const old = copies.filter((e) => /^ettehad-[\d-]+\.sql\.gz$/.test(e.name)).sort((a, b) => b.name.localeCompare(a.name)).slice(KEEP);
+  const stampOf = (name: string) => name.match(/^ettehad-([\d-]+)\.(sql\.gz|files\.json)$/)?.[1];
+  const oldestKept = copies.filter((e) => e.name.endsWith('.sql.gz')).flatMap((e) => stampOf(e.name) ?? []).sort().reverse()[KEEP - 1];
+  const old = copies.filter((e) => oldestKept && (stampOf(e.name) ?? oldestKept) < oldestKept);
   for (const e of old) await api(access, 'files/delete_v2', { path: e.path_lower });
   return { bytes: zipped.length, files };
 }
