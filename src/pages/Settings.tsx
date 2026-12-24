@@ -219,7 +219,10 @@ interface Invite {
   occupant_type: OccupantType | null;
   role: Role;
   used_at: string | null;
+  expires_at: string;
 }
+
+const expired = (i: Invite) => !i.used_at && new Date(i.expires_at) < new Date();
 
 function Invites() {
   const buildingId = useSession((s) => s.buildingId);
@@ -232,7 +235,7 @@ function Invites() {
     async () => {
       const { data } = await supabase!
         .from('invites')
-        .select('code, name, unit_number, occupant_type, role, used_at')
+        .select('code, name, unit_number, occupant_type, role, used_at, expires_at')
         .eq('building_id', buildingId)
         .order('created_at', { ascending: false });
       return (data ?? []) as Invite[];
@@ -243,7 +246,7 @@ function Invites() {
   const linkCode = useBuilding()?.linkCode;
   const link = (code: string) => (linkCode ? buildingUrl(linkCode, code) : `${linkOrigin(location.origin)}/login?code=${code}`);
   const share = (i: Invite) =>
-    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود يُستخدم مرة واحدة): ${link(i.code)}`;
+    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود لمرة واحدة وشغال 30 يوم): ${link(i.code)}`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -272,7 +275,7 @@ function Invites() {
     <div className="panel inline">
       <h3 style={{ marginTop: 0 }}>تسجيل مالك أو مستأجر جديد (كود دعوة للوحدة)</h3>
       <p className="muted">
-        يمكنك إصدار كود لكل من صاحب العقار والمستأجر أو أفراد الأسرة لربطهم بنفس الوحدة، وإرساله عبر واتساب.
+        يمكنك إصدار كود لكل من صاحب العقار والمستأجر أو أفراد الأسرة لربطهم بنفس الوحدة، وإرساله عبر واتساب. الكود لمرة واحدة وشغال 30 يوم.
       </p>
       <form className="grid4" onSubmit={submit}>
         <label>
@@ -332,23 +335,27 @@ function Invites() {
                   <td dir="ltr" className="mono">
                     {i.code}
                   </td>
-                  <td>{i.used_at ? <span className="tag Paid">تم الاستخدام</span> : <span className="tag Unpaid">بانتظار التفعيل</span>}</td>
+                  <td>{i.used_at ? <span className="tag Paid">تم الاستخدام</span> : expired(i) ? <span className="tag muted">انتهى</span> : <span className="tag Unpaid">بانتظار التفعيل</span>}</td>
                   <td className="actions">
                     {!i.used_at && (
                       <>
-                        <button
-                          className="link"
-                          onClick={async () => {
-                            await navigator.clipboard?.writeText(share(i));
-                            setCopied(i.code);
-                            setTimeout(() => setCopied(''), 1500);
-                          }}
-                        >
-                          {copied === i.code ? 'تم النسخ ✓' : 'نسخ'}
-                        </button>
-                        <a className="wa-btn" href={`https://wa.me/?text=${encodeURIComponent(share(i))}`} target="_blank" rel="noreferrer">
-                          واتساب
-                        </a>
+                        {!expired(i) && (
+                          <>
+                            <button
+                              className="link"
+                              onClick={async () => {
+                                await navigator.clipboard?.writeText(share(i));
+                                setCopied(i.code);
+                                setTimeout(() => setCopied(''), 1500);
+                              }}
+                            >
+                              {copied === i.code ? 'تم النسخ ✓' : 'نسخ'}
+                            </button>
+                            <a className="wa-btn" href={`https://wa.me/?text=${encodeURIComponent(share(i))}`} target="_blank" rel="noreferrer">
+                              واتساب
+                            </a>
+                          </>
+                        )}
                         <button className="link danger" onClick={() => remove(i.code)}>
                           إلغاء
                         </button>

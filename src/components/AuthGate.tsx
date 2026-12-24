@@ -12,6 +12,7 @@ import { forgetPush } from '../services/push';
 import { useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
 import { errorText } from '../lib/errors';
+import { BAD_CODE, isCompoundCode, MAX_CODE } from '../lib/invites';
 
 /**
  * Supabase auth state shared by the whole app.
@@ -55,11 +56,13 @@ async function runPending(p: Pending) {
   }
 }
 
-/** Uses a one-time code and makes its building the active one. */
+/** Uses a one-time code: joins a building and makes it the active one, or joins a compound's admins. */
 export async function redeemInvite(code: string) {
-  const { data, error } = await supabase!.rpc('redeem_invite', { p_code: code });
+  const compound = isCompoundCode(code);
+  const { data, error } = await supabase!.rpc(compound ? 'redeem_compound_invite' : 'redeem_invite', { p_code: code });
   if (error) throw new Error(error.message);
-  useSession.setState({ buildingId: data as string });
+  if (!data) throw new Error(BAD_CODE);
+  if (!compound) useSession.setState({ buildingId: data as string });
 }
 
 /** A failed read says nothing about the account: keep a working screen as it is, otherwise ask to try again. */
@@ -249,7 +252,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
             <p className="muted">كود الدعوة شخصي ويُستخدم مرة واحدة، وبيديهولك مدير اتحاد العمارة.</p>
             <label>
               كود الدعوة
-              <input required dir="ltr" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+              <input required dir="ltr" maxLength={MAX_CODE} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
             </label>
             {msg && <p className="error">{msg}</p>}
             <button className="primary" disabled={busy}>

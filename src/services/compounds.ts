@@ -179,7 +179,8 @@ export const bookCharge = (id: string, fund: CategoryKey) => rpc<string>('book_c
 
 export const listCompoundAdmins = async (id: string) =>
   (await rpc<{ user_id: string; name: string; is_me: boolean }[]>('compound_admin_list', { p_compound: id })) ?? [];
-export const addCompoundAdmin = (id: string, email: string) => rpc<void>('add_compound_admin', { p_compound: id, p_email: email });
+/** A one-time code for the second admin. It replaces the last one and works for 7 days. */
+export const newCompoundInvite = (id: string) => rpc<string>('new_compound_invite', { p_compound: id });
 export const removeCompoundAdmin = (id: string, user: string) => rpc<void>('remove_compound_admin', { p_compound: id, p_user: user });
 
 /* ---------- Public building link and search (no sign-in) ---------- */
@@ -196,5 +197,6 @@ export const areaCounts = async (): Promise<Record<string, number>> =>
   Object.fromEntries(((await rpc<{ area: string; buildings: number }[]>('area_counts')) ?? []).map((r) => [normArea(r.area), r.buildings]));
 export const buildingByLink = async (link: string) =>
   ((await rpc<{ id: string; name: string; area: string; compound_name: string }[]>('building_by_link', { p_link: link })) ?? [])[0] ?? null;
+export const inviteUrl = (code: string) => `${linkOrigin(location.origin)}/login?code=${code}`;
 export const buildingUrl = (link: string, inviteCode?: string) =>
   `${linkOrigin(location.origin)}/b/${link}${inviteCode ? `?code=${inviteCode}` : ''}`;

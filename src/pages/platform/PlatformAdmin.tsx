@@ -3,11 +3,13 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Unreachable, useAuth } from '../../components/AuthGate';
 import { CityPhotosEditor } from '../../components/CityPhotosEditor';
 import { supabase } from '../../data/supabase';
+import { staffAccess, type StaffAccess } from '../../services/platform';
 import { Shell, signIn } from '../Login';
 import { BackupTab } from './Backup';
 import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
 import { PlacesTab } from './Places';
+import { SecondStep } from './SecondStep';
 import { UsageTab } from './Usage';
 import { UsersTab } from './Users';
 
@@ -29,22 +31,24 @@ const LEAVE = 'فيه تعديل لسه متحفظش. تسيبه وتكمل؟';
 export function PlatformAdmin() {
   const status = useAuth((s) => s.status);
   const uid = useAuth((s) => s.session?.user.id);
-  const [access, setAccess] = useState<{ uid: string; ok: boolean; failed?: boolean } | null>(null);
+  const [access, setAccess] = useState<{ uid: string; state: StaffAccess; failed?: boolean } | null>(null);
+  const [checks, setChecks] = useState(0);
   useEffect(() => {
     if (!uid) return;
     let alive = true;
-    supabase!.rpc('is_platform_admin').then(({ data, error }) => alive && setAccess({ uid, ok: !!data, failed: !!error }));
+    staffAccess().then(({ state, failed }) => alive && setAccess({ uid, state, failed }));
     return () => {
       alive = false;
     };
-  }, [uid]);
+  }, [uid, checks]);
 
   if (!supabase) return <Navigate to="/" replace />;
   if (status === 'out') return <StaffLogin />;
   if (status === 'offline') return <Unreachable />;
-  if (status === 'loading' || access?.uid !== uid) return <p className="center">جارٍ التحميل...</p>;
-  if (access?.failed) return <p className="center error">تعذّر الاتصال. اتأكد من الإنترنت وافتح الصفحة تاني.</p>;
-  if (!access?.ok)
+  if (status === 'loading' || !access || access.uid !== uid) return <p className="center">جارٍ التحميل...</p>;
+  if (access.failed) return <p className="center error">تعذّر الاتصال. اتأكد من الإنترنت وافتح الصفحة تاني.</p>;
+  if (access.state === 'enroll' || access.state === 'verify') return <SecondStep first={access.state === 'enroll'} onDone={() => setChecks(checks + 1)} />;
+  if (access.state !== 'ok')
     return (
       <Shell admin>
         <h2>إدارة الموقع</h2>

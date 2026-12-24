@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { supabase } from '../data/supabase';
 import { useContent } from '../services/siteContent';
+import { MIN_PASSWORD } from '../lib/invites';
 import { Shell, signIn } from './Login';
 
 /** Forgotten password: the site's staff hand out a one-time code, so no email is sent. */
@@ -54,8 +55,8 @@ export function ResetPassword() {
           <input dir="ltr" required maxLength={20} autoComplete="one-time-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
         </label>
         <label>
-          كلمة المرور الجديدة (6 حروف أو أكتر)
-          <input type="password" dir="ltr" required minLength={6} maxLength={72} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          كلمة المرور الجديدة ({MIN_PASSWORD} حروف أو أكتر)
+          <input type="password" dir="ltr" required minLength={MIN_PASSWORD} maxLength={72} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </label>
         {msg && (
           <p className="error" role="alert">
