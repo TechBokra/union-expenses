@@ -42,7 +42,9 @@ export function ShareLinks() {
   }
   async function revoke(t: string) {
     if (!confirm('بعد الإلغاء الرابط هيبطل يفتح عند أي حد. متابعة؟')) return;
-    await supabase!.from('report_shares').update({ revoked_at: new Date().toISOString() }).eq('token', t);
+    setMsg('');
+    const { error } = await supabase!.from('report_shares').update({ revoked_at: new Date().toISOString() }).eq('token', t);
+    if (error) setMsg(`الرابط لسه شغال، ما اتلغاش: ${error.message}`);
     setV(v + 1);
   }
 

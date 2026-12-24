@@ -19,8 +19,8 @@ import {
   type UserPlace,
 } from '../../services/platform';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../../types';
+import { errorText } from '../../lib/errors';
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
 const LOG_LABEL: Record<SiteUser['log'][number]['action'], string> = {
   move: 'نقل',
   remove: 'شيل من عمارة',

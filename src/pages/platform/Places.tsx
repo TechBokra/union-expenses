@@ -3,9 +3,9 @@ import { AreaPicker } from '../../components/AreaPicker';
 import { Sheet } from '../../components/Sheet';
 import { normArea } from '../../services/city';
 import { deletePlace, savePlace, setStaffHidden, sitePlaces, type Place, type PlaceForm } from '../../services/platform';
+import { errorText } from '../../lib/errors';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
-const errorText = (e: unknown) => (e instanceof Error ? e.message : 'حصل خطأ، حاول تاني');
 
 /** Every registered building and compound: add, edit, delete, or take out of the public search. */
 export function PlacesTab() {

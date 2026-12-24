@@ -10,6 +10,7 @@ import { AreaPicker } from './AreaPicker';
 import { resetRemoteOps } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
+import { errorText } from '../lib/errors';
 
 /**
  * Supabase auth state shared by the whole app.
@@ -200,7 +201,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
       await work();
       onDone();
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'حصل خطأ، حاول تاني');
+      setMsg(errorText(err));
     } finally {
       setBusy(false);
     }

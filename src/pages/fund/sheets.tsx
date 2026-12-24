@@ -12,6 +12,7 @@ import { round2 } from '../../services/reports';
 import { defaultVaultForMethod } from '../../services/unionOps';
 import { useSession } from '../../store/session';
 import { PAYMENT_METHOD_LABEL, VAULT_LABEL, VAULTS, type PaymentMethod, type RecurringExpense, type Transaction, type VaultType } from '../../types';
+import { errorText } from '../../lib/errors';
 
 /** Runs a save, keeps the button busy meanwhile and shows what went wrong. */
 function useSave(onDone: () => void) {
@@ -24,7 +25,7 @@ function useSave(onDone: () => void) {
       await fn();
       onDone();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'حدث خطأ');
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }

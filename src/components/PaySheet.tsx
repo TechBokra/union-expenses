@@ -14,6 +14,7 @@ import { useSession } from '../store/session';
 import type { CategoryKey, PaymentMethod } from '../types';
 import { Choice, FilePick } from './Choice';
 import { Sheet } from './Sheet';
+import { errorText } from '../lib/errors';
 
 function CopyRow({ label, value }: { label: string; value: string }) {
   const [state, setState] = useState<'idle' | 'ok' | 'failed'>('idle');
@@ -82,7 +83,7 @@ export function PaySheet({
     try {
       setFile({ dataUrl: await pictureToDataUrl(f), name: f.name });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+      setErr(errorText(e, 'تعذّر قراءة الصورة'));
     } finally {
       setBusy('');
     }

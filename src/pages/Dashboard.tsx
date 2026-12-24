@@ -23,6 +23,7 @@ import { summarize, summarizeByFund } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
+import { errorText } from '../lib/errors';
 
 /** Admin home: the daily jobs first, then what needs attention, then who paid, then the money. */
 export function Dashboard() {
@@ -87,7 +88,7 @@ export function Dashboard() {
     try {
       await postAnnouncement(buildingId, ann.title, ann.body);
     } catch (x) {
-      return setAnnErr(x instanceof Error ? x.message : 'تعذّر النشر');
+      return setAnnErr(errorText(x, 'تعذّر النشر'));
     }
     setAnn({ title: '', body: '' });
     setAnnouncing(false);

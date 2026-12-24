@@ -28,6 +28,7 @@ import {
   type BuildingFinanceConfig,
 } from '../types';
 import { localDate, useToday } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 export function BuildingPage() {
   const building = useBuilding();
@@ -75,7 +76,7 @@ export function BuildingPage() {
     try {
       await mutate(() => api.updateBuilding(b));
     } catch (e) {
-      return setSaveErr(e instanceof Error ? e.message : 'تعذّر الحفظ');
+      return setSaveErr(errorText(e, 'تعذّر الحفظ'));
     }
     appendAuditLog(buildingId, {
       actorName: actorName || 'مدير الاتحاد',

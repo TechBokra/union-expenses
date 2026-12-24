@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { Choice, FilePick } from './Choice';
 import { Sheet } from './Sheet';
+import { errorText } from '../lib/errors';
 
 interface Props {
   initial?: Transaction;
@@ -91,7 +92,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ');
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

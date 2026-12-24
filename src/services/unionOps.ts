@@ -863,16 +863,10 @@ const CLAIM_MS = 2 * 60_000;
 export async function claimPaymentRequest(buildingId: string, reqId: string) {
   await requireOps(buildingId);
   if (opsAreRemote) {
-    const rows = check(
-      await supabase!
-        .from('payment_requests')
-        .update({ reviewed_at: new Date().toISOString() })
-        .eq('id', reqId)
-        .eq('status', 'pending')
-        .or(`reviewed_at.is.null,reviewed_at.lt.${new Date(Date.now() - CLAIM_MS).toISOString()}`)
-        .select('id'),
-    );
-    if (rows.length) return;
+    // Two plain filters, one after the other: the API refuses an "or" on a column that the update doesn't return.
+    const claim = () => supabase!.from('payment_requests').update({ reviewed_at: new Date().toISOString() }).eq('id', reqId).eq('status', 'pending');
+    if (check(await claim().is('reviewed_at', null).select('id')).length) return;
+    if (check(await claim().lt('reviewed_at', new Date(Date.now() - CLAIM_MS).toISOString()).select('id')).length) return;
     void reloadOps(buildingId);
   } else if (getBuildingOps(buildingId).paymentRequests.some((r) => r.id === reqId && r.status === 'pending')) return;
   throw new Error('التحويل ده اتراجع قبل كده أو المدير التاني بيراجعه دلوقتي.');

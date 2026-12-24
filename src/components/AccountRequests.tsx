@@ -15,6 +15,7 @@ import { useSession } from '../store/session';
 import { useAuth } from './AuthGate';
 import { Choice } from './Choice';
 import { Sheet } from './Sheet';
+import { errorText } from '../lib/errors';
 
 const HINT: Record<RequestKind, string> = {
   transfer: 'اكتب عايز تتنقل لأنهي عمارة ووحدة، ولو هتسيب وحدتك الحالية ولا لأ.',
@@ -62,7 +63,7 @@ export function AccountRequests({ start = 'transfer', label = 'نقل أو إي�
       await load();
       setMsg({ ok: true, text: done });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'حصل خطأ، حاول تاني' });
+      setMsg({ ok: false, text: errorText(e) });
     } finally {
       setBusy(false);
     }

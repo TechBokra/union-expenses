@@ -13,6 +13,7 @@ import {
 } from '../services/unionOps';
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import { localDate } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 export function Notifications() {
   const { buildingId, name: userName, userId, role } = useSession();
@@ -56,7 +57,7 @@ export function Notifications() {
     try {
       await postAnnouncement(buildingId, annForm.title, annForm.body);
     } catch (x) {
-      return setAnnErr(x instanceof Error ? x.message : 'تعذّر النشر');
+      return setAnnErr(errorText(x, 'تعذّر النشر'));
     }
     setAnnForm({ title: '', body: '' });
   }

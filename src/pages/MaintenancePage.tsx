@@ -26,6 +26,7 @@ import {
   type MaintenanceStatus,
   type MaintenanceTicket,
 } from '../types';
+import { errorText } from '../lib/errors';
 
 export function MaintenancePage() {
   const { buildingId, name: userName, role, userId } = useSession();
@@ -82,7 +83,7 @@ export function MaintenancePage() {
       const url = await pictureToDataUrl(file);
       setTicketForm((f) => ({ ...f, photoDataUrl: url }));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذّر قراءة الصورة');
+      setErr(errorText(e, 'تعذّر قراءة الصورة'));
     } finally {
       setBusy('');
     }
@@ -142,7 +143,7 @@ export function MaintenancePage() {
       setExpenseAmount(0);
       setMsg('تم ترحيل تكلفة الصيانة كمصروف في السجل المالي.');
     } catch (x) {
-      setErr(x instanceof Error ? x.message : 'تعذّر الترحيل');
+      setErr(errorText(x, 'تعذّر الترحيل'));
     } finally {
       setExpenseBusy(false);
     }

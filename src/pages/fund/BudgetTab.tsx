@@ -10,6 +10,7 @@ import { saveBudget } from '../../services/fundActions';
 import type { BuildingOpsData } from '../../services/unionOps';
 import { useIsAdmin } from '../../store/session';
 import type { Transaction } from '../../types';
+import { errorText } from '../../lib/errors';
 
 const KINDS: [ExpenseItem['kind'], string][] = [
   ['fixed', 'مصروفات ثابتة'],
@@ -93,7 +94,7 @@ export function BudgetTab({
       await saveBudget(buildingId, { year, ...draft });
       setDraft(null);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'حدث خطأ');
+      setErr(errorText(e));
     } finally {
       setBusy(false);
     }

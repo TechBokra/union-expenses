@@ -16,6 +16,7 @@ import {
   type UnitOccupancy,
   type UnitType,
 } from '../types';
+import { errorText } from '../lib/errors';
 
 /** Area, unit type (apartment/shop/office), occupancy, dual fees, opening balances, and WhatsApp contacts per unit. */
 export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> }) {
@@ -106,7 +107,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
       );
       setMsg((await opsSaved(buildingId)) ? 'تم الحفظ' : 'التعديل ما اتحفظش كله. حاول تاني.');
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'حدث خطأ');
+      setMsg(errorText(e));
     } finally {
       setBusy(false);
     }
