@@ -96,7 +96,7 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
       return rows(await sb.from('expense_categories').select('id, key, name').order('key', { ascending: false })) as ExpenseCategory[];
     },
     async listTransactions(buildingId) {
-      const all = await fetchAll((from, to) => sb.from('transactions').select('*').eq('building_id', buildingId).order('id').range(from, to));
+      const all = check(await sb.rpc('building_transactions', { p_building: buildingId })) as any[];
       return applyFilters(all.map(toTx));
     },
     async addTransaction(input, files = []) {

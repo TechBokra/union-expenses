@@ -17,6 +17,8 @@ function precacheList(): Plugin {
     generateBundle(_opts, bundle) {
       files = Object.keys(bundle)
         .filter((f) => f.startsWith('assets/') && /\.(js|css)$/.test(f))
+        // Big and rarely used: kept on the phone after the first use instead.
+        .filter((f) => !/\/(jspdf|html2canvas|PlatformAdmin)/.test(f))
         .map((f) => '/' + f)
     },
     closeBundle() {

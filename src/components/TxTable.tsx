@@ -8,6 +8,7 @@ import { deleteTransaction, openAttachment, togglePaid } from '../services/trans
 import { useBuildingOps } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
 import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Attachment, type Transaction } from '../types';
+import { useSomeRows } from './MoreRows';
 import { ReceiptModal } from './ReceiptModal';
 import { TxForm } from './TxForm';
 
@@ -37,6 +38,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
   const names = useMemberNames(canInspect);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+  const { shown, more } = useSomeRows(rows);
 
   if (!rows.length) {
     return (
@@ -63,7 +65,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => {
+            {shown.map((t) => {
               const m = ops.txMeta[t.id];
               return (
                 <tr key={t.id}>
@@ -142,6 +144,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
           </tbody>
         </table>
       </div>
+      {more}
       {editing && <TxForm initial={editing} onClose={() => setEditing(null)} />}
       {receiptTx && (
         <ReceiptModal
