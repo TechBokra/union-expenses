@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, mutate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
@@ -15,6 +15,8 @@ import {
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 import { localDate } from '../lib/today';
 
+const TABS = ['announcements', 'decisions', 'alerts'] as const;
+
 export function Notifications() {
   const { buildingId, name: userName, userId, role } = useSession();
   const isAdmin = useIsAdmin();
@@ -28,7 +30,10 @@ export function Notifications() {
   const ops = useBuildingOps(buildingId);
   const unitCount = useBuilding()?.unitCount ?? 0;
 
-  const [tab, setTab] = useState<'announcements' | 'decisions' | 'alerts'>('announcements');
+  // In the address, so a notification can open the right tab.
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'announcements';
+  const setTab = (t: (typeof TABS)[number]) => setParams({ tab: t }, { replace: true });
   const [annForm, setAnnForm] = useState({ title: '', body: '' });
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [decisionForm, setDecisionForm] = useState(() => ({

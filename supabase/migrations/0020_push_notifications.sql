@@ -56,7 +56,7 @@ $$;
 alter table public.notifications
   add column for_admins boolean not null default false,
   -- The page it opens; empty means the usual one.
-  add column link text not null default '' check (link ~ '^(/[a-z-]+)?$'),
+  add column link text not null default '' check (link ~ '^(/[a-z-]+(\?tab=[a-z]+)?)?$'),
   -- Whoever caused it isn't notified on their own phone.
   add column actor_id uuid default auth.uid() references public.profiles (id) on delete set null;
 create index notifications_actor_idx on public.notifications (actor_id);
@@ -117,7 +117,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.notifications (building_id, title, body, link)
     values (new.building_id, case when coalesce(new.poll_question, '') <> '' then 'تصويت جديد' else 'قرار جديد' end,
-      coalesce(nullif(new.poll_question, ''), new.title), '/notifications');
+      coalesce(nullif(new.poll_question, ''), new.title), '/notifications?tab=decisions');
   return new;
 end $$;
 create trigger meeting_decisions_notify after insert on public.meeting_decisions
@@ -168,7 +168,7 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('public', c.vapid_public, 'private', c.vapid_private, 'messages', coalesce((
     select jsonb_agg(m) from (
       select s.endpoint, s.p256dh, s.auth, n.title, b.name || case when n.body = '' then '' else E'\n' || left(n.body, 400) end as body,
-        coalesce(nullif(n.link, ''), case when n.unit_number is null then '/notifications' else '/' end) || '?b=' || n.building_id as url, n.id as tag
+        coalesce(nullif(n.link, ''), case when n.unit_number is null then '/notifications' else '/' end) || case when n.link like '%?%' then '&b=' else '?b=' end || n.building_id as url, n.id as tag
       from public.notifications n
       join public.buildings b on b.id = n.building_id
       join public.memberships m on m.building_id = n.building_id
