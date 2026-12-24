@@ -311,6 +311,8 @@ export interface AnnouncementComment {
   buildingId: string;
   announcementId: string;
   authorName: string;
+  /** Set by the server: written by an admin of the building. */
+  byAdmin?: boolean;
   unitNumber?: string;
   body: string;
   createdAt: string;
@@ -321,6 +323,8 @@ export interface AuditLogEntry {
   buildingId: string;
   actorName: string;
   actorRole: string;
+  /** Written by the server itself, so it can't be skipped or changed from the app. */
+  byServer?: boolean;
   action: string;
   target: string;
   details: string;

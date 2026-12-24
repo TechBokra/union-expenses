@@ -417,7 +417,8 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
       ),
     ),
     sb.from('building_settings').select('*').eq('building_id', buildingId).maybeSingle(),
-    all('tx_meta', ['tx_id']),
+    // Leaves out payer names, receipts and transfer numbers of other people's units.
+    fetchAll<Row>((from, to) => sb.rpc('building_tx_meta', { p_building: buildingId }).order('tx_id').range(from, to)),
     all('decision_votes', ['decision_id', 'voter_key']),
     all('expense_approvals', ['tx_id']),
   ]);
@@ -718,11 +719,31 @@ interface Actor {
 }
 const by = (actor: Actor) => ({ actorName: actor.name || 'مدير الاتحاد', actorRole: actor.role });
 
+/** The database writes these lines by itself (0022_server_checks.sql), so they are only added here when there is no server. */
+const SERVER_LOGS = new Set([
+  'تعديل معاملة مالية',
+  'حذف معاملة مالية',
+  'تغيير حالة سداد معاملة',
+  'تحديث الأرصدة الافتتاحية وقنوات السداد',
+  'تحديث بيانات العمارة',
+  'إرسال إثبات سداد للمراجعة',
+  'اعتماد تحويل وإصدار إيصال',
+  'رفض إثبات سداد',
+  'إلغاء مطالبة استثنائية',
+  'فتح بلاغ صيانة جديد',
+  'تحديث بلاغ صيانة',
+  'حذف نقل فلوس',
+]);
+const loggedByServer = (line: LogLine) => opsAreRemote && SERVER_LOGS.has(line.action);
+
 /** The records with one more line in the log. */
-const withLog = (cur: BuildingOpsData, buildingId: string, line: LogLine): BuildingOpsData => ({
-  ...cur,
-  auditLogs: [{ ...line, id: crypto.randomUUID(), buildingId, createdAt: new Date().toISOString() }, ...cur.auditLogs].slice(0, MAX_LOG),
-});
+const withLog = (cur: BuildingOpsData, buildingId: string, line: LogLine): BuildingOpsData =>
+  loggedByServer(line)
+    ? cur
+    : {
+        ...cur,
+        auditLogs: [{ ...line, id: crypto.randomUUID(), buildingId, createdAt: new Date().toISOString() }, ...cur.auditLogs].slice(0, MAX_LOG),
+      };
 
 /** Applies a change together with its line in the log. */
 export function changeWithLog(
@@ -736,6 +757,7 @@ export function changeWithLog(
 
 /** A line about something already saved elsewhere, so it is written even when the building's records aren't loaded. */
 export function appendAuditLog(buildingId: string, line: LogLine) {
+  if (loggedByServer(line)) return;
   if (!opsAreRemote || remoteCache.has(buildingId)) return changeWithLog(buildingId, line, (cur) => cur);
   void supabase!
     .from('audit_logs')

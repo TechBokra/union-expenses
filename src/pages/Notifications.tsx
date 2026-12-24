@@ -166,6 +166,7 @@ export function Notifications() {
                     <div key={c.id} className="comment-item">
                       <span className="small">
                         <strong>{c.authorName}</strong>
+                        {c.byAdmin && <span className="tag">الإدارة</span>}
                         {c.unitNumber && <span className="muted"> (وحدة {c.unitNumber})</span>}: {c.body}
                       </span>
                       <span className="muted" style={{ fontSize: '0.75rem' }}>
