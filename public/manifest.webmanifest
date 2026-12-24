@@ -4,14 +4,27 @@
   "description": "حسابات العمارة واشتراكات الشقق والمتأخرات والصيانة والتصويت لاتحادات الشاغلين في هليوبوليس الجديدة.",
   "lang": "ar",
   "dir": "rtl",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "categories": ["finance", "utilities"],
   "background_color": "#ffffff",
   "theme_color": "#0a3f42",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "المدفوعات", "url": "/payments", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "بلاغات الصيانة", "url": "/maintenance", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "الإعلانات", "url": "/notifications", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/home.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "ملخص العمارة" },
+    { "src": "/screenshots/payments.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "المدفوعات" },
+    { "src": "/screenshots/maintenance.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "بلاغات الصيانة" },
+    { "src": "/screenshots/fund.jpg", "sizes": "1080x1920", "type": "image/jpeg", "form_factor": "narrow", "label": "صندوق الاتحاد" }
   ]
 }

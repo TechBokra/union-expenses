@@ -1,5 +1,5 @@
 // Offline support: the app shell and built files are cached; data (Supabase) always goes to the network.
-const CACHE = 'union-app-v3';
+const CACHE = 'union-app-v4';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/favicon.svg', '/icon-192.png'];
 // Filled in at build time with every built JS/CSS file (see vite.config.ts).
 const PRECACHE = [];
@@ -57,4 +57,45 @@ self.addEventListener('fetch', (e) => {
       ),
     );
   }
+});
+
+// Notifications sent by the server (supabase/functions/push). iPhones stop a site that receives one without showing it.
+self.addEventListener('push', (e) => {
+  let n = {};
+  try {
+    n = e.data.json();
+  } catch {
+    // shown with the default text below
+  }
+  e.waitUntil(
+    Promise.all([
+      self.registration.showNotification(n.title || 'اتحاد الشاغلين', {
+        body: n.body || 'فيه جديد في عمارتك.',
+        icon: '/icon-192.png',
+        badge: '/badge-96.png',
+        lang: 'ar',
+        dir: 'rtl',
+        tag: n.tag || undefined,
+        data: { url: n.url || '/' },
+      }),
+      self.navigator.setAppBadge?.().catch(() => {}),
+      // Open pages refresh their list.
+      self.clients.matchAll({ type: 'window' }).then((pages) => pages.forEach((p) => p.postMessage('push'))),
+    ]),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data.url, self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((pages) => {
+      const open = pages.find((p) => !new URL(p.url).pathname.startsWith('/demo'));
+      if (!open) return self.clients.openWindow(url);
+      return open
+        .focus()
+        .then((p) => p.navigate(url))
+        .catch(() => self.clients.openWindow(url));
+    }),
+  );
 });

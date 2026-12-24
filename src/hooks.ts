@@ -132,6 +132,8 @@ export interface AppNotification {
   body: string;
   created_at: string;
   unit_number: string | null;
+  /** The page it is about, when there is one. */
+  link?: string;
 }
 
 /** In-app notifications for the active building + how many arrived since the user last opened them. */
@@ -142,7 +144,7 @@ export function useNotifications() {
     async () => {
       if (!supabase) return demo().then((d) => d.myNotifications(buildingId));
       const [{ data: list }, { data: mem }] = await Promise.all([
-        supabase.from('notifications').select('id, title, body, created_at, unit_number').eq('building_id', buildingId).order('created_at', { ascending: false }).limit(50),
+        supabase.from('notifications').select('id, title, body, created_at, unit_number, link').eq('building_id', buildingId).order('created_at', { ascending: false }).limit(50),
         supabase.from('memberships').select('notifications_seen_at').eq('building_id', buildingId).eq('user_id', userId).maybeSingle(),
       ]);
       const seenAt = (mem?.notifications_seen_at as string) ?? '';

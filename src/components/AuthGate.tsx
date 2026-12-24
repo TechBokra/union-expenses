@@ -8,6 +8,7 @@ import { createBuilding, createCompound } from '../services/compounds';
 import { AccountRequests } from './AccountRequests';
 import { AreaPicker } from './AreaPicker';
 import { resetRemoteOps } from '../services/unionOps';
+import { forgetPush } from '../services/push';
 import { useSession } from '../store/session';
 import type { OccupantType, Role } from '../types';
 
@@ -91,6 +92,14 @@ async function loadProfile(s: Session): Promise<void> {
     }
     return useAuth.setState({ status: 'none', session: s, managesCompound });
   }
+  // A tapped notification says which building it is about.
+  const here = new URL(location.href);
+  const asked = here.searchParams.get('b');
+  if (asked) {
+    useSession.setState({ buildingId: asked });
+    here.searchParams.delete('b');
+    history.replaceState(history.state, '', here);
+  }
   localStorage.removeItem(PENDING_KEY); // already done, even if its reply never arrived
   useSession.getState().setProfile({
     userId: s.user.id,
@@ -130,6 +139,7 @@ export function AuthSync() {
       if (!s) {
         last = undefined;
         resetRemoteOps();
+        forgetPush().catch((e) => console.error('push', e));
         return useAuth.setState({ status: 'out', session: null, managesCompound: false });
       }
       if (s.user.id === last) return useAuth.setState({ session: s });

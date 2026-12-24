@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, mutate, useQuery } from '../data';
 import { supabase } from '../data/supabase';
@@ -362,6 +363,7 @@ export function Notifications() {
               <strong>{n.title}</strong>
               <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
               {n.body && <p>{n.body}</p>}
+              {n.link && n.link !== '/notifications' && <Link to={n.link}>افتح</Link>}
             </article>
           ))}
           {!list.length && (
