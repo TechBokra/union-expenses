@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AccountBlocked } from './components/AccountBlocked';
 import { AuthSync, Onboarding, refreshMemberships, Unreachable, useAuth } from './components/AuthGate';
@@ -8,6 +8,8 @@ import { APP_BASE, isDemo } from './demo/mode';
 import { Landing } from './pages/Landing';
 import { AdminLogin, ResidentLogin } from './pages/Login';
 import { ContentSync } from './services/siteContent';
+import { reloadIfOutdated, watchVersion } from './services/newVersion';
+import { opsSaved } from './services/unionOps';
 import { useCanInspectAll, useSession } from './store/session';
 
 // Each screen loads only when it is opened, so the first page shows up faster on phones.
@@ -66,12 +68,26 @@ function Protected() {
   return <Layout />;
 }
 
+/** Brings a new version of the app when the person moves between screens. */
+function VersionSync() {
+  const { pathname } = useLocation();
+  const last = useRef(pathname);
+  useEffect(watchVersion, []);
+  useEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    void opsSaved(useSession.getState().buildingId).then(reloadIfOutdated);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <BrowserRouter basename={APP_BASE || undefined}>
       {isDemo && <DemoBar />}
       <AuthSync />
       <ContentSync />
+      <VersionSync />
       <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
       <Routes>
         <Route path="welcome" element={<Landing />} />

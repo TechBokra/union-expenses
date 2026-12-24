@@ -1,10 +1,14 @@
 import { Component, type ReactNode } from 'react';
+import { reportError } from '../services/crash';
 
 /** When a screen breaks, says so and offers a reload, instead of leaving a white page. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    reportError(error);
   }
   render() {
     if (!this.state.failed) return this.props.children;

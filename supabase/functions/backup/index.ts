@@ -86,10 +86,26 @@ async function upload(access: string, path: string, data: Uint8Array<ArrayBuffer
   if ((await res.json()).content_hash !== (await contentHash(data))) throw new Error(`Dropbox upload: ${path} arrived damaged`);
 }
 
+/** Locked for the owner's key (format: src/lib/backupKey.ts; opened by scripts/open-backup.mjs). */
+async function lock(publicKey: string, data: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  const spki = Uint8Array.from(atob(publicKey), (c) => c.charCodeAt(0));
+  const rsa = await crypto.subtle.importKey('spki', spki, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aes = await crypto.subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt']);
+  const locked = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, data);
+  return new Uint8Array(await new Blob(['ETB1', await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, secret), iv, locked]).arrayBuffer());
+}
+
 async function backup(started: number) {
-  const link = await rpc<{ app_key: string; refresh_token: string } | null>('backup_connection');
+  const link = await rpc<{ app_key: string; refresh_token: string; public_key?: string | null } | null>('backup_connection');
   if (!link) throw new Told('Dropbox لسه مش مربوط.');
   const { access_token: access } = await token({ grant_type: 'refresh_token', refresh_token: link.refresh_token, client_id: link.app_key });
+
+  // Locked copies have a folder of their own, beside the open ones made before there was a key.
+  const key = link.public_key;
+  const root = key ? '/encrypted' : '';
+  const put = async (path: string, data: Uint8Array<ArrayBuffer>) => upload(access, `${root}${path}${key ? '.enc' : ''}`, key ? await lock(key, data) : data);
 
   const sql = await rpc<string>('backup_dump');
   const index = new TextEncoder().encode(await (await call('backup_files_index')).text());
@@ -97,8 +113,8 @@ async function backup(started: number) {
   const zipped = new Uint8Array(await new Response(new Blob([sql]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   const stamp = new Date().toISOString().slice(0, 19).replace('T', '-').replaceAll(':', '');
   // Every copy keeps its own list of files: a picture replaced later must still come back with this copy.
-  await upload(access, `/database/ettehad-${stamp}.files.json`, index);
-  await upload(access, `/database/ettehad-${stamp}.sql.gz`, zipped);
+  await put(`/database/ettehad-${stamp}.files.json`, index);
+  await put(`/database/ettehad-${stamp}.sql.gz`, zipped);
 
   let files = 0;
   let left = true;
@@ -109,7 +125,7 @@ async function backup(started: number) {
       if (Date.now() - started > BUDGET_MS) break;
       const res = await fetch(`${base}/storage/v1/object/${f.bucket_id}/${f.name.split('/').map(encodeURIComponent).join('/')}`, { headers: adminHeaders() });
       if (!res.ok) throw new Error(`file ${f.bucket_id}/${f.name}: ${res.status}`);
-      await upload(access, `/files/${f.bucket_id}/${f.name}`, new Uint8Array(await res.arrayBuffer()));
+      await put(`/files/${f.bucket_id}/${f.name}`, new Uint8Array(await res.arrayBuffer()));
       await rpc('backup_file_saved', { p_bucket: f.bucket_id, p_name: f.name, p_version: f.version });
       files++;
     }
@@ -117,11 +133,11 @@ async function backup(started: number) {
   if (left) throw Object.assign(new Told('البيانات اتنسخت، ولسه فيه ملفات هتكمل في الساعة الجاية.'), { bytes: zipped.length, files });
 
   // Only after a good copy: drop the oldest ones beyond KEEP.
-  let page = await api<{ entries: { name: string; path_lower: string }[]; has_more: boolean; cursor: string }>(access, 'files/list_folder', { path: '/database' });
+  let page = await api<{ entries: { name: string; path_lower: string }[]; has_more: boolean; cursor: string }>(access, 'files/list_folder', { path: `${root}/database` });
   const copies = page.entries;
   while (page.has_more) copies.push(...(page = await api(access, 'files/list_folder/continue', { cursor: page.cursor })).entries);
-  const stampOf = (name: string) => name.match(/^ettehad-([\d-]+)\.(sql\.gz|files\.json)$/)?.[1];
-  const oldestKept = copies.filter((e) => e.name.endsWith('.sql.gz')).flatMap((e) => stampOf(e.name) ?? []).sort().reverse()[KEEP - 1];
+  const stampOf = (name: string) => name.match(/^ettehad-([\d-]+)\.(sql\.gz|files\.json)(\.enc)?$/)?.[1];
+  const oldestKept = copies.filter((e) => /\.sql\.gz(\.enc)?$/.test(e.name)).flatMap((e) => stampOf(e.name) ?? []).sort().reverse()[KEEP - 1];
   const old = copies.filter((e) => oldestKept && (stampOf(e.name) ?? oldestKept) < oldestKept);
   for (const e of old) await api(access, 'files/delete_v2', { path: e.path_lower });
   return { bytes: zipped.length, files };

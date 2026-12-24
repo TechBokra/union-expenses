@@ -5,9 +5,11 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import './services/install';
 import { reloadWhenOutdated } from './services/newVersion';
+import { watchErrors } from './services/crash';
 import { isDemo } from './demo/mode';
 
 reloadWhenOutdated();
+watchErrors();
 
 (isDemo ? import('./demo/store').then((m) => m.startDemo()) : Promise.resolve()).finally(() => {
   createRoot(document.getElementById('root')!).render(
