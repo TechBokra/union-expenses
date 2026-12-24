@@ -9,11 +9,13 @@ import {
   addServiceContact,
   deleteServiceContact,
   opsSaved,
+  requireOps,
   pictureToDataUrl,
   updateMaintenanceTicket,
   useBuildingOps,
 } from '../services/unionOps';
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
+import { localDate } from '../lib/today';
 import {
   MAINT_CATEGORY_LABEL,
   MAINT_PRIORITY_LABEL,
@@ -91,6 +93,11 @@ export function MaintenancePage() {
     setErr('');
     setMsg('');
     if (!ticketForm.title.trim()) return setErr('عنوان البلاغ مطلوب');
+    try {
+      await requireOps(buildingId);
+    } catch (x) {
+      return setErr((x as Error).message);
+    }
     addMaintenanceTicket(buildingId, {
       title: ticketForm.title.trim(),
       category: ticketForm.category,
@@ -118,7 +125,7 @@ export function MaintenancePage() {
         buildingId,
         categoryId: idOf(expenseFund),
         type: 'expense',
-        date: new Date().toISOString().slice(0, 10),
+        date: localDate(),
         description: `صيانة: ${expenseTarget.title}`,
         amount: expenseAmount,
         status: 'Paid',
@@ -134,6 +141,8 @@ export function MaintenancePage() {
       setExpenseTarget(null);
       setExpenseAmount(0);
       setMsg('تم ترحيل تكلفة الصيانة كمصروف في السجل المالي.');
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : 'تعذّر الترحيل');
     } finally {
       setExpenseBusy(false);
     }

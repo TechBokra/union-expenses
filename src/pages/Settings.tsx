@@ -12,6 +12,7 @@ import {
   useBuildingOps,
 } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
+import { localDate } from '../lib/today';
 import {
   BOARD_TITLE_LABEL,
   OCCUPANT_LABEL,
@@ -386,7 +387,7 @@ function BoardStructure() {
           title: form.title,
           unitNumber: form.unitNumber.trim() || undefined,
           phone: form.phone.trim() || undefined,
-          sinceDate: new Date().toISOString().slice(0, 10),
+          sinceDate: localDate(),
         },
         { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
       );

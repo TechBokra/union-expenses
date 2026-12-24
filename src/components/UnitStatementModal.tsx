@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { buildWhatsAppReminderUrl, unitPublicUrl, type UnitArrearsRow } from '../services/arrears';
+import { unitReminderUrl, unitPublicUrl, type UnitArrearsRow } from '../services/arrears';
 import { fmtDay } from '../lib/dates';
 import { money } from '../services/export';
-import { elementToPdf } from '../services/pdf';
+import { DocActions } from './DocActions';
 import {
   PAYMENT_METHOD_LABEL,
   UNIT_OCCUPANCY_LABEL,
@@ -42,7 +42,6 @@ export function UnitStatementModal({
   onClose,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? '—';
@@ -53,30 +52,7 @@ export function UnitStatementModal({
   const unitSpecials = specialAssessments.filter((sa) => (sa.perUnit[row.unitNumber] ?? 0) > 0);
   const paymentLink = building ? unitPublicUrl(building.id, row.unitNumber, row.accessCode) : '';
 
-  const waUrl = buildWhatsAppReminderUrl({
-    buildingName: building?.name ?? 'العمارة',
-    unitNumber: row.unitNumber,
-    month: targetMonth,
-    monthlyFee: row.monthlyFee,
-    ownerFee: row.ownerFee,
-    paidThisMonth: row.paidThisMonth,
-    residencyArrears: row.residencyArrears,
-    ownerArrears: row.ownerArrears,
-    cumulativeArrears: row.cumulativeArrears,
-    overdueMonths: row.overdueMonths,
-    phone: row.tenantPhone || row.ownerPhone,
-    paymentLink,
-  });
-
-  async function downloadPdf() {
-    if (!ref.current) return;
-    setBusy(true);
-    try {
-      await elementToPdf(ref.current, `كشف-حساب-وحدة-${row.unitNumber}.pdf`, false);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const waUrl = unitReminderUrl(row, building, targetMonth);
 
   return (
     <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
@@ -222,20 +198,14 @@ export function UnitStatementModal({
           )}
         </div>
 
-        <div className="actions no-print" style={{ marginTop: '1.1rem' }}>
-          <button type="button" className="primary" onClick={downloadPdf} disabled={busy}>
-            {busy ? 'جارٍ التجهيز...' : 'تصدير PDF'}
-          </button>
-          <a className="wa-btn" href={waUrl} target="_blank" rel="noreferrer">
-            مشاركة الكشف على واتساب
-          </a>
-          <button type="button" onClick={() => window.print()}>
-            طباعة
-          </button>
-          <button type="button" onClick={onClose} style={{ marginInlineStart: 'auto' }}>
-            إغلاق
-          </button>
-        </div>
+        <DocActions
+          doc={ref}
+          fileName={`كشف-حساب-وحدة-${row.unitNumber}.pdf`}
+          pdfLabel="تصدير PDF"
+          whatsAppUrl={waUrl}
+          whatsAppLabel="مشاركة الكشف على واتساب"
+          onClose={onClose}
+        />
       </div>
     </div>
   );

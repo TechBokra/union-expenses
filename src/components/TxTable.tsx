@@ -7,13 +7,12 @@ import { approveExpense } from '../services/fundActions';
 import { deleteTransaction, openAttachment, togglePaid } from '../services/transactions';
 import { useBuildingOps } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
-import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Transaction } from '../types';
+import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Attachment, type Transaction } from '../types';
 import { ReceiptModal } from './ReceiptModal';
 import { TxForm } from './TxForm';
 
-function AttachmentLinks({ id }: { id: string }) {
-  const atts = useAttachments(id);
-  if (!atts.length) return <span className="muted none">—</span>;
+function AttachmentLinks({ atts }: { atts?: Attachment[] }) {
+  if (!atts?.length) return <span className="muted none">—</span>;
   return (
     <div className="actions">
       {atts.map((a) => (
@@ -31,6 +30,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
   const buildingId = useSession((s) => s.buildingId);
   const ops = useBuildingOps(buildingId);
   const units = useUnits();
+  const attachments = useAttachments();
   const isAdmin = useIsAdmin();
   const canInspect = useCanInspectAll();
   const userId = useSession((s) => s.userId);
@@ -95,7 +95,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                   <td className={`num c-amount ${t.type}`}>{money(t.amount)}</td>
                   <td className="c-status">
                     {isAdmin ? (
-                      <button className={`tag ${t.status}`} title="تغيير الحالة" onClick={() => togglePaid(t)}>
+                      <button className={`tag ${t.status}`} title="تغيير الحالة" onClick={() => togglePaid(t).catch((e: Error) => alert(e.message))}>
                         {STATUS_LABEL[t.status]}
                       </button>
                     ) : (
@@ -103,7 +103,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                     )}
                   </td>
                   <td className="c-files">
-                    <AttachmentLinks id={t.id} />
+                    <AttachmentLinks atts={attachments.get(t.id)} />
                   </td>
                   <td className="no-print row-actions c-actions">
                     <div className="actions">
@@ -127,7 +127,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                             className="link danger"
                             onClick={() =>
                               confirm(`حذف «${t.description}» ومرفقاتها؟`) &&
-                              deleteTransaction(t.id, t.buildingId, t.description)
+                              deleteTransaction(t).catch((e: Error) => alert(e.message))
                             }
                           >
                             حذف

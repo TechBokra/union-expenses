@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { appUrl } from '../demo/mode';
 import { money } from '../services/export';
-import { elementToPdf } from '../services/pdf';
 import { unitPublicUrl } from '../services/arrears';
+import { DocActions } from './DocActions';
 import {
   PAYMENT_METHOD_LABEL,
   VAULT_LABEL,
@@ -23,7 +23,6 @@ interface Props {
 
 export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode, onClose }: Props) {
   const [qrUrl, setQrUrl] = useState('');
-  const [busy, setBusy] = useState(false);
   const receiptRef = useRef<HTMLDivElement>(null);
 
   const receiptNo = meta?.receiptNumber || `REC-${tx.date.slice(0, 4)}-${tx.id.slice(0, 6).toUpperCase()}`;
@@ -51,16 +50,6 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
       .then(setQrUrl)
       .catch(() => setQrUrl(''));
   }, [receiptNo, building?.name, tx.unitNumber, tx.amount, tx.date, methodLabel, verifyLink]);
-
-  async function downloadPdf() {
-    if (!receiptRef.current) return;
-    setBusy(true);
-    try {
-      await elementToPdf(receiptRef.current, `ايصال-${receiptNo}.pdf`, false);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const waText = [
     `إيصال سداد إلكتروني (${receiptNo})`,
@@ -154,25 +143,14 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
           </p>
         </div>
 
-        <div className="actions no-print" style={{ marginTop: '1.1rem' }}>
-          <button type="button" className="primary" onClick={downloadPdf} disabled={busy}>
-            {busy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}
-          </button>
-          <a
-            className="wa-btn"
-            href={`https://wa.me/?text=${encodeURIComponent(waText)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            إرسال عبر واتساب
-          </a>
-          <button type="button" onClick={() => window.print()}>
-            طباعة
-          </button>
-          <button type="button" onClick={onClose} style={{ marginInlineStart: 'auto' }}>
-            إغلاق
-          </button>
-        </div>
+        <DocActions
+          doc={receiptRef}
+          fileName={`ايصال-${receiptNo}.pdf`}
+          pdfLabel="تنزيل PDF"
+          whatsAppUrl={`https://wa.me/?text=${encodeURIComponent(waText)}`}
+          whatsAppLabel="إرسال عبر واتساب"
+          onClose={onClose}
+        />
       </div>
     </div>
   );

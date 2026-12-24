@@ -30,6 +30,10 @@ function precacheList(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), precacheList()],
+  resolve: {
+    // jsPDF can load these for HTML and SVG input. We only give it pictures, so they would be dead weight.
+    alias: Object.fromEntries(['html2canvas', 'canvg', 'dompurify'].map((m) => [m, resolve(import.meta.dirname, 'src/lib/empty.ts')])),
+  },
   build: {
     rolldownOptions: {
       output: {

@@ -29,7 +29,7 @@ import { DEMO_A, DEMO_ADMIN, DEMO_ADMIN_2, DEMO_B, DEMO_CONTRACTOR, DEMO_NAME_A,
  * Made-up data for the public demo: every person, building and amount is invented, and phone numbers can't be called.
  * Everything is dated from the visitor's own day and worked out from the same records, so all screens agree.
  */
-export interface DemoCharge {
+interface DemoCharge {
   id: string;
   expense_id: string;
   building_id: string;
@@ -623,7 +623,7 @@ export function buildDemo(today: string) {
       approvals: Object.fromEntries(
         [...jobs.values()].filter((t) => t.status === 'Paid' && t.createdBy === DEMO_ADMIN).map((t) => [t.id, { approvedName: ownerOf('4'), approvedAt: t.createdAt }]),
       ),
-      unitMeta: {},
+      unitMeta,
       unitPhones: {},
       billingStart: startMonth,
     };
@@ -646,7 +646,7 @@ export function buildDemo(today: string) {
         : []),
       notify(4, announcements[0].date, null, `إعلان: ${announcements[0].title}`, announcements[0].body),
     ];
-    return { spec: s, transactions, units, unitMeta, occupants, announcements, ops, notifications };
+    return { spec: s, transactions, units, occupants, announcements, ops, notifications };
   }
 
   const data: DemoData = {
@@ -679,6 +679,5 @@ export function buildDemo(today: string) {
   return {
     data,
     ops: Object.fromEntries(built.map((b) => [b.spec.id, b.ops])) as Record<string, BuildingOpsData>,
-    unitMeta: Object.fromEntries(built.map((b) => [b.spec.id, b.unitMeta])) as Record<string, Record<string, UnitMeta>>,
   };
 }

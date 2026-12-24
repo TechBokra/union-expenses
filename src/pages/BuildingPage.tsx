@@ -9,11 +9,13 @@ import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { money } from '../services/export';
+import { shareOut } from '../services/split';
 import { round2, summarizeByFund } from '../services/reports';
 import {
   addSpecialAssessment,
   appendAuditLog,
   deleteSpecialAssessment,
+  opsSaved,
   saveBuildingFinanceConfig,
   useBuildingOps,
 } from '../services/unionOps';
@@ -25,7 +27,7 @@ import {
   type Building,
   type BuildingFinanceConfig,
 } from '../types';
-import { useToday } from '../lib/today';
+import { localDate, useToday } from '../lib/today';
 
 export function BuildingPage() {
   const building = useBuilding();
@@ -42,6 +44,7 @@ export function BuildingPage() {
   const [finDraft, setFinDraft] = useState<BuildingFinanceConfig>(ops.financeConfig);
   const [saved, setSaved] = useState(false);
   const [finSaved, setFinSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState('');
 
   const [splitTitle, setSplitTitle] = useState('');
   const [splitAmount, setSplitAmount] = useState(0);
@@ -53,7 +56,9 @@ export function BuildingPage() {
   const savedKey = JSON.stringify(building);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setDraft(building), [savedKey]);
-  useEffect(() => setFinDraft(ops.financeConfig), [ops.financeConfig]);
+  const financeKey = JSON.stringify(ops.financeConfig);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setFinDraft(ops.financeConfig), [financeKey]);
 
   const rows = useTransactions();
   const { month } = useToday();
@@ -66,7 +71,12 @@ export function BuildingPage() {
   async function save() {
     if (!draft) return;
     const b = { ...draft, unitCount: Math.max(1, Math.floor(draft.unitCount)) };
-    await mutate(() => api.updateBuilding(b));
+    setSaveErr('');
+    try {
+      await mutate(() => api.updateBuilding(b));
+    } catch (e) {
+      return setSaveErr(e instanceof Error ? e.message : 'تعذّر الحفظ');
+    }
     appendAuditLog(buildingId, {
       actorName: actorName || 'مدير الاتحاد',
       actorRole: 'مدير الاتحاد',
@@ -78,11 +88,12 @@ export function BuildingPage() {
     setTimeout(() => setSaved(false), 2000);
   }
 
-  function saveFinance() {
+  async function saveFinance() {
     saveBuildingFinanceConfig(buildingId, finDraft, {
       name: actorName || 'مدير الاتحاد',
       role: role === 'UnionAdmin' ? 'مدير الاتحاد' : role,
     });
+    if (!(await opsSaved(buildingId))) return;
     setFinSaved(true);
     setTimeout(() => setFinSaved(false), 2000);
   }
@@ -106,17 +117,9 @@ export function BuildingPage() {
   });
   const totalArea = scopedUnits.reduce((s, u) => s + u.areaM2, 0);
   const effectiveAreaMode = splitMode === 'area' && totalArea > 0;
-  const shareOf = (u: (typeof units)[number]) => {
-    if (splitAmount <= 0) return 0;
-    const inScope =
-      splitScope === 'all' ||
-      (splitScope === 'residential_only' && u.unitType === 'apartment') ||
-      (splitScope === 'commercial_only' && u.unitType !== 'apartment');
-    if (!inScope || scopedUnits.length === 0) return 0;
-    return effectiveAreaMode
-      ? Math.round((splitAmount * (u.areaM2 / totalArea)) * 100) / 100
-      : Math.round((splitAmount / scopedUnits.length) * 100) / 100;
-  };
+  const shares = shareOut(splitAmount, scopedUnits.map((u) => (effectiveAreaMode ? u.areaM2 : 1)));
+  const shareByUnit = new Map(scopedUnits.map((u, i) => [u.unitNumber, shares[i]]));
+  const shareOf = (u: (typeof units)[number]) => shareByUnit.get(u.unitNumber) ?? 0;
 
   function commitSpecialAssessment() {
     if (splitAmount <= 0 || scopedUnits.length === 0) return;
@@ -129,7 +132,7 @@ export function BuildingPage() {
       buildingId,
       {
         title: splitTitle.trim() || 'التزام صيانة استثنائي للعمارة',
-        date: new Date().toISOString().slice(0, 10),
+        date: localDate(),
         totalAmount: splitAmount,
         splitMode,
         targetScope: splitScope,
@@ -196,6 +199,7 @@ export function BuildingPage() {
                 حفظ بيانات المبنى
               </button>
               {saved && <span className="ok">تم الحفظ</span>}
+              {saveErr && <span className="error">{saveErr}</span>}
             </div>
           </AdminOnly>
         </div>

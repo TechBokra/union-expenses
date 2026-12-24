@@ -1,11 +1,10 @@
 import buildingPhoto from '../assets/images/building_facade_default_1796933964826.jpg';
 import { localDate } from '../lib/today';
-import { saveUnitMetaMap, setBillingStartMonth } from '../services/arrears';
 import { updateBuildingOps } from '../services/unionOps';
 import { appStorage } from './mode';
 import { buildDemo, type DemoData } from './seed';
 
-const KEY = 'demo-data-v1';
+const KEY = 'demo-data-v2';
 let data: DemoData | null = null;
 
 function read(): DemoData | null {
@@ -28,15 +27,10 @@ function persist() {
 
 /** Fills the tab with fresh demo data. */
 export function resetDemo() {
-  const { data: fresh, ops, unitMeta } = buildDemo(localDate());
+  const { data: fresh, ops } = buildDemo(localDate());
   data = fresh;
   persist();
-  for (const b of fresh.buildings) {
-    if (!ops[b.id]) continue;
-    updateBuildingOps(b.id, () => ops[b.id]);
-    saveUnitMetaMap(b.id, unitMeta[b.id]);
-    setBillingStartMonth(b.id, fresh.startMonth);
-  }
+  for (const b of fresh.buildings) if (ops[b.id]) updateBuildingOps(b.id, () => ops[b.id]);
 }
 
 /** Runs before the app is drawn. Data from an earlier month is made again, so "this month" is never empty. */

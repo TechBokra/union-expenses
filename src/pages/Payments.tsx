@@ -7,20 +7,22 @@ import { TxTable } from '../components/TxTable';
 import { UnitStatementModal } from '../components/UnitStatementModal';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import {
-  buildWhatsAppReminderUrl,
   computeUnitArrears,
   getBillingStartMonth,
   getUnitPhones,
   setBillingStartMonth,
-  unitPublicUrl,
+  unitReminderUrl,
   type UnitArrearsRow,
 } from '../services/arrears';
 import { money } from '../services/export';
 import { addPayment } from '../services/transactions';
 import {
+  claimPaymentRequest,
   hasDuplicateReference,
   markPaymentRequestApproved,
+  opsSaved,
   rejectPaymentRequest,
+  releasePaymentRequest,
   useBuildingOps,
   sendArrearsReminders,
 } from '../services/unionOps';
@@ -45,8 +47,6 @@ export function Payments() {
   const building = useBuilding();
   const ops = useBuildingOps(buildingId);
   const [month, setMonth] = useState(() => localDate().slice(0, 7));
-  // Read on every render: on Supabase the saved start month arrives with the building's ops data.
-  const [, bumpStart] = useState(0);
   const startOverride = getBillingStartMonth(buildingId);
   const [filterTab, setFilterTab] = useState<ArrearsFilter>('all');
 
@@ -76,6 +76,8 @@ export function Payments() {
   const [receiptModalTx, setReceiptModalTx] = useState<Transaction | null>(null);
   const [rejectId, setRejectId] = useState('');
   const [rejectReason, setRejectReason] = useState('');
+  /** The request being approved or refused now, so a second tap does nothing. */
+  const [reviewing, setReviewing] = useState('');
   const [showAllRequests, setShowAllRequests] = useState(false);
 
   const visibleRows = arrears.rows.filter((r) => {
@@ -104,14 +106,16 @@ export function Payments() {
     }
   }
 
-  function handleStartChange(val: string) {
-    setBillingStartMonth(buildingId, val);
-    bumpStart((n) => n + 1);
-  }
-
   async function approveRequest(req: PaymentRequest) {
+    if (reviewing) return;
     setErrMsg('');
+    setMsg('');
+    setReviewing(req.id);
+    let recorded = '';
+    let claimed = false;
     try {
+      await claimPaymentRequest(buildingId, req.id);
+      claimed = true;
       const catId = req.fundKey === 'building_obligations' ? ownerCatId : residencyCatId;
       const created = await addPayment({
         buildingId,
@@ -126,14 +130,38 @@ export function Payments() {
         paidByName: req.submittedBy,
         descriptionOverride: `سداد معتمد لوحدة ${req.unitNumber} (${PAYMENT_METHOD_LABEL[req.paymentMethod]})`,
       });
+      recorded = created.receiptNumber;
       markPaymentRequestApproved(buildingId, req.id, created.receiptNumber, created.id, {
         name: actorName || 'مدير الاتحاد',
         role: 'مدير الاتحاد',
       });
       setLastCreatedTx(created);
+      if (!(await opsSaved(buildingId))) throw new Error('');
       setMsg(`تم اعتماد تحويل وحدة ${req.unitNumber} وإصدار إيصال ${created.receiptNumber}`);
     } catch (err) {
-      setErrMsg(err instanceof Error ? err.message : 'تعذّر اعتماد الطلب');
+      if (recorded) setErrMsg(`الدفعة اتسجلت بإيصال ${recorded}، بس التحويل لسه ظاهر إنه مستني. ما توافقش عليه تاني: ارفضه أو كلّم المدير التاني.`);
+      else {
+        if (claimed) await releasePaymentRequest(req.id).catch(() => undefined);
+        setErrMsg((err instanceof Error && err.message) || 'تعذّر اعتماد الطلب');
+      }
+    } finally {
+      setReviewing('');
+    }
+  }
+
+  async function rejectRequest(req: PaymentRequest) {
+    if (reviewing) return;
+    setErrMsg('');
+    setReviewing(req.id);
+    try {
+      await claimPaymentRequest(buildingId, req.id);
+      rejectPaymentRequest(buildingId, req.id, rejectReason, { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' });
+      setRejectId('');
+      setRejectReason('');
+    } catch (err) {
+      setErrMsg((err as Error).message);
+    } finally {
+      setReviewing('');
     }
   }
 
@@ -166,11 +194,11 @@ export function Payments() {
               type="month"
               value={startOverride || arrears.startMonth}
               max={month}
-              onChange={(e) => handleStartChange(e.target.value)}
+              onChange={(e) => setBillingStartMonth(buildingId, e.target.value)}
             />
           </label>
           {startOverride && (
-            <button type="button" className="link" onClick={() => handleStartChange('')}>
+            <button type="button" className="link" onClick={() => setBillingStartMonth(buildingId, '')}>
               رجّعها تلقائي
             </button>
           )}
@@ -259,8 +287,8 @@ export function Payments() {
                       <AdminOnly>
                         {req.status === 'pending' && (
                           <div className="actions" style={{ marginTop: '0.6rem' }}>
-                            <button type="button" className="primary" onClick={() => approveRequest(req)}>
-                              موافقة وإصدار إيصال
+                            <button type="button" className="primary" disabled={!!reviewing} onClick={() => approveRequest(req)}>
+                              {reviewing === req.id ? 'جارٍ الحفظ...' : 'موافقة وإصدار إيصال'}
                             </button>
                             {rejectId === req.id ? (
                               <>
@@ -273,14 +301,8 @@ export function Payments() {
                                 <button
                                   type="button"
                                   className="danger"
-                                  onClick={() => {
-                                    rejectPaymentRequest(buildingId, req.id, rejectReason, {
-                                      name: actorName || 'مدير الاتحاد',
-                                      role: 'مدير الاتحاد',
-                                    });
-                                    setRejectId('');
-                                    setRejectReason('');
-                                  }}
+                                  disabled={!!reviewing}
+                                  onClick={() => rejectRequest(req)}
                                 >
                                   تأكيد الرفض
                                 </button>
@@ -385,24 +407,7 @@ export function Payments() {
                     : r.monthState === 'partial' || r.monthState === 'paid'
                       ? 'Partial'
                       : 'Unpaid';
-                const payLink = building ? unitPublicUrl(building.id, r.unitNumber, r.accessCode) : '';
-                const waUrl =
-                  r.cumulativeArrears > 0
-                    ? buildWhatsAppReminderUrl({
-                        buildingName: building?.name ?? 'العمارة',
-                        unitNumber: r.unitNumber,
-                        month,
-                        monthlyFee: r.monthlyFee,
-                        ownerFee: r.ownerFee,
-                        paidThisMonth: r.paidThisMonth,
-                        residencyArrears: r.residencyArrears,
-                        ownerArrears: r.ownerArrears,
-                        cumulativeArrears: r.cumulativeArrears,
-                        overdueMonths: r.overdueMonths,
-                        phone: phones[r.unitNumber] || r.tenantPhone || r.ownerPhone,
-                        paymentLink: payLink,
-                      })
-                    : '';
+                const waUrl = unitReminderUrl(r, building, month, phones[r.unitNumber]);
 
                 return (
                   <tr key={r.unitNumber}>

@@ -5,6 +5,7 @@ import {
   defaultVaultForMethod,
   hasDuplicateReference,
   opsSaved,
+  requireOps,
   pictureToDataUrl,
   submitPaymentRequest,
   useBuildingOps,
@@ -94,6 +95,13 @@ export function PaySheet({
     if (reference.trim() && hasDuplicateReference(buildingId, reference)) {
       return setErr('رقم العملية ده متسجل قبل كده. راجع الرقم.');
     }
+    setBusy('sending');
+    try {
+      await requireOps(buildingId);
+    } catch (x) {
+      setBusy('');
+      return setErr((x as Error).message);
+    }
     submitPaymentRequest(buildingId, {
       unitNumber: row.unitNumber,
       fundKey: fund,
@@ -108,7 +116,6 @@ export function PaySheet({
       proofName: file?.name,
     });
     // Say it arrived only once it did; on failure the form stays as typed.
-    setBusy('sending');
     const saved = await opsSaved(buildingId);
     setBusy('');
     if (!saved) return setErr('ما وصلش للإدارة. حاول تاني.');

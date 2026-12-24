@@ -4,17 +4,18 @@ import { prepareAttachment } from '../lib/image';
 import { useSession } from '../store/session';
 import type { Attachment, PaymentMethod, Transaction, VaultType } from '../types';
 import { PAYMENT_METHOD_LABEL } from '../types';
-import { appendAuditLog, defaultVaultForMethod, getBuildingOps, nextReceiptNumber, opsAreRemote, reloadOps, setTxMeta, updateBuildingOps } from './unionOps';
+import { appendAuditLog, defaultVaultForMethod, forgetTx, getBuildingOps, nextReceiptNumber, opsAreRemote, reloadOps, requireOps, setTxMeta, updateBuildingOps } from './unionOps';
 
 export type { TxInput };
-export { MAX_FILE_BYTES } from '../data/api';
 
-function actorInfo() {
+/** Adds a line to the building's log in the signed-in person's name. */
+function log(buildingId: string, action: string, target: string, details: string) {
   const s = useSession.getState();
-  return { name: s.name || 'مدير الاتحاد', role: s.role === 'UnionAdmin' ? 'مدير الاتحاد' : s.role };
+  appendAuditLog(buildingId, { actorName: s.name || 'مدير الاتحاد', actorRole: s.role === 'UnionAdmin' ? 'مدير الاتحاد' : s.role, action, target, details });
 }
+const targetOf = (t: { unitNumber?: string; description: string }) => (t.unitNumber ? `وحدة ${t.unitNumber}` : t.description);
 
-export interface TxMetaInput {
+interface TxMetaInput {
   paymentMethod?: PaymentMethod;
   vault?: VaultType;
   referenceCode?: string;
@@ -28,11 +29,13 @@ export interface TxMetaInput {
 
 export async function addTransaction(input: TxInput, files: File[] = [], meta?: TxMetaInput) {
   const ready = await Promise.all(files.map(prepareAttachment));
+  await requireOps(input.buildingId);
+  // Before the transaction is saved: if the number can't be had, nothing is recorded and trying again is safe.
+  const receiptNumber =
+    meta?.receiptNumber ?? (input.type === 'income' && input.status === 'Paid' ? await nextReceiptNumber(input.buildingId) : undefined);
   const tx = await mutate(() => api.addTransaction(input, ready));
   const method = meta?.paymentMethod ?? 'cash';
   const vault = meta?.vault ?? defaultVaultForMethod(method);
-  const receiptNumber =
-    meta?.receiptNumber ?? (tx.type === 'income' && tx.status === 'Paid' ? await nextReceiptNumber(tx.buildingId) : undefined);
   setTxMeta(tx.buildingId, tx.id, {
     paymentMethod: method,
     vault,
@@ -44,29 +47,21 @@ export async function addTransaction(input: TxInput, files: File[] = [], meta?: 
     recurringId: meta?.recurringId,
     recurringMonth: meta?.recurringMonth,
   });
-  appendAuditLog(tx.buildingId, {
-    actorName: actorInfo().name,
-    actorRole: actorInfo().role,
-    action: tx.type === 'income' ? 'تسجيل إيراد / دفعة' : 'تسجيل مصروف',
-    target: tx.unitNumber ? `وحدة ${tx.unitNumber}` : tx.description,
-    details: `${tx.amount} ج.م · ${tx.description}${receiptNumber ? ` · ${receiptNumber}` : ''}`,
-  });
+  log(
+    tx.buildingId,
+    tx.type === 'income' ? 'تسجيل إيراد / دفعة' : 'تسجيل مصروف',
+    targetOf(tx),
+    `${tx.amount} ج.م · ${tx.description}${receiptNumber ? ` · ${receiptNumber}` : ''}`,
+  );
   return { tx, receiptNumber };
 }
 
 export async function updateTransaction(id: string, input: TxInput, files: File[] = [], meta?: TxMetaInput) {
   const ready = await Promise.all(files.map(prepareAttachment));
+  await requireOps(input.buildingId);
   await mutate(() => api.updateTransaction(id, input, ready));
-  if (meta) {
-    setTxMeta(input.buildingId, id, meta);
-  }
-  appendAuditLog(input.buildingId, {
-    actorName: actorInfo().name,
-    actorRole: actorInfo().role,
-    action: 'تعديل معاملة مالية',
-    target: input.unitNumber ? `وحدة ${input.unitNumber}` : input.description,
-    details: `${input.amount} ج.م · ${input.date}`,
-  });
+  if (meta) setTxMeta(input.buildingId, id, meta);
+  log(input.buildingId, 'تعديل معاملة مالية', targetOf(input), `${input.amount} ج.م · ${input.date}`);
   // A change can cancel the second admin's sign-off (the server decides), so read it again.
   if (getBuildingOps(input.buildingId).approvals[id]) {
     if (opsAreRemote) await reloadOps(input.buildingId);
@@ -78,17 +73,10 @@ export async function updateTransaction(id: string, input: TxInput, files: File[
   }
 }
 
-export async function deleteTransaction(id: string, buildingId?: string, summaryText?: string) {
-  await mutate(() => api.deleteTransaction(id));
-  if (buildingId) {
-    appendAuditLog(buildingId, {
-      actorName: actorInfo().name,
-      actorRole: actorInfo().role,
-      action: 'حذف معاملة مالية',
-      target: summaryText || id,
-      details: 'تم الحذف من السجل',
-    });
-  }
+export async function deleteTransaction(t: Transaction) {
+  await mutate(() => api.deleteTransaction(t.id));
+  forgetTx(t.buildingId, t.id);
+  log(t.buildingId, 'حذف معاملة مالية', t.description, 'تم الحذف من السجل');
 }
 
 export const deleteAttachment = (a: Attachment) => mutate(() => api.deleteAttachment(a));
@@ -96,13 +84,7 @@ export const deleteAttachment = (a: Attachment) => mutate(() => api.deleteAttach
 export async function togglePaid(t: Transaction) {
   const next = t.status === 'Paid' ? 'Unpaid' : 'Paid';
   await mutate(() => api.setStatus(t.id, next));
-  appendAuditLog(t.buildingId, {
-    actorName: actorInfo().name,
-    actorRole: actorInfo().role,
-    action: 'تغيير حالة سداد معاملة',
-    target: t.description,
-    details: `${t.amount} ج.م ← ${next === 'Paid' ? 'مدفوع' : 'غير مدفوع'}`,
-  });
+  log(t.buildingId, 'تغيير حالة سداد معاملة', t.description, `${t.amount} ج.م ← ${next === 'Paid' ? 'مدفوع' : 'غير مدفوع'}`);
 }
 
 /** Records a resident's monthly payment as a paid income transaction with sequential receipt & vault metadata. */

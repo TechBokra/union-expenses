@@ -1,3 +1,5 @@
+import { downloadBlob } from '../lib/download';
+
 /** Renders a DOM element (Arabic, RTL) to a multi-page A4 PDF. Loaded on demand to keep the app light. */
 export async function elementToPdf(el: HTMLElement, fileName: string, share = false) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')]);
@@ -25,11 +27,7 @@ export async function elementToPdf(el: HTMLElement, fileName: string, share = fa
       await navigator.share({ files: [file], title: fileName });
       return;
     }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    downloadBlob(blob, fileName);
   } finally {
     document.body.classList.remove('pdf-render');
   }

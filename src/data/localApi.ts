@@ -19,7 +19,7 @@ export const localApi: Api = {
   getBuilding: async (id) => demoData().buildings.find((b) => b.id === id),
   updateBuilding: async (b) => changeDemo((d) => void (d.buildings = d.buildings.map((x) => (x.id === b.id ? b : x)))),
   listCategories: async () => demoData().categories,
-  listTransactions: async (buildingId, f) => applyFilters(demoData().transactions.filter((t) => t.buildingId === buildingId), f),
+  listTransactions: async (buildingId) => applyFilters(demoData().transactions.filter((t) => t.buildingId === buildingId)),
   async addTransaction(input, files = []) {
     validateTx(input, files);
     const tx: Transaction = { ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
@@ -28,6 +28,11 @@ export const localApi: Api = {
       d.attachments.push(...toAtts(tx.id, files));
     });
     return tx;
+  },
+  async addTransactions(inputs) {
+    for (const x of inputs) validateTx(x, []);
+    const createdAt = new Date().toISOString();
+    changeDemo((d) => void d.transactions.push(...inputs.map((x) => ({ ...x, id: crypto.randomUUID(), createdAt }))));
   },
   async updateTransaction(id, input, files = []) {
     validateTx(input, files);
@@ -43,7 +48,11 @@ export const localApi: Api = {
       for (const c of d.compound.charges) if (c.transaction_id === id) c.transaction_id = null;
     }),
   setStatus: async (id, status) => changeDemo((d) => void (d.transactions = d.transactions.map((t) => (t.id === id ? { ...t, status } : t)))),
-  listAttachments: async (transactionId) => demoData().attachments.filter((a) => a.transactionId === transactionId),
+  async listAttachments(buildingId) {
+    const { transactions, attachments } = demoData();
+    const mine = new Set(transactions.filter((t) => t.buildingId === buildingId).map((t) => t.id));
+    return attachments.filter((a) => mine.has(a.transactionId));
+  },
   deleteAttachment: async (a) => changeDemo((d) => void (d.attachments = d.attachments.filter((x) => x.id !== a.id))),
   attachmentUrl: async (a) => (a.blob ? URL.createObjectURL(a.blob) : undefined),
   listAnnouncements: async (buildingId) =>
@@ -56,9 +65,10 @@ export const localApi: Api = {
   saveUnits: async (units) =>
     changeDemo((d) => {
       for (const u of units) {
-        const cur = d.units.find((x) => x.buildingId === u.buildingId && x.unitNumber === u.unitNumber);
-        if (cur) Object.assign(cur, u);
-        else d.units.push({ ...u, id: crypto.randomUUID() });
+        // A new object, never a changed one: a screen compares what it has with the new answer to know whether to redraw.
+        const i = d.units.findIndex((x) => x.buildingId === u.buildingId && x.unitNumber === u.unitNumber);
+        if (i < 0) d.units.push({ ...u, id: crypto.randomUUID() });
+        else d.units[i] = { ...d.units[i], ...u };
       }
     }),
   // The picture itself stands in for its storage path.

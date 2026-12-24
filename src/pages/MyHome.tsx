@@ -5,8 +5,7 @@ import { PaySheet } from '../components/PaySheet';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { SummaryCards } from '../components/SummaryCards';
 import { UnitStatementModal } from '../components/UnitStatementModal';
-import { api, useQuery } from '../data';
-import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
+import { useAnnouncements, useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { useToday } from '../lib/today';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
@@ -53,7 +52,7 @@ export function MyHome() {
   const myRequests = ops.paymentRequests.filter((r) => r.unitNumber === unit);
   const waiting = myRequests.filter((r) => r.status === 'pending').reduce((s, r) => s + r.amount, 0);
   const openRequests = myRequests.filter((r) => r.status !== 'approved'); // approved ones already show as payments
-  const announcements = useQuery(() => api.listAnnouncements(buildingId), [buildingId], []);
+  const announcements = useAnnouncements();
 
   return (
     <section>

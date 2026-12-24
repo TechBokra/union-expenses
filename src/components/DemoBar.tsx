@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { DEMO_ROLE_LABEL, enterDemoAs, useDemoRole, type DemoRole } from '../demo/roles';
 import { useFilters } from '../store/filters';
-import { invalidate } from '../data';
+import { clearQueries } from '../data';
 
 /** On top of every demo page: says the data isn't real, switches the role, and leads out to the real site. */
 export function DemoBar() {
@@ -20,7 +20,7 @@ export function DemoBar() {
             onChange={(e) => {
               enterDemoAs(e.target.value as DemoRole);
               clear();
-              invalidate();
+              clearQueries();
               navigate('/');
             }}
           >

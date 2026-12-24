@@ -1,4 +1,5 @@
 import { normArea } from './city';
+import { check } from '../data/fetchAll';
 import { supabase } from '../data/supabase';
 import type { CategoryKey } from '../types';
 import type { SplitMode } from './split';
@@ -40,7 +41,7 @@ export interface CompoundExpense {
   amount: number;
   split: SplitMode;
 }
-export interface CompoundCharge {
+interface CompoundCharge {
   id: string;
   expense_id: string;
   building_id: string;
@@ -58,25 +59,17 @@ export interface BuildingCharge {
   expense: { description: string; date: string; amount: number };
 }
 
-interface Res<T> {
-  data: T | null;
-  error: { message: string } | null;
-}
-function ok<T>(res: Res<T>): T {
-  if (res.error) throw new Error(res.error.message);
-  return res.data as T;
-}
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const demo = () => import('../demo/compounds');
 const rpc = async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> =>
-  supabase ? ok((await supabase.rpc(fn, args)) as Res<any>) : ((await demo()).callDemo(fn, args) as T);
+  supabase ? (check(await supabase.rpc(fn, args)) as T) : ((await demo()).callDemo(fn, args) as T);
 
 export const listCompounds = async () => (await rpc<Compound[]>('my_compounds')) ?? [];
 export const createCompound = (c: { name: string; area: string; address: string; contact: string }) =>
   rpc<string>('create_compound', { p_name: c.name, p_area: c.area, p_address: c.address, p_contact: c.contact });
 export async function updateCompound(id: string, c: Pick<Compound, 'name' | 'area' | 'address' | 'contact' | 'default_split'>) {
   if (!supabase) return (await demo()).updateCompound(c);
-  ok(
+  check(
     await supabase!
       .from('compounds')
       .update({ name: c.name.trim(), area: c.area.trim(), address: c.address.trim(), contact: c.contact.trim(), default_split: c.default_split })
@@ -85,7 +78,7 @@ export async function updateCompound(id: string, c: Pick<Compound, 'name' | 'are
 }
 export async function deleteCompound(id: string) {
   if (!supabase) return (await demo()).deleteCompound();
-  ok(await supabase!.from('compounds').delete().eq('id', id));
+  check(await supabase!.from('compounds').delete().eq('id', id));
 }
 export const compoundJoinCode = (id: string) => rpc<string>('compound_join_code', { p_compound: id });
 
@@ -110,7 +103,7 @@ export async function createBuilding(b: { name: string; area: string; address: s
 
 export async function listServices(compound: string): Promise<CompoundService[]> {
   if (!supabase) return (await demo()).services();
-  const rows = ok(
+  const rows = check(
     await supabase!
       .from('compound_services')
       .select('id, name, provider, phone, monthly_cost, notes, active')
@@ -122,7 +115,7 @@ export async function listServices(compound: string): Promise<CompoundService[]>
 export async function saveService(compound: string, s: Omit<CompoundService, 'id'> & { id?: string }) {
   if (!supabase) return (await demo()).saveService(s);
   const { id, ...rest } = s;
-  ok(
+  check(
     id
       ? await supabase!.from('compound_services').update(rest).eq('id', id)
       : await supabase!.from('compound_services').insert({ ...rest, compound_id: compound }),
@@ -130,12 +123,12 @@ export async function saveService(compound: string, s: Omit<CompoundService, 'id
 }
 export async function deleteService(id: string) {
   if (!supabase) return (await demo()).deleteService(id);
-  ok(await supabase!.from('compound_services').delete().eq('id', id));
+  check(await supabase!.from('compound_services').delete().eq('id', id));
 }
 
 export async function listExpenses(compound: string): Promise<CompoundExpense[]> {
   if (!supabase) return (await demo()).expenses();
-  const rows = ok(
+  const rows = check(
     await supabase!
       .from('compound_expenses')
       .select('id, service_id, description, date, amount, split')
@@ -164,7 +157,7 @@ export const setChargePaid = (id: string, paid: boolean) => rpc<void>('set_compo
 /** The shares of one building, newest first. */
 export async function buildingCharges(building: string): Promise<BuildingCharge[]> {
   if (!supabase) return (await demo()).buildingCharges(building);
-  const rows = ok(
+  const rows = check(
     await supabase!
       .from('compound_charges')
       .select('id, building_id, amount, paid_at, transaction_id, compound_expenses(description, date, amount)')

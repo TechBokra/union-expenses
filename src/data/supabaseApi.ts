@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Announcement, Attachment, Building, ExpenseCategory, Transaction, Unit } from '../types';
 import { shrinkImage } from '../lib/image';
-import { fetchAll } from './fetchAll';
+import { check, fetchAll } from './fetchAll';
+import { signedUrls } from './signedUrls';
 import { applyFilters, attachmentType, validateTx, type Api, type TxInput } from './api';
 
 const BUCKET = 'attachments';
@@ -54,10 +55,6 @@ const toAtt = (r: any): Attachment => ({
   storagePath: r.storage_path,
 });
 
-function check<T>(res: { data: T | null; error: { message: string } | null }): T {
-  if (res.error) throw new Error(res.error.message);
-  return res.data as T;
-}
 const rows = <T,>(res: { data: T[] | null; error: { message: string } | null }): T[] => check(res) ?? [];
 
 export function makeSupabaseApi(sb: SupabaseClient): Api {
@@ -98,14 +95,9 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
     async listCategories() {
       return rows(await sb.from('expense_categories').select('id, key, name').order('key', { ascending: false })) as ExpenseCategory[];
     },
-    async listTransactions(buildingId, f) {
-      const all = await fetchAll((from, to) => {
-        let q = sb.from('transactions').select('*').eq('building_id', buildingId);
-        if (f?.from) q = q.gte('date', f.from);
-        if (f?.to) q = q.lte('date', f.to);
-        return q.order('id').range(from, to);
-      });
-      return applyFilters(all.map(toTx), f);
+    async listTransactions(buildingId) {
+      const all = await fetchAll((from, to) => sb.from('transactions').select('*').eq('building_id', buildingId).order('id').range(from, to));
+      return applyFilters(all.map(toTx));
     },
     async addTransaction(input, files = []) {
       validateTx(input, files);
@@ -120,6 +112,10 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
       }
       return tx;
     },
+    async addTransactions(inputs) {
+      for (const x of inputs) validateTx(x, []);
+      check(await sb.from('transactions').insert(inputs.map(fromTx)));
+    },
     async updateTransaction(id, input, files = []) {
       validateTx(input, files);
       check(await sb.from('transactions').update(fromTx(input)).eq('id', id));
@@ -133,8 +129,11 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
     async setStatus(id, status) {
       check(await sb.from('transactions').update({ status }).eq('id', id));
     },
-    async listAttachments(transactionId) {
-      return rows(await sb.from('attachments').select('*').eq('transaction_id', transactionId)).map(toAtt);
+    async listAttachments(buildingId) {
+      const all = await fetchAll((from, to) =>
+        sb.from('attachments').select('*, transactions!inner(building_id)').eq('transactions.building_id', buildingId).order('created_at').order('id').range(from, to),
+      );
+      return all.map(toAtt);
     },
     async deleteAttachment(a) {
       if (a.storagePath) await sb.storage.from(BUCKET).remove([a.storagePath]);
@@ -156,8 +155,7 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
       check(await sb.from('announcements').delete().eq('id', id));
     },
     async buildingPhotoUrl(path) {
-      const res = await sb.storage.from(BUCKET).createSignedUrl(path, 3600);
-      return res.data?.signedUrl;
+      return (await signedUrls(sb, [path])).get(path);
     },
     async uploadBuildingPhoto(buildingId, file) {
       const picture = await shrinkImage(file);

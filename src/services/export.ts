@@ -5,6 +5,10 @@ import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, UNIT_OCCUPANCY_LABEL, U
 import { itemInfo, itemOf } from './expenseItems';
 import { UNIT_COLUMNS } from './unitsImport';
 import { getBuildingOps } from './unionOps';
+import { downloadBlob } from '../lib/download';
+
+/** With a mark at the start, so Excel opens Arabic text correctly. */
+const downloadCsv = (csv: string, fileName: string) => downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), fileName);
 
 export function exportCsv(
   rows: Transaction[],
@@ -33,13 +37,7 @@ export function exportCsv(
       };
     }),
   );
-  // BOM so Excel opens Arabic text correctly
-  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  downloadCsv(csv, fileName);
 }
 
 export function exportAuditLogCsv(logs: AuditLogEntry[], fileName = 'سجل-الأحداث.csv') {
@@ -53,12 +51,7 @@ export function exportAuditLogCsv(logs: AuditLogEntry[], fileName = 'سجل-ال
       التفاصيل: l.details,
     })),
   );
-  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  downloadCsv(csv, fileName);
 }
 
 /** PDF via the browser's print dialog ("Save as PDF"): renders Arabic + RTL correctly with no font embedding. */
@@ -85,10 +78,5 @@ export function exportUnitsTemplateCsv(units: ExtendedUnit[], fileName = 'جدو
     })),
     { columns: [...UNIT_COLUMNS] },
   );
-  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  downloadCsv(csv, fileName);
 }
