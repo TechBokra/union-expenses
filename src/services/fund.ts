@@ -4,9 +4,9 @@ import { itemOf } from './expenseItems';
 import { round2 } from './reports';
 
 /** Where a paid transaction's money sits; records saved without a place are cash, as everywhere in the app. */
-export const vaultOf = (txId: string, meta: Record<string, TxMeta>): VaultType => meta[txId]?.vault ?? 'cash_drawer';
+const vaultOf = (txId: string, meta: Record<string, TxMeta>): VaultType => meta[txId]?.vault ?? 'cash_drawer';
 
-export interface PlaceBalance {
+interface PlaceBalance {
   vault: VaultType;
   opening: number;
   inflow: number;
@@ -63,7 +63,7 @@ export function fundPosition(
   return { total, places, unplaced: round2(total - places.reduce((s, p) => s + p.balance, 0)) };
 }
 
-export interface Movement {
+interface Movement {
   id: string;
   date: string;
   title: string;

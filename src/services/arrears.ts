@@ -1,8 +1,9 @@
 import type { ExpenseCategory, SpecialAssessment, Transaction, Unit, UnitOccupancy, UnitType } from '../types';
-import { appStorage, appUrl } from '../demo/mode';
-import { getBuildingOps, opsAreRemote, updateBuildingOps } from './unionOps';
+import { appUrl } from '../demo/mode';
+import { round2 } from './reports';
+import { changeWithLog, getBuildingOps, opsAreRemote, updateBuildingOps } from './unionOps';
 
-export type MonthPayState = 'paid' | 'partial' | 'unpaid' | 'unset';
+type MonthPayState = 'paid' | 'partial' | 'unpaid' | 'unset';
 
 export interface UnitMeta {
   ownerFee: number;
@@ -17,7 +18,7 @@ export interface UnitMeta {
   accessCode?: string;
 }
 
-export interface ArrearsUnitInput extends Omit<Unit, 'id'> {
+interface ArrearsUnitInput extends Omit<Unit, 'id'> {
   ownerFee?: number;
   occupancy?: UnitOccupancy;
   unitType?: UnitType;
@@ -102,7 +103,9 @@ export function inferBillingStartMonth(
   return earliest;
 }
 
-function deterministicUnitCode(buildingId: string, unitNumber: string): string {
+/** The demo's code for a unit that has none saved. On Supabase only the server makes codes. */
+export function unitCodeOf(buildingId: string, unitNumber: string): string {
+  if (opsAreRemote) return '';
   let hash = 0;
   const src = `${buildingId}:${unitNumber}:techbokra`;
   for (let i = 0; i < src.length; i++) {
@@ -150,8 +153,6 @@ export function computeUnitArrears(params: {
       if (amt > 0) specialMap.set(unitNum, (specialMap.get(unitNum) ?? 0) + amt);
     }
   }
-
-  const round2 = (n: number) => Math.round(n * 100) / 100;
 
   const rows: UnitArrearsRow[] = units.map((u) => {
     const monthlyFee = u.monthlyFee;
@@ -229,7 +230,7 @@ export function computeUnitArrears(params: {
       tenantName: u.tenantName,
       ownerPhone: u.ownerPhone,
       tenantPhone: u.tenantPhone,
-      accessCode: u.accessCode || (opsAreRemote ? '' : deterministicUnitCode(u.buildingId, u.unitNumber)),
+      accessCode: u.accessCode || unitCodeOf(u.buildingId, u.unitNumber),
     };
   });
 
@@ -263,99 +264,30 @@ export function computeUnitArrears(params: {
   };
 }
 
-const STORAGE_START_KEY = 'union-billing-start';
-const STORAGE_PHONES_KEY = 'union-unit-phones';
-const STORAGE_META_KEY = 'union-unit-meta';
-
 export function getBillingStartMonth(buildingId: string): string {
-  if (opsAreRemote) {
-    const ym = getBuildingOps(buildingId).billingStart;
-    return isValidMonth(ym) ? ym : '';
-  }
-  try {
-    const map = JSON.parse(appStorage().getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
-    return isValidMonth(map[buildingId]) ? map[buildingId] : '';
-  } catch {
-    return '';
-  }
+  const ym = getBuildingOps(buildingId).billingStart;
+  return isValidMonth(ym) ? ym : '';
 }
 
-export function setBillingStartMonth(buildingId: string, ym: string) {
-  if (opsAreRemote) {
-    updateBuildingOps(buildingId, (cur) => ({ ...cur, billingStart: isValidMonth(ym) ? ym : '' }));
-    return;
-  }
-  try {
-    const map = JSON.parse(appStorage().getItem(STORAGE_START_KEY) || '{}') as Record<string, string>;
-    if (isValidMonth(ym)) map[buildingId] = ym;
-    else delete map[buildingId];
-    appStorage().setItem(STORAGE_START_KEY, JSON.stringify(map));
-  } catch {
-    /* ignore storage errors */
-  }
-}
+export const setBillingStartMonth = (buildingId: string, ym: string) =>
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, billingStart: isValidMonth(ym) ? ym : '' }));
 
-export function getUnitMetaMap(buildingId: string): Record<string, UnitMeta> {
-  if (opsAreRemote) return getBuildingOps(buildingId).unitMeta;
-  try {
-    const all = JSON.parse(appStorage().getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
-    return all[buildingId] ?? {};
-  } catch {
-    return {};
-  }
-}
+export const getUnitMetaMap = (buildingId: string): Record<string, UnitMeta> => getBuildingOps(buildingId).unitMeta;
+export const getUnitPhones = (buildingId: string): Record<string, string> => getBuildingOps(buildingId).unitPhones;
 
-export function saveUnitMetaMap(buildingId: string, meta: Record<string, UnitMeta>) {
-  if (opsAreRemote) {
-    // Access codes are created by the server; keep the ones we already have.
-    updateBuildingOps(buildingId, (cur) => ({
-      ...cur,
-      unitMeta: Object.fromEntries(
-        Object.entries(meta).map(([unit, m]) => [unit, { ...m, accessCode: cur.unitMeta[unit]?.accessCode }]),
-      ),
-    }));
-    return;
-  }
-  try {
-    const all = JSON.parse(appStorage().getItem(STORAGE_META_KEY) || '{}') as Record<string, Record<string, UnitMeta>>;
-    all[buildingId] = meta;
-    appStorage().setItem(STORAGE_META_KEY, JSON.stringify(all));
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
-export function getUnitPhones(buildingId: string): Record<string, string> {
-  if (opsAreRemote) return getBuildingOps(buildingId).unitPhones;
-  try {
-    const all = JSON.parse(appStorage().getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
-    return all[buildingId] ?? {};
-  } catch {
-    return {};
-  }
-}
-
-export function setUnitPhone(buildingId: string, unitNumber: string, phone: string) {
-  if (opsAreRemote) {
-    updateBuildingOps(buildingId, (cur) => {
-      const unitPhones = { ...cur.unitPhones };
-      if (phone.trim()) unitPhones[unitNumber] = phone.trim();
-      else delete unitPhones[unitNumber];
-      return { ...cur, unitPhones };
-    });
-    return;
-  }
-  try {
-    const all = JSON.parse(appStorage().getItem(STORAGE_PHONES_KEY) || '{}') as Record<string, Record<string, string>>;
-    const current = { ...(all[buildingId] ?? {}) };
-    const clean = phone.trim();
-    if (clean) current[unitNumber] = clean;
-    else delete current[unitNumber];
-    all[buildingId] = current;
-    appStorage().setItem(STORAGE_PHONES_KEY, JSON.stringify(all));
-  } catch {
-    /* ignore storage errors */
-  }
+/** Saves the details and main phone of every unit in one step, with one line in the log. */
+export function saveUnitDetails(
+  buildingId: string,
+  meta: Record<string, UnitMeta>,
+  phones: Record<string, string>,
+  line: Parameters<typeof changeWithLog>[1],
+) {
+  changeWithLog(buildingId, line, (cur) => ({
+    ...cur,
+    // Access codes are never changed from here.
+    unitMeta: Object.fromEntries(Object.entries(meta).map(([unit, m]) => [unit, { ...m, accessCode: cur.unitMeta[unit]?.accessCode ?? m.accessCode }])),
+    unitPhones: Object.fromEntries(Object.entries(phones).flatMap(([unit, p]) => (p.trim() ? [[unit, p.trim()]] : []))),
+  }));
 }
 
 function normalizeWhatsAppPhone(raw?: string): string {
@@ -371,20 +303,19 @@ export function unitPublicUrl(buildingId: string, unitNumber: string, accessCode
   return appUrl(`/unit/${encodeURIComponent(buildingId)}/${encodeURIComponent(unitNumber)}/${encodeURIComponent(accessCode)}`);
 }
 
-export function buildWhatsAppReminderUrl(opts: {
-  buildingName: string;
-  unitNumber: string;
-  month: string;
-  monthlyFee: number;
-  ownerFee?: number;
-  paidThisMonth: number;
-  residencyArrears: number;
-  ownerArrears: number;
-  cumulativeArrears: number;
-  overdueMonths: number;
-  phone?: string;
-  paymentLink?: string;
-}): string {
+type ReminderFigures = Pick<UnitArrearsRow, 'unitNumber' | 'paidThisMonth' | 'residencyArrears' | 'ownerArrears' | 'cumulativeArrears' | 'overdueMonths'>;
+
+/** The reminder for a unit's row, with the link to its statement. `phone` goes before the numbers in the row. */
+export const unitReminderUrl = (row: UnitArrearsRow, building: { id: string; name: string } | undefined, month: string, phone?: string) =>
+  buildWhatsAppReminderUrl({
+    ...row,
+    buildingName: building?.name ?? 'العمارة',
+    month,
+    phone: phone || row.tenantPhone || row.ownerPhone,
+    paymentLink: building ? unitPublicUrl(building.id, row.unitNumber, row.accessCode) : '',
+  });
+
+function buildWhatsAppReminderUrl(opts: ReminderFigures & { buildingName: string; month: string; phone?: string; paymentLink?: string }): string {
   const fmt = (n: number) => `${n.toLocaleString('ar-EG')} ج.م`;
   const lines = [
     `تحية طيبة،`,

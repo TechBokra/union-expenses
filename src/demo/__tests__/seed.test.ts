@@ -10,7 +10,7 @@ import { buildDemo } from '../seed';
 
 // The demo is dated from the visitor's day, so it has to hold on the first and last days of a month and a year too.
 describe.each(['2026-12-23', '2027-01-01', '2027-02-28', '2027-05-04', '2027-10-31', '2028-02-29', '2027-12-31'])('demo data on %s', (today) => {
-  const { data, ops, unitMeta } = buildDemo(today);
+  const { data, ops } = buildDemo(today);
   const month = today.slice(0, 7);
   const year = Number(today.slice(0, 4));
 
@@ -27,7 +27,7 @@ describe.each(['2026-12-23', '2027-01-01', '2027-02-28', '2027-05-04', '2027-10-
   describe.each([DEMO_A, DEMO_B])('%s', (id) => {
     const rows = data.transactions.filter((t) => t.buildingId === id);
     const o = ops[id];
-    const units = data.units.filter((u) => u.buildingId === id).map((u) => ({ ...u, ...unitMeta[id][u.unitNumber] }));
+    const units = data.units.filter((u) => u.buildingId === id).map((u) => ({ ...u, ...o.unitMeta[u.unitNumber] }));
     const position = fundPosition(rows, o.txMeta, o.financeConfig, o.vaultTransfers);
 
     it('shows the same balance on every screen', () => {

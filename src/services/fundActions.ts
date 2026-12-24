@@ -7,24 +7,15 @@ import { VAULT_LABEL, type Budget, type CashCount, type PaymentMethod, type Recu
 import { itemInfo } from './expenseItems';
 import { money } from './export';
 import { addTransaction, togglePaid } from './transactions';
-import { appendAuditLog, getBuildingOps, opsAreRemote, opsSaved, reloadOps, setTxMeta, updateBuildingOps, type BuildingOpsData } from './unionOps';
+import { appendAuditLog, changeWithLog, getBuildingOps, opsAreRemote, opsSaved, reloadOps, requireOps, setTxMeta, updateBuildingOps, type BuildingOpsData } from './unionOps';
 
 const actor = () => useSession.getState().name || 'مدير الاتحاد';
 const NOT_SAVED = 'التعديل ما اتحفظش. حاول تاني.';
 
 /** Applies a change together with its line in the audit log, and waits until it is really saved. */
 async function change(buildingId: string, action: string, target: string, details: string, update: (cur: BuildingOpsData) => BuildingOpsData) {
-  updateBuildingOps(buildingId, (cur) => {
-    const next = update(cur);
-    const now = new Date().toISOString();
-    return {
-      ...next,
-      auditLogs: [
-        { id: crypto.randomUUID(), buildingId, actorName: actor(), actorRole: 'مدير الاتحاد', action, target, details, createdAt: now },
-        ...next.auditLogs,
-      ].slice(0, 500),
-    };
-  });
+  await requireOps(buildingId);
+  changeWithLog(buildingId, { actorName: actor(), actorRole: 'مدير الاتحاد', action, target, details }, update);
   if (!(await opsSaved(buildingId))) throw new Error(NOT_SAVED);
 }
 
@@ -148,6 +139,7 @@ export async function recordRecurring(
 
 /** Marks a bill as paid from the place the money really left. */
 export async function payBill(t: Transaction, method: PaymentMethod, vault: VaultType) {
+  await requireOps(t.buildingId);
   setTxMeta(t.buildingId, t.id, { paymentMethod: method, vault });
   if (!(await opsSaved(t.buildingId))) throw new Error(NOT_SAVED);
   await togglePaid(t);

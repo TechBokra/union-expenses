@@ -13,6 +13,7 @@ import type { BuildingOpsData } from '../../services/unionOps';
 import { useCanInspectAll, useIsAdmin } from '../../store/session';
 import { VAULT_LABEL, type ExpenseCategory, type Transaction, type VaultType } from '../../types';
 import { CountSheet, TransferSheet } from './sheets';
+import { errorText } from '../../lib/errors';
 
 const PAGE = 20;
 
@@ -49,7 +50,7 @@ export function Overview({
     try {
       await deleteTransfer(buildingId, id);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'حدث خطأ');
+      setErr(errorText(e));
     }
   }
 

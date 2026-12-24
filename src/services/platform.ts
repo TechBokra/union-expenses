@@ -60,7 +60,7 @@ export interface PlaceForm {
   adminEmail: string;
 }
 
-export type AccountState = 'active' | 'suspended';
+type AccountState = 'active' | 'suspended';
 export interface UserPlace {
   id: string;
   name: string;
@@ -94,7 +94,7 @@ export interface SiteRequest {
   created_at: string;
   answered_at: string | null;
 }
-export interface Move {
+interface Move {
   /** Building being left, or null to only add the new one. */
   from: string | null;
   /** One unit of it, or null for all of them. */
@@ -146,7 +146,7 @@ export const deletePlace = (p: Place) => rpc<void>('site_delete_place', { p_kind
 export const sitePlaces = async () => (await rpc<Place[]>('site_places')) ?? [];
 export const setStaffHidden = (p: Place, hidden: boolean) => rpc<void>('set_staff_hidden', { p_kind: p.kind, p_id: p.id, p_hidden: hidden });
 
-export interface AreaRow {
+interface AreaRow {
   name: string;
   buildings: number;
   units: number;

@@ -3,7 +3,7 @@ import { ALL_ITEMS, itemOf } from './expenseItems';
 import { dueMonths, spendingByItem } from './fund';
 import { round2 } from './reports';
 
-export type LineState = 'ok' | 'near' | 'over' | 'unplanned';
+type LineState = 'ok' | 'near' | 'over' | 'unplanned';
 
 export interface BudgetLine {
   item: string;
@@ -18,7 +18,7 @@ export interface BudgetLine {
   state: LineState;
 }
 
-export interface BudgetReport {
+interface BudgetReport {
   lines: BudgetLine[];
   planned: number;
   paid: number;

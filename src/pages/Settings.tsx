@@ -12,6 +12,7 @@ import {
   useBuildingOps,
 } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
+import { localDate } from '../lib/today';
 import {
   BOARD_TITLE_LABEL,
   OCCUPANT_LABEL,
@@ -20,6 +21,7 @@ import {
   type OccupantType,
   type Role,
 } from '../types';
+import { errorText } from '../lib/errors';
 
 interface Member {
   user_id: string;
@@ -259,7 +261,9 @@ function Invites() {
   }
   async function remove(code: string) {
     if (!confirm('إلغاء هذا الكود؟')) return;
-    await supabase!.from('invites').delete().eq('code', code);
+    setMsg('');
+    const { error } = await supabase!.from('invites').delete().eq('code', code);
+    if (error) setMsg(`الكود لسه شغال، ما اتلغاش: ${error.message}`);
     setV(v + 1);
   }
 
@@ -386,13 +390,13 @@ function BoardStructure() {
           title: form.title,
           unitNumber: form.unitNumber.trim() || undefined,
           phone: form.phone.trim() || undefined,
-          sinceDate: new Date().toISOString().slice(0, 10),
+          sinceDate: localDate(),
         },
         { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
       );
       setForm({ name: '', title: 'board_member', unitNumber: '', phone: '' });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'تعذّر الإضافة');
+      setErr(errorText(e, 'تعذّر الإضافة'));
     }
   }
 
@@ -465,7 +469,7 @@ function BoardStructure() {
                           try {
                             updateBoardMemberTitle(buildingId, m.id, e.target.value as BoardTitle);
                           } catch (ex) {
-                            setErr(ex instanceof Error ? ex.message : 'تعذّر التعديل');
+                            setErr(errorText(ex, 'تعذّر التعديل'));
                           }
                         }}
                       >

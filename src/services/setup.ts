@@ -1,4 +1,4 @@
-export interface SetupState {
+interface SetupState {
   hasPhoto: boolean;
   unitsWithArea: number;
   unitsWithFee: number;

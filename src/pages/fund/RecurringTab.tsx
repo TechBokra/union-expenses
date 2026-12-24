@@ -10,6 +10,7 @@ import type { BuildingOpsData } from '../../services/unionOps';
 import { useIsAdmin } from '../../store/session';
 import type { RecurringExpense } from '../../types';
 import { everyLabel, RecordRecurringSheet, RecurringSheet } from './sheets';
+import { errorText } from '../../lib/errors';
 
 export function RecurringTab({ buildingId, ops }: { buildingId: string; ops: BuildingOpsData }) {
   const isAdmin = useIsAdmin();
@@ -25,7 +26,7 @@ export function RecurringTab({ buildingId, ops }: { buildingId: string; ops: Bui
     try {
       await deleteRecurring(buildingId, r);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'حدث خطأ');
+      setErr(errorText(e));
     }
   }
 

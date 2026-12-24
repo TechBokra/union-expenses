@@ -12,18 +12,17 @@ import { api } from '../data';
 import { appUrl } from '../demo/mode';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import {
-  buildWhatsAppReminderUrl,
   computeUnitArrears,
   getBillingStartMonth,
   getUnitPhones,
-  unitPublicUrl,
+  unitReminderUrl,
   type UnitArrearsRow,
 } from '../services/arrears';
 import { exportAuditLogCsv, exportCsv, exportPdf, money } from '../services/export';
 import { elementToPdf } from '../services/pdf';
 import { fundPosition } from '../services/fund';
 import { byMonthAndCategory, round2, summarize, summarizeAnnual, summarizePeriod } from '../services/reports';
-import { useBuildingOps } from '../services/unionOps';
+import { useAuditLogs, useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useIsAdmin, useSession } from '../store/session';
 import { UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, type Transaction } from '../types';
@@ -48,6 +47,8 @@ export function Reports() {
   const [auditQuery, setAuditQuery] = useState('');
   const [statementRow, setStatementRow] = useState<UnitArrearsRow | null>(null);
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+
+  const logs = useAuditLogs(buildingId, tab === 'audit');
 
   const months = byMonthAndCategory(rows);
   const s = summarize(rows);
@@ -106,7 +107,7 @@ export function Reports() {
   ].join('\n');
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
 
-  const filteredLogs = ops.auditLogs.filter((l) => {
+  const filteredLogs = logs.filter((l) => {
     const q = auditQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -162,7 +163,7 @@ export function Reports() {
           الخزائن وأوعية المال
         </button>
         <button type="button" className={tab === 'audit' ? 'active' : ''} onClick={() => setTab('audit')}>
-          سجل الأحداث ({ops.auditLogs.length})
+          سجل الأحداث{logs.length > 0 && ` (${logs.length})`}
         </button>
       </div>
 
@@ -379,21 +380,7 @@ export function Reports() {
                 <tbody>
                   {arrears.rows.map((r) => {
                     const openingSum = r.residencyOpeningArrears + r.ownerOpeningArrears;
-                    const payLink = building ? unitPublicUrl(building.id, r.unitNumber, r.accessCode) : '';
-                    const waUrl = buildWhatsAppReminderUrl({
-                      buildingName: building?.name ?? 'العمارة',
-                      unitNumber: r.unitNumber,
-                      month: targetMonth,
-                      monthlyFee: r.monthlyFee,
-                      ownerFee: r.ownerFee,
-                      paidThisMonth: r.paidThisMonth,
-                      residencyArrears: r.residencyArrears,
-                      ownerArrears: r.ownerArrears,
-                      cumulativeArrears: r.cumulativeArrears,
-                      overdueMonths: r.overdueMonths,
-                      phone: phones[r.unitNumber] || r.tenantPhone || r.ownerPhone,
-                      paymentLink: payLink,
-                    });
+                    const waUrl = unitReminderUrl(r, building, targetMonth, phones[r.unitNumber]);
                     return (
                       <tr key={r.unitNumber}>
                         <td className="num">وحدة {r.unitNumber}</td>

@@ -1,7 +1,7 @@
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
-/** Arabic-Indic digits to ASCII, thousands separators removed. */
-export const normDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[٬,]/g, '');
+/** Arabic-Indic digits and decimal mark to ASCII, thousands separators removed. */
+export const normDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[٬,]/g, '').replace(/٫/g, '.');
 
 /** The value of the first column whose header starts with one of the keys (case-insensitive). */
 export const pick = (row: Record<string, string>, ...keys: string[]) => {
@@ -10,7 +10,7 @@ export const pick = (row: Record<string, string>, ...keys: string[]) => {
 };
 
 /** Excel cells come typed: dates as Date, amounts as numbers. */
-export function cellText(v: unknown): string {
+function cellText(v: unknown): string {
   if (v == null) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v);
