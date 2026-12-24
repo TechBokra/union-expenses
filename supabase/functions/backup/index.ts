@@ -51,7 +51,7 @@ async function token(params: Record<string, string>) {
 async function dropboxError(what: string, res: Response): Promise<Error> {
   const text = (await res.text()).slice(0, 300);
   if (text.includes('insufficient_space')) return new Told('مساحة Dropbox خلصت. فضّي مساحة والنسخة هتتعاد لوحدها.');
-  if (text.includes('missing_scope')) return new Told('تطبيق Dropbox ناقصه صلاحية. علّم على files.content.write و files.content.read في Permissions ودوس Submit، وبعدها اربط من جديد.');
+  if (text.includes('missing_scope')) return new Told('تطبيق Dropbox ناقصه صلاحية. علّم على files.content.write و files.content.read في Permissions ودوس Save changes، وبعدها اربط من جديد.');
   return new Error(`Dropbox ${what}: ${res.status} ${text}`);
 }
 
@@ -144,7 +144,7 @@ async function connect(b: Record<string, string>) {
   if (!t.refresh_token) throw new Error('Dropbox gave no refresh token');
   const scopes = (t.scope ?? '').split(' ');
   if (!scopes.includes('files.content.write') || !scopes.includes('files.content.read'))
-    throw new Told('التطبيق ناقصه صلاحية. افتح تبويب Permissions، علّم على files.content.write و files.content.read ودوس Submit، وبعدها هات كود جديد.');
+    throw new Told('التطبيق ناقصه صلاحية. افتح تبويب Permissions، علّم على files.content.write و files.content.read ودوس Save changes، وبعدها هات كود جديد.');
   await rpc('backup_connect', { p_app_key: b.app_key, p_refresh_token: t.refresh_token });
 }
 
