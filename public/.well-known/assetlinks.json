@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.techbokra.ettehad",
+      "sha256_cert_fingerprints": [
+        "5E:7D:1C:AA:1F:02:4A:5B:10:3C:47:6D:E9:01:52:7C:E2:BB:4B:13:6F:3E:61:AB:C0:8D:96:0C:D3:6F:F5:F9"
+      ]
+    }
+  }
+]
