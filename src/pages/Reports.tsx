@@ -458,7 +458,8 @@ export function Reports() {
                           {l.actorName} <span className="muted small">({l.actorRole})</span>
                         </td>
                         <td>
-                          <strong>{l.action}</strong>
+                          <strong>{l.action}</strong>{' '}
+                          {l.byServer && <span className="tag muted" title="السيرفر سجّلها بنفسه، فمحدش يقدر يمنعها أو يغيّرها">تلقائي</span>}
                         </td>
                         <td>{l.target}</td>
                         <td className="small muted">{l.details}</td>
