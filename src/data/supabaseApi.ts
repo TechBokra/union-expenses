@@ -18,7 +18,7 @@ const toTx = (r: any): Transaction => ({
   amount: Number(r.amount),
   status: r.status,
   unitNumber: r.unit_number ?? undefined,
-  contractorId: r.contractor_id ?? undefined,
+  providerId: r.provider_id ?? undefined,
   createdBy: r.created_by ?? '',
   createdAt: r.created_at,
 });
@@ -31,7 +31,7 @@ const fromTx = (t: TxInput) => ({
   amount: t.amount,
   status: t.status,
   unit_number: t.unitNumber ?? null,
-  contractor_id: t.contractorId || null,
+  provider_id: (t.type === 'expense' && t.providerId) || null,
 });
 const toBuilding = (r: any): Building => ({
   id: r.id,

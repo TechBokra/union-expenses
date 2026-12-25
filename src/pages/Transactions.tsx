@@ -4,7 +4,6 @@ import { FilterBar } from '../components/FilterBar';
 import { ImportCsv } from '../components/ImportCsv';
 import { TxForm } from '../components/TxForm';
 import { TxTable } from '../components/TxTable';
-import { isDemo } from '../demo/mode';
 import { num } from '../lib/dates';
 import { useTransactions } from '../hooks';
 import { useFilters } from '../store/filters';
@@ -12,12 +11,8 @@ import { useSession } from '../store/session';
 
 export function Transactions() {
   const filters = useFilters((s) => s.filters);
-  const { role, userId } = useSession();
-  const rawRows = useTransactions(filters);
-  const rows =
-    role === 'Contractor' && isDemo // the server leaves these out by itself
-      ? rawRows.filter((t) => t.contractorId === userId)
-      : rawRows;
+  const role = useSession((s) => s.role);
+  const rows = useTransactions(filters);
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   const [importing, setImporting] = useState(false);
 
@@ -25,7 +20,7 @@ export function Transactions() {
     <section>
       <header className="page-head">
         <div>
-          <h1>{role === 'Contractor' ? 'أعمالي المكلف بها' : role === 'Resident' ? 'مصروفات العمارة' : 'المعاملات'}</h1>
+          <h1>{role === 'Resident' ? 'مصروفات العمارة' : 'المعاملات'}</h1>
           <p className="page-head-sub num">{num(rows.length)} معاملة</p>
         </div>
         <AdminOnly>

@@ -107,25 +107,6 @@ export function useMonthlyFees(units: ExtendedUnit[]): number | null {
   return ask ? total : sumFees(units);
 }
 
-/** Contractors of the active building. */
-export function useContractors() {
-  const buildingId = useSession((s) => s.buildingId);
-  return useSharedQuery(
-    ['contractors', buildingId],
-    async () => {
-      if (!supabase) return demo().then((d) => d.contractors());
-      const { data } = await supabase
-        .from('memberships')
-        .select('user_id, profiles(name)')
-        .eq('building_id', buildingId)
-        .eq('role', 'Contractor');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data ?? []).map((m: any) => ({ id: m.user_id as string, name: (m.profiles?.name as string) || 'مقاول' }));
-    },
-    [] as { id: string; name: string }[],
-  );
-}
-
 export function useTransactions(filters?: Filters) {
   const buildingId = useSession((s) => s.buildingId);
   const all = useSharedQuery(['transactions', buildingId], () => api.listTransactions(buildingId), [] as Transaction[]);

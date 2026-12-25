@@ -142,7 +142,7 @@ const ADMIN_LINKS: NavItem[] = [
   { to: '/', label: 'الرئيسية', enLabel: 'Home', icon: 'home', end: true },
   { to: '/payments', label: 'التحصيل', enLabel: 'Collection', icon: 'pay' },
   { to: '/transactions', label: 'المعاملات', enLabel: 'Transactions', icon: 'tx' },
-  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
   { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
   { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
   { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
@@ -155,7 +155,7 @@ const ADMIN_LINKS: NavItem[] = [
 const MEMBER_LINKS: NavItem[] = [
   { to: '/', label: 'وحدتي', enLabel: 'My Unit', icon: 'home', end: true },
   { to: '/transactions', label: 'المصروفات', enLabel: 'Expenses', icon: 'tx' },
-  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
   { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
   { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
   { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
@@ -164,8 +164,8 @@ const MEMBER_LINKS: NavItem[] = [
   COMPOUND_LINK,
 ];
 const CONTRACTOR_LINKS: NavItem[] = [
-  { to: '/', label: 'أعمالي', enLabel: 'My Jobs', icon: 'work', end: true },
-  { to: '/maintenance', label: 'بلاغات الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/', label: 'شغلي', enLabel: 'My Jobs', icon: 'work', end: true },
+  { to: '/dues', label: 'حسابي', enLabel: 'My Money', icon: 'pay' },
   { to: '/notifications', label: 'الإشعارات', enLabel: 'Alerts', icon: 'bell' },
 ];
 
@@ -242,14 +242,14 @@ export function Layout(): ReactNode {
         : isAuditor
           ? 'Financial Auditor (Read-only)'
           : role === 'Contractor'
-            ? 'Contractor Portal'
+            ? 'Service Provider'
             : 'Resident & Owner Portal'
       : role === 'UnionAdmin'
         ? 'إدارة الاتحاد'
         : isAuditor
           ? 'مراجع حسابات (للاطلاع)'
           : role === 'Contractor'
-            ? 'بوابة المقاول'
+            ? 'مقدم خدمة'
             : 'بوابة الساكن والمالك';
 
   const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);

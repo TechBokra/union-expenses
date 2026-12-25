@@ -65,7 +65,7 @@ export function Dashboard() {
   const unpaidBills = all.filter((t) => t.type === 'expense' && t.status === 'Unpaid');
   const todo = [
     pendingReqs > 0 && { to: '/payments', count: pendingReqs, text: 'تحويل من السكان مستني موافقتك' },
-    openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'بلاغ صيانة مفتوح' },
+    openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'شغل أو بلاغ مفتوح' },
     unpaidBills.length > 0 && {
       to: '/fund?t=debts',
       count: unpaidBills.length,

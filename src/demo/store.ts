@@ -4,7 +4,7 @@ import { updateBuildingOps } from '../services/unionOps';
 import { appStorage } from './mode';
 import { buildDemo, type DemoData } from './seed';
 
-const KEY = 'demo-data-v4';
+const KEY = 'demo-data-v5';
 let data: DemoData | null = null;
 
 function read(): DemoData | null {
@@ -19,7 +19,8 @@ function persist() {
   try {
     // Uploaded files stay in memory only: they can be too big for the tab's storage, and their links end with the page.
     const buildings = data?.buildings.map((b) => (b.photoPath?.startsWith('blob:') ? { ...b, photoPath: buildingPhoto } : b));
-    appStorage().setItem(KEY, JSON.stringify({ ...data, buildings, attachments: [] }));
+    const jobUpdates = data?.jobUpdates.map((u) => (u.photoUrl?.startsWith('blob:') ? { ...u, photoUrl: undefined } : u));
+    appStorage().setItem(KEY, JSON.stringify({ ...data, buildings, jobUpdates, attachments: [] }));
   } catch {
     /* storage full or blocked: the demo still works until the page is reloaded */
   }
@@ -51,11 +52,11 @@ export function changeDemo<T>(change: (d: DemoData) => T): T {
   return result;
 }
 
-export function addDemoNotifications(rows: { buildingId: string; unitNumber?: string; title: string; body: string }[]) {
+export function addDemoNotifications(rows: { buildingId: string; unitNumber?: string; providerId?: string; title: string; body: string }[]) {
   const created_at = new Date().toISOString();
   changeDemo((d) => {
     d.notifications.unshift(
-      ...rows.map((r) => ({ id: crypto.randomUUID(), building_id: r.buildingId, unit_number: r.unitNumber || null, title: r.title, body: r.body, created_at })),
+      ...rows.map((r) => ({ id: crypto.randomUUID(), building_id: r.buildingId, unit_number: r.unitNumber || null, provider_id: r.providerId, title: r.title, body: r.body, created_at })),
     );
   });
 }

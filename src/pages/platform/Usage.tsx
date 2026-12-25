@@ -29,7 +29,7 @@ export function UsageTab() {
     [OCCUPANT_LABEL.resident, u.occupants.resident ?? 0],
     [OCCUPANT_LABEL.tenant, u.occupants.tenant ?? 0],
     ['ليهم وحدة من غير تحديد صفتهم', u.occupants.unknown ?? 0],
-    ['مقاولين', u.contractors],
+    ['مقدمي خدمة', u.contractors],
     ['حسابات لسه من غير عمارة أو كمبوند', u.no_building],
     ['حسابات موقوفة', u.suspended],
     ['حسابات ملغية', u.cancelled],

@@ -1230,3 +1230,36 @@ label.check input { width: 20px; height: 20px; min-height: 0; flex-shrink: 0; }
   .quick.vote-quick button { grid-column: auto; min-height: 72px; align-items: flex-start; text-align: start; }
   .quick.vote-quick button:not(.primary) span { display: block; }
 }
+
+/* ---------- Required jobs and service providers ---------- */
+.page-tabs { margin-bottom: 1rem; max-width: 420px; }
+.job-group { justify-content: flex-start; gap: 0.6rem; }
+.job-group.urgent h3 { color: var(--bad); }
+.job-group.normal h3 { color: var(--warn); }
+.job-none { margin: 0; }
+.rows li > .job-row { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 44px; padding: 0.85rem 0; border: 0; border-radius: 0; background: none; text-align: start; white-space: normal; font-weight: 400; color: var(--ink); }
+.rows li:has(> .job-row) { padding: 0; }
+.job-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.job-row:hover strong { color: var(--accent); }
+.job-row .tag { flex-shrink: 0; }
+.job-more { margin-top: 1.25rem; }
+.rows.flat { border: 0; padding: 0; border-radius: 0; }
+.job-facts dd { white-space: normal; text-align: end; }
+.job-facts dt { flex-shrink: 0; color: var(--muted); }
+.job-updates { list-style: none; margin: 0; padding: 0; border-inline-start: 3px solid var(--line); }
+.job-updates li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4rem 0.9rem; }
+.job-updates li > div { min-width: 0; }
+.job-updates small { display: block; color: var(--muted); }
+.job-updates p { margin: 0.1rem 0; white-space: pre-line; overflow-wrap: anywhere; }
+.provider-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; margin-top: 1rem; }
+.provider-list .panel { display: flex; flex-direction: column; gap: 0.5rem; }
+.provider-list .panel p { margin: 0; }
+.provider-list .actions { margin-top: auto; }
+label.check { min-height: 44px; }
+.provider { max-width: 720px; }
+.provider-job { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
+.provider-job h3 { font-size: 1.15rem; }
+.provider-job p { margin: 0; }
+.provider-buildings { margin-bottom: 1rem; }
+.provider-buildings button { min-height: 44px; }
+.provider-sums { grid-template-columns: repeat(2, minmax(0, 1fr)); }

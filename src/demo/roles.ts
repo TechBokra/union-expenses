@@ -7,17 +7,20 @@ export const DEMO_NAME_A = 'عمارة الياسمين (تجريبي)';
 export const DEMO_NAME_B = 'عمارة النرجس (تجريبي)';
 export const DEMO_ADMIN = 'demo-admin';
 export const DEMO_ADMIN_2 = 'demo-admin-2';
+/** The lift company, which serves both buildings, and the cleaner of the first one. */
 export const DEMO_CONTRACTOR = 'demo-contractor';
+export const DEMO_CLEANER = 'demo-cleaner';
 /** The demo resident's units. */
 export const RESIDENT_UNIT_A = '7';
 export const RESIDENT_UNIT_B = '3';
 
-export type DemoRole = 'admin' | 'resident' | 'auditor' | 'contractor';
+export type DemoRole = 'admin' | 'resident' | 'auditor' | 'contractor' | 'cleaner';
 export const DEMO_ROLE_LABEL: Record<DemoRole, string> = {
   admin: 'مدير',
   resident: 'ساكن',
   auditor: 'مراجع حسابات',
-  contractor: 'مقاول',
+  contractor: 'شركة صيانة',
+  cleaner: 'فرد النضافة',
 };
 
 const a: BuildingRef = { id: DEMO_A, name: DEMO_NAME_A, role: 'Resident' };
@@ -44,7 +47,15 @@ const PROFILE: Record<DemoRole, { userId: string; name: string; buildings: Build
     name: 'هالة منير',
     buildings: [{ ...a, isAuditor: true, unitNumber: '9', occupantType: 'owner', units: [{ unitNumber: '9', occupantType: 'owner' }] }],
   },
-  contractor: { userId: DEMO_CONTRACTOR, name: 'شركة صيانة المصاعد', buildings: [{ ...a, role: 'Contractor' }] },
+  contractor: {
+    userId: DEMO_CONTRACTOR,
+    name: 'شركة صيانة المصاعد',
+    buildings: [
+      { ...a, role: 'Contractor' },
+      { ...b, role: 'Contractor' },
+    ],
+  },
+  cleaner: { userId: DEMO_CLEANER, name: 'عامل النظافة', buildings: [{ ...a, role: 'Contractor' }] },
 };
 
 export function enterDemoAs(role: DemoRole) {

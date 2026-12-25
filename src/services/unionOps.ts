@@ -32,6 +32,7 @@ import type {
   VaultTransfer,
   VaultType,
 } from '../types';
+import { MAINT_STATUS_LABEL } from '../types';
 
 type AppLang = 'ar' | 'en';
 
@@ -294,7 +295,7 @@ export function resetRemoteOps() {
 type Row = Record<string, unknown>;
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const camel = (k: string) => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate', 'decidedOn']);
+const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate', 'decidedOn', 'dueDate', 'endedOn']);
 
 /**
  * App object -> table row (camelCase -> snake_case; drops undefined and empty dates).
@@ -347,7 +348,7 @@ const LIST_TABLES: { key: ListKey; table: string; omit?: string[] }[] = [
   { key: 'paymentRequests', table: 'payment_requests', omit: ['proofDataUrl'] },
   { key: 'specialAssessments', table: 'special_assessments' },
   { key: 'maintenanceTickets', table: 'maintenance_tickets', omit: ['photoDataUrl'] },
-  { key: 'serviceContacts', table: 'service_contacts' },
+  { key: 'serviceContacts', table: 'service_contacts', omit: ['userId'] },
   { key: 'boardMembers', table: 'board_members' },
   { key: 'meetingDecisions', table: 'meeting_decisions', omit: ['votes'] },
   { key: 'announcementComments', table: 'announcement_comments' },
@@ -638,7 +639,12 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
     for (const item of after) {
       const old = before.get(item.id);
       if (!old) inserts.push({ ...strip(item), building_id: buildingId });
-      else if (changed(strip(old), strip(item))) check(await sb.from(t.table).update(strip(item, old)).eq('id', item.id));
+      else {
+        // Only what changed: the rest may have been changed by someone else since it was read.
+        const was = strip(old);
+        const now = Object.entries(strip(item, old)).filter(([k, v]) => changed(v, was[k]));
+        if (now.length) check(await sb.from(t.table).update(Object.fromEntries(now)).eq('id', item.id));
+      }
     }
     // Pictures go to Storage; the row keeps only the file path.
     if (t.key === 'paymentRequests' || t.key === 'maintenanceTickets') {
@@ -734,6 +740,7 @@ const SERVER_LOGS = new Set([
   'فتح بلاغ صيانة جديد',
   'تحديث بلاغ صيانة',
   'حذف نقل فلوس',
+  'إضافة جهة خدمة لدليل العمارة',
 ]);
 const loggedByServer = (line: LogLine) => opsAreRemote && SERVER_LOGS.has(line.action);
 
@@ -1028,13 +1035,17 @@ export function updateMaintenanceTicket(buildingId: string, id: string, patch: P
       ...by(actor),
       action: 'تحديث بلاغ صيانة',
       target: cur.maintenanceTickets.find((t) => t.id === id)?.title ?? id,
-      details: `${patch.status ? `الحالة: ${patch.status}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
+      details: `${patch.status ? `الحالة: ${MAINT_STATUS_LABEL[patch.status]}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
     }),
     (cur) => ({
       ...cur,
       maintenanceTickets: cur.maintenanceTickets.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
     }),
   );
+}
+
+export function deleteMaintenanceTicket(buildingId: string, id: string) {
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, maintenanceTickets: cur.maintenanceTickets.filter((t) => t.id !== id) }));
 }
 
 /* ---------- Service & Emergency Directory ---------- */
@@ -1044,6 +1055,10 @@ export function addServiceContact(buildingId: string, contact: Omit<ServiceConta
     { ...by(actor), action: 'إضافة جهة خدمة لدليل العمارة', target: contact.name, details: `${contact.specialty} · ${contact.phone}` },
     (cur) => ({ ...cur, serviceContacts: [{ ...contact, id: crypto.randomUUID(), buildingId }, ...cur.serviceContacts] }),
   );
+}
+
+export function updateServiceContact(buildingId: string, id: string, patch: Partial<ServiceContact>) {
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, serviceContacts: cur.serviceContacts.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
 }
 
 export function deleteServiceContact(buildingId: string, id: string) {

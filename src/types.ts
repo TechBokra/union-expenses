@@ -51,17 +51,32 @@ export const MAINT_CATEGORY_LABEL: Record<MaintenanceCategory, string> = {
   general: 'أعمال عامة وترميم',
 };
 
-export type MaintenanceStatus = 'new' | 'in_progress' | 'resolved';
+/** review: the provider says it is finished, and an admin has not looked yet. */
+export type MaintenanceStatus = 'new' | 'in_progress' | 'review' | 'resolved';
 export const MAINT_STATUS_LABEL: Record<MaintenanceStatus, string> = {
-  new: 'جديد',
-  in_progress: 'قيد التنفيذ',
-  resolved: 'تم الإصلاح',
+  new: 'لسه ما بدأش',
+  in_progress: 'شغالين عليه',
+  review: 'خلص ومستني المراجعة',
+  resolved: 'خلص',
 };
 
-export type MaintenancePriority = 'normal' | 'urgent';
+/** 'normal' is the medium one. */
+export type MaintenancePriority = 'urgent' | 'normal' | 'low';
 export const MAINT_PRIORITY_LABEL: Record<MaintenancePriority, string> = {
-  normal: 'عادي',
-  urgent: 'طارئ',
+  urgent: 'عاجل',
+  normal: 'متوسط',
+  low: 'غير عاجل',
+};
+
+/** What allows a job (regulations, article 168). */
+export type JobApproval = 'budget' | 'decision' | 'urgent';
+
+export type ProviderKind = 'maintenance' | 'cleaning' | 'security' | 'other';
+export const PROVIDER_KIND_LABEL: Record<ProviderKind, string> = {
+  maintenance: 'صيانة',
+  cleaning: 'نضافة',
+  security: 'أمن وحراسة',
+  other: 'خدمة تانية',
 };
 
 export type PaymentRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -106,7 +121,8 @@ export interface Transaction {
   amount: number; // EGP
   status: TxStatus;
   unitNumber?: string;
-  contractorId?: string; // contractor this job is assigned to (they only see their own)
+  /** Who an expense is owed or paid to: an entry of the building's service providers. */
+  providerId?: string;
   createdBy: string;
   createdAt: string;
 }
@@ -231,6 +247,7 @@ export interface RecurringExpense {
   everyMonths: number;
   startMonth: string;
   supplier: string;
+  providerId?: string;
   active: boolean;
   createdAt: string;
 }
@@ -301,6 +318,13 @@ export interface MaintenanceTicket {
   photoPath?: string;
   status: MaintenanceStatus;
   contractorName?: string;
+  /** An admin accepted it as work the building needs. Otherwise it is a report waiting for one. */
+  isJob?: boolean;
+  dueDate?: string;
+  approval?: JobApproval;
+  approvalNote?: string;
+  voteId?: string;
+  providerId?: string;
   estimatedCost?: number;
   expenseTxId?: string;
   reportedBy: string;
@@ -316,6 +340,27 @@ export interface ServiceContact {
   phone: string;
   notes?: string;
   isEmergency?: boolean;
+  kind: ProviderKind;
+  /** The provider's own account. Only their code links it. */
+  userId?: string;
+  /** The building stopped working with them; their history stays. */
+  endedOn?: string;
+}
+
+/** One line of what happened on a job, between the admins and the provider. */
+export interface JobUpdate {
+  id: string;
+  ticketId: string;
+  providerId?: string;
+  authorName: string;
+  byAdmin: boolean;
+  status?: MaintenanceStatus;
+  note: string;
+  /** The price the provider asks for. */
+  amount?: number;
+  photoPath?: string;
+  photoUrl?: string;
+  createdAt: string;
 }
 
 export interface BoardMemberRecord {
@@ -369,7 +414,7 @@ export interface AuditLogEntry {
 export const ROLE_LABEL: Record<Role, string> = {
   UnionAdmin: 'مدير الاتحاد',
   Resident: 'عضو',
-  Contractor: 'مقاول',
+  Contractor: 'مقدم خدمة',
 };
 export const STATUS_LABEL: Record<TxStatus, string> = { Paid: 'مدفوع', Unpaid: 'غير مدفوع' };
 export const TYPE_LABEL: Record<TxType, string> = { expense: 'مصروف', income: 'إيراد' };

@@ -12,11 +12,13 @@ import type {
   Building,
   CategoryKey,
   ExpenseCategory,
+  JobUpdate,
   MaintenanceTicket,
   OccupantType,
   PaymentMethod,
   PaymentRequest,
   RecurringExpense,
+  ServiceContact,
   Transaction,
   TxMeta,
   Unit,
@@ -25,7 +27,7 @@ import type {
 } from '../types';
 import { seedVotes } from './seedVotes';
 import type { DemoVotes } from './votes';
-import { DEMO_A, DEMO_ADMIN, DEMO_ADMIN_2, DEMO_B, DEMO_CONTRACTOR, DEMO_NAME_A, DEMO_NAME_B, RESIDENT_UNIT_A, RESIDENT_UNIT_B } from './roles';
+import { DEMO_A, DEMO_ADMIN, DEMO_ADMIN_2, DEMO_B, DEMO_CLEANER, DEMO_CONTRACTOR, DEMO_NAME_A, DEMO_NAME_B, RESIDENT_UNIT_A, RESIDENT_UNIT_B } from './roles';
 
 /**
  * Made-up data for the public demo: every person, building and amount is invented, and phone numbers can't be called.
@@ -49,7 +51,10 @@ export interface DemoData {
   attachments: Attachment[];
   announcements: Announcement[];
   occupants: { building_id: string; unit: string; type: OccupantType; name: string }[];
-  notifications: (AppNotification & { building_id: string; group_id?: string })[];
+  notifications: (AppNotification & { building_id: string; group_id?: string; provider_id?: string })[];
+  jobUpdates: JobUpdate[];
+  /** Codes made for service providers in the demo. They open nothing. */
+  providerCodes: { code: string; providerId: string }[];
   /** When each person last opened the notifications, by building and user. */
   seen: Record<string, string>;
   votes: DemoVotes;
@@ -91,7 +96,6 @@ interface OneOff {
   fund?: CategoryKey;
   vault?: VaultType;
   unpaid?: boolean;
-  contractor?: boolean;
 }
 interface Spec {
   id: string;
@@ -148,15 +152,15 @@ const A: Spec = {
   oneOffs: [
     { ago: 11, day: 14, text: 'تسليك صرف البدروم', item: 'plumbing', amount: 1400, supplier: 'فني السباكة', vault: 'cash_drawer' },
     { ago: 10, day: 9, text: 'تغيير لمبات السلم بلمبات ليد', item: 'electric_works', amount: 1850, supplier: 'فني الكهرباء', vault: 'cash_drawer' },
-    { ago: 9, day: 20, text: 'إصلاح باب الأسانسير', item: 'elevator_repair', amount: 3200, supplier: 'شركة صيانة المصاعد', contractor: true },
+    { ago: 9, day: 20, text: 'إصلاح باب الأسانسير', item: 'elevator_repair', amount: 3200, supplier: 'شركة صيانة المصاعد' },
     { ago: 7, day: 12, text: 'إصلاح تسريب ماسورة المنور', item: 'plumbing', amount: 2600, supplier: 'فني السباكة' },
     { ago: 6, day: 18, text: 'دهان مدخل العمارة', item: 'painting', amount: 9500, supplier: 'مقاول الدهانات' },
     { ago: 5, day: 7, text: 'طباعة أوراق الجمعية العمومية', item: 'admin', amount: 450, supplier: 'مكتبة', fund: 'internal_residents', vault: 'cash_drawer' },
-    { ago: 4, day: 22, text: 'تغيير حبال الأسانسير', item: 'elevator_repair', amount: 24200, supplier: 'شركة صيانة المصاعد', contractor: true },
+    { ago: 4, day: 22, text: 'تغيير حبال الأسانسير', item: 'elevator_repair', amount: 24200, supplier: 'شركة صيانة المصاعد' },
     { ago: 3, day: 11, text: 'إصلاح لوحة كهرباء السلم', item: 'electric_works', amount: 2100, supplier: 'فني الكهرباء' },
     { ago: 2, day: 16, text: 'تركيب كاميرات للمدخل والجراج', item: 'improvements', amount: 7800, supplier: 'فني الكاميرات' },
     { ago: 1, day: 13, text: 'تغيير محبس خط المياه الرئيسي', item: 'plumbing', amount: 1750, supplier: 'فني السباكة' },
-    { ago: 0, day: 8, text: 'تغيير زراير كابينة الأسانسير', item: 'elevator_repair', amount: 1650, supplier: 'شركة صيانة المصاعد', unpaid: true, contractor: true },
+    { ago: 0, day: 8, text: 'تغيير زراير كابينة الأسانسير', item: 'elevator_repair', amount: 1650, supplier: 'شركة صيانة المصاعد', unpaid: true },
   ],
   special: { ago: 4, title: 'تغيير حبال الأسانسير', each: 1100, unpaid: ['4', '12'] },
   noLift: ['1', '2'],
@@ -250,7 +254,6 @@ export function buildDemo(today: string) {
       fund: CategoryKey;
       unitNumber?: string;
       unpaid?: boolean;
-      contractorId?: string;
       by?: string;
       /** Runs with the finished record, to link other records to it. */
       then?: (t: Transaction, meta: TxMeta) => void;
@@ -362,9 +365,22 @@ export function buildDemo(today: string) {
     }
     const feeOf = (unit: string) => units[Number(unit) - 1].monthlyFee;
 
+    /* Who serves the building */
+    const contact = (n: number, c: Omit<ServiceContact, 'id' | 'buildingId' | 'phone'>): ServiceContact => ({ ...c, id: `${s.id}-c${n}`, buildingId: s.id, phone: NO_PHONE });
+    const serviceContacts = [
+      contact(1, { name: 'شركة صيانة المصاعد', kind: 'maintenance', specialty: 'أسانسير', notes: 'طوارئ ٢٤ ساعة حسب العقد', isEmergency: true, userId: DEMO_CONTRACTOR }),
+      contact(5, { name: 'حارس العمارة', kind: 'security', specialty: 'حراسة' }),
+      contact(6, { name: 'عامل النظافة', kind: 'cleaning', specialty: 'نضافة السلم والمدخل', userId: s.id === DEMO_A ? DEMO_CLEANER : undefined }),
+      contact(2, { name: 'فني السباكة', kind: 'maintenance', specialty: 'سباكة وصرف', notes: 'من ٩ الصبح لـ ٩ بالليل' }),
+      contact(3, { name: 'فني الكهرباء', kind: 'maintenance', specialty: 'كهرباء وإنارة' }),
+      contact(4, { name: 'فني المواتير', kind: 'maintenance', specialty: 'خزانات ومواتير' }),
+    ];
+    const providerOf = (supplier?: string) => serviceContacts.find((c) => c.name === supplier)?.id;
+
     /* What the building spent */
     const recurring = (n: number, r: Pick<RecurringExpense, 'name' | 'item' | 'categoryKey' | 'amount' | 'everyMonths' | 'supplier'>): RecurringExpense => ({
       ...r,
+      providerId: providerOf(r.supplier),
       id: `${s.id}-rec${n}`,
       buildingId: s.id,
       startMonth,
@@ -398,7 +414,6 @@ export function buildDemo(today: string) {
           recurringMonth: monthAgo(ago),
           paymentMethod: cash ? 'cash' : 'bank_transfer',
           vault: cash ? 'cash_drawer' : 'bank_instapay',
-          contractorId: r.item === 'elevator' ? DEMO_CONTRACTOR : undefined,
         });
       }
       const bill = { type: 'expense' as const, fund: 'internal_residents' as const, paymentMethod: 'bank_transfer' as const, vault: 'bank_instapay' as const };
@@ -434,7 +449,6 @@ export function buildDemo(today: string) {
         paymentMethod: vault === 'cash_drawer' ? 'cash' : 'bank_transfer',
         vault,
         unpaid: o.unpaid,
-        contractorId: o.contractor ? DEMO_CONTRACTOR : undefined,
         by: o.ago % 2 ? DEMO_ADMIN_2 : DEMO_ADMIN,
         then: (t) => jobs.set(o.text, t),
       });
@@ -444,7 +458,7 @@ export function buildDemo(today: string) {
     drafts.sort((a, b) => a.date.localeCompare(b.date) || b.type.localeCompare(a.type));
     let receiptSeq = 0;
     drafts.forEach((x, i) => {
-      const { fund, unpaid, contractorId, by, then, date, type, description, amount, unitNumber, ...meta } = x;
+      const { fund, unpaid, by, then, date, type, description, amount, unitNumber, ...meta } = x;
       const t: Transaction = {
         id: `${s.id}-t${pad(i + 1)}`,
         buildingId: s.id,
@@ -455,7 +469,7 @@ export function buildDemo(today: string) {
         amount,
         status: unpaid ? 'Unpaid' : 'Paid',
         unitNumber,
-        contractorId,
+        providerId: type === 'expense' ? providerOf(meta.supplier) : undefined,
         createdBy: by ?? DEMO_ADMIN,
         createdAt: at(date, i % 600),
       };
@@ -516,11 +530,17 @@ export function buildDemo(today: string) {
       createdAt: at(date),
       updatedAt: at(date),
       ...t,
+      providerId: providerOf(t.contractorName),
     });
+    /** Allowed by this year's budget, or by last year's assembly until there is one. */
+    const allowed: Partial<MaintenanceTicket> = {
+      isJob: true,
+      ...(assembly.startsWith(String(y)) ? { approval: 'budget' } : { approval: 'decision', approvalNote: `محضر الجمعية العمومية السنوية، ${assembly}` }),
+    };
     /** A ticket that was fixed, with the expense it ended in. */
     const fixed = (n: number, job: string, t: Pick<MaintenanceTicket, 'category' | 'title' | 'description'> & Partial<MaintenanceTicket>) => {
       const tx = jobs.get(job)!;
-      return { ...ticket(n, { ...t, contractorName: txMeta[tx.id].supplier, estimatedCost: tx.amount, expenseTxId: tx.id, status: 'resolved' }, `${tx.date.slice(0, 8)}${pad(Number(tx.date.slice(8)) - 3)}`), updatedAt: tx.createdAt };
+      return { ...ticket(n, { ...allowed, ...t, contractorName: txMeta[tx.id].supplier, estimatedCost: tx.amount, expenseTxId: tx.id, status: 'resolved' }, `${tx.date.slice(0, 8)}${pad(Number(tx.date.slice(8)) - 3)}`), updatedAt: tx.createdAt };
     };
     /** Still open, though its bill may already be recorded: it was reported before that. */
     const buttons = jobs.get('تغيير زراير كابينة الأسانسير');
@@ -529,16 +549,35 @@ export function buildDemo(today: string) {
         ? [
             ticket(1, { category: 'plumbing', priority: 'urgent', title: 'تسريب مياه في منور الدور الرابع', description: 'المياه نازلة على حيطة المنور من إمبارح بالليل.', unitNumber: '18' }, daysAgo(1)),
             ticket(2, { category: 'electricity', title: 'لمبة السلم محروقة في الدور التالت', description: 'السلم ضلمة بين التاني والتالت.', unitNumber: RESIDENT_UNIT_A }, daysAgo(3)),
-            ticket(3, { category: 'elevator', title: 'زراير كابينة الأسانسير بتعلّق', description: 'زرار الدور الخامس مش بيستجيب من أول مرة.', unitNumber: '20', status: 'in_progress', contractorName: 'شركة صيانة المصاعد', estimatedCost: 1650 }, buttons ? shiftDay(buttons.date, -2) : daysAgo(6)),
+            ticket(3, { category: 'elevator', title: 'زراير كابينة الأسانسير بتعلّق', description: 'زرار الدور الخامس مش بيستجيب من أول مرة.', unitNumber: '20', ...allowed, status: 'in_progress', contractorName: 'شركة صيانة المصاعد', estimatedCost: 1650 }, buttons ? shiftDay(buttons.date, -2) : daysAgo(6)),
+            ticket(8, { ...allowed, approval: 'urgent', approvalNote: undefined, category: 'elevator', priority: 'urgent', title: 'الأسانسير بيقف بين الأدوار', description: 'وقف مرتين النهارده بين التالت والرابع. اتقفل لحد الفحص.', contractorName: 'شركة صيانة المصاعد', dueDate: shiftDay(today, 1) }, daysAgo(0)),
+            ticket(9, { isJob: true, category: 'general', priority: 'low', title: 'دهان درابزين السلم', description: 'اقتراح للصيف، يتعرض على الجمعية الجاية.', estimatedCost: 5500 }, daysAgo(12)),
+            ticket(10, { ...allowed, category: 'cleaning', title: 'تنضيف السطح من بواقي الدهان', description: 'علب وكرتون جنب خزان المياه.', contractorName: 'عامل النظافة', dueDate: shiftDay(today, 4) }, daysAgo(2)),
+            ticket(11, { ...allowed, category: 'cleaning', title: 'تنضيف البدروم', description: 'قبل زيارة فني الطفايات.', contractorName: 'عامل النظافة', status: 'review' }, daysAgo(7)),
             fixed(4, 'تغيير محبس خط المياه الرئيسي', { category: 'plumbing', title: 'محبس المياه الرئيسي مش بيقفل', description: 'محتاج تغيير قبل ما يسرّب.', unitNumber: '1' }),
             fixed(5, 'إصلاح لوحة كهرباء السلم', { category: 'electricity', title: 'المفتاح العمومي للسلم بيفصل', description: 'بيفصل كل يوم المغرب.', unitNumber: '9' }),
-            fixed(6, 'تغيير حبال الأسانسير', { category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
-            fixed(7, 'إصلاح تسريب ماسورة المنور', { category: 'plumbing', title: 'ماسورة المنور بتسرّب', description: 'رطوبة على حيطة الشقة من ناحية المنور.', unitNumber: '11' }),
+            fixed(6, 'تغيير حبال الأسانسير', { approval: 'decision', approvalNote: `محضر الجمعية العمومية السنوية، ${assembly}`, category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
+            fixed(7, 'إصلاح تسريب ماسورة المنور', { approval: 'urgent', approvalNote: undefined, category: 'plumbing', priority: 'urgent', title: 'ماسورة المنور بتسرّب', description: 'رطوبة على حيطة الشقة من ناحية المنور.', unitNumber: '11' }),
           ]
         : [
-            ticket(1, { category: 'plumbing', title: 'موتور المياه صوته عالي', description: 'اتصلح ومستني دفع الفاتورة.', status: 'in_progress', contractorName: 'فني المواتير', estimatedCost: 1900 }, daysAgo(5)),
+            ticket(1, { category: 'plumbing', title: 'موتور المياه صوته عالي', description: 'اتصلح ومستني دفع الفاتورة.', ...allowed, status: 'in_progress', contractorName: 'فني المواتير', estimatedCost: 1900 }, daysAgo(5)),
+            ticket(3, { ...allowed, category: 'elevator', title: 'تغيير لمبة كابينة الأسانسير', description: 'اللمبة بترعش.', contractorName: 'شركة صيانة المصاعد', dueDate: shiftDay(today, 6) }, daysAgo(1)),
             fixed(2, 'تغيير ماسورة صرف', { category: 'plumbing', title: 'ريحة صرف في المدخل', description: 'ماسورة مكسورة تحت السلم.', unitNumber: '2' }),
           ];
+
+    const update = (n: number, ticketNo: number, date: string, u: Partial<JobUpdate>): JobUpdate => {
+      const t = maintenanceTickets.find((x) => x.id === `${s.id}-m${ticketNo}`)!;
+      return { id: `${s.id}-j${n}`, ticketId: t.id, providerId: t.providerId, authorName: t.contractorName ?? '', byAdmin: false, note: '', createdAt: at(date, 60 + n), ...u };
+    };
+    const jobUpdates =
+      s.id === DEMO_A
+        ? [
+            update(1, 3, daysAgo(0), { status: 'in_progress', note: 'فكّينا اللوحة، والزراير محتاجة تتغير كلها.', amount: 1650 }),
+            update(2, 3, daysAgo(0), { byAdmin: true, authorName: 'أحمد سامي', note: 'تمام، موافقين على السعر.' }),
+            update(3, 11, daysAgo(5), { status: 'in_progress' }),
+            update(4, 11, daysAgo(1), { status: 'review', note: 'البدروم اتنضف، والكراتين نزلت.' }),
+          ]
+        : [];
 
     const announcements: Announcement[] =
       s.id === DEMO_A
@@ -579,12 +618,7 @@ export function buildDemo(today: string) {
         : [],
       feeHistory: [],
       maintenanceTickets,
-      serviceContacts: [
-        { id: `${s.id}-c1`, ...by, name: 'شركة صيانة المصاعد', specialty: 'أسانسير', phone: NO_PHONE, notes: 'طوارئ ٢٤ ساعة حسب العقد', isEmergency: true },
-        { id: `${s.id}-c2`, ...by, name: 'فني السباكة', specialty: 'سباكة وصرف', phone: NO_PHONE, notes: 'من ٩ الصبح لـ ٩ بالليل' },
-        { id: `${s.id}-c3`, ...by, name: 'فني الكهرباء', specialty: 'كهرباء وإنارة', phone: NO_PHONE },
-        { id: `${s.id}-c4`, ...by, name: 'فني المواتير', specialty: 'خزانات ومواتير', phone: NO_PHONE },
-      ],
+      serviceContacts,
       boardMembers: [
         { id: `${s.id}-b1`, ...by, name: 'أحمد سامي', title: 'president', sinceDate: `${startMonth}-01` },
         { id: `${s.id}-b2`, ...by, name: ownerOf('4'), title: 'treasurer', unitNumber: '4', sinceDate: `${startMonth}-01` },
@@ -660,9 +694,12 @@ export function buildDemo(today: string) {
             notify(3, daysAgo(3), '21', 'لم يتم اعتماد التحويل', 'المبلغ أقل من الاشتراك. ابعت صورة تحويل جديدة بالمبلغ كله.'),
           ]
         : []),
+      ...maintenanceTickets
+        .filter((t) => t.status === 'new' && t.providerId)
+        .map((t, i) => ({ ...notify(10 + i, t.createdAt.slice(0, 10), null, t.priority === 'urgent' ? 'شغل عاجل ليك' : 'شغل جديد ليك', t.title), provider_id: t.providerId, link: '/' })),
       notify(4, announcements[0].date, null, `إعلان: ${announcements[0].title}`, announcements[0].body),
     ];
-    return { spec: s, transactions, units, occupants, announcements, ops, notifications };
+    return { spec: s, transactions, units, occupants, announcements, ops, notifications, jobUpdates };
   }
 
   const data: DemoData = {
@@ -691,6 +728,8 @@ export function buildDemo(today: string) {
     notifications: built.flatMap((b) => b.notifications),
     seen: {},
     votes: seedVotes(built[0].units, built[0].ops.unitMeta, day(5, 10)),
+    jobUpdates: built.flatMap((b) => b.jobUpdates),
+    providerCodes: [],
     compound: { name: 'كمبوند الياسمين (تجريبي)', area: '', address: 'هليوبوليس الجديدة', contact: '', default_split: 'units', services: SERVICES.map((x) => ({ ...x })), expenses: expenses.reverse(), charges },
   };
   return {

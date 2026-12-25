@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeUnitArrears } from '../../services/arrears';
 import { budgetReport, sumFees } from '../../services/budget';
 import { fundMovements, fundPosition, pendingRecurring } from '../../services/fund';
+import { approvalProblem } from '../../services/jobs';
 import { summarize, summarizeByFund } from '../../services/reports';
 import { VAULTS } from '../../types';
 import { isDemoPath } from '../mode';
@@ -65,6 +66,14 @@ describe.each(['2026-12-23', '2027-01-01', '2027-02-28', '2027-05-04', '2027-10-
       expect(ids.size).toBe(rows.length);
       for (const t of o.maintenanceTickets) if (t.expenseTxId) expect(ids.has(t.expenseTxId)).toBe(true);
       for (const r of o.paymentRequests) expect(r.status === 'approved').toBe(!!r.transactionId && ids.has(r.transactionId));
+    });
+    it('starts no job without what allows it, and gives none to a stranger', () => {
+      const providers = new Set(o.serviceContacts.map((c) => c.id));
+      for (const t of o.maintenanceTickets) {
+        if (t.isJob && (t.status !== 'new' || t.providerId)) expect(approvalProblem(t, o.budgets, year, true), t.title).toBe('');
+        if (t.contractorName) expect(providers.has(t.providerId!), t.title).toBe(true);
+      }
+      for (const u of data.jobUpdates.filter((x) => x.ticketId.startsWith(id))) expect(o.maintenanceTickets.some((t) => t.id === u.ticketId)).toBe(true);
     });
     it("matches the compound's books", () => {
       for (const c of data.compound.charges.filter((x) => x.building_id === id && x.transaction_id)) {

@@ -25,7 +25,7 @@ export function Notifications() {
 
   // In the address, so a notification can open the right tab.
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t === params.get('tab')) ?? 'announcements';
+  const tab = isContractor ? 'alerts' : (TABS.find((t) => t === params.get('tab')) ?? 'announcements');
   const setTab = (t: (typeof TABS)[number]) => setParams({ tab: t }, { replace: true });
   const [annForm, setAnnForm] = useState({ title: '', body: '', groupId: '' });
   const units = useUnits();
@@ -57,20 +57,22 @@ export function Notifications() {
     <section>
       <header className="page-head">
         <div>
-          <h1>الإعلانات والقرارات</h1>
-          <p className="page-head-sub">إعلانات العمارة بنقاش منظّم، محاضر الاجتماعات، والتنبيهات</p>
+          <h1>{isContractor ? 'الإشعارات' : 'الإعلانات والقرارات'}</h1>
+          {!isContractor && <p className="page-head-sub">إعلانات العمارة بنقاش منظّم، محاضر الاجتماعات، والتنبيهات</p>}
         </div>
-        <div className="tabs" role="tablist">
-          <button type="button" className={tab === 'announcements' ? 'active' : ''} onClick={() => setTab('announcements')}>
-            الإعلانات والنقاش ({announcements.length})
-          </button>
-          <button type="button" className={tab === 'decisions' ? 'active' : ''} onClick={() => setTab('decisions')}>
-            المحاضر والقرارات ({ops.meetingDecisions.length})
-          </button>
-          <button type="button" className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
-            الإشعارات الفورية ({list.length})
-          </button>
-        </div>
+        {!isContractor && (
+          <div className="tabs" role="tablist">
+            <button type="button" className={tab === 'announcements' ? 'active' : ''} onClick={() => setTab('announcements')}>
+              الإعلانات والنقاش ({announcements.length})
+            </button>
+            <button type="button" className={tab === 'decisions' ? 'active' : ''} onClick={() => setTab('decisions')}>
+              المحاضر والقرارات ({ops.meetingDecisions.length})
+            </button>
+            <button type="button" className={tab === 'alerts' ? 'active' : ''} onClick={() => setTab('alerts')}>
+              الإشعارات الفورية ({list.length})
+            </button>
+          </div>
+        )}
       </header>
 
       {tab === 'announcements' && (
