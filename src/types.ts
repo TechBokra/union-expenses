@@ -34,9 +34,10 @@ export const VAULT_LABEL: Record<VaultType, string> = {
 };
 export const VAULTS = Object.keys(VAULT_LABEL) as VaultType[];
 
-export type BoardTitle = 'president' | 'treasurer' | 'board_member' | 'auditor';
+export type BoardTitle = 'president' | 'vice_president' | 'treasurer' | 'board_member' | 'auditor';
 export const BOARD_TITLE_LABEL: Record<BoardTitle, string> = {
   president: 'رئيس الاتحاد',
+  vice_president: 'نائب الرئيس',
   treasurer: 'أمين الصندوق',
   board_member: 'عضو مجلس إدارة',
   auditor: 'مراجع حسابات (للاطلاع)',
@@ -171,11 +172,48 @@ export interface ItemExemption {
   items: string[];
   unitNumbers: string[];
   reason: string;
-  /** The day the general assembly agreed to it. */
+  /** The assembly's decision, written by services/decisions only. */
+  voteId?: string;
   decidedOn?: string;
+  decisionNote?: string;
+  /** False: waits for the assembly's decision and applies to nothing. Set by the server. */
+  inForce?: boolean;
 }
 
 export type FeeFund = 'residency' | 'owner';
+
+/** One time that monthly fees were changed, with the assembly's decision behind it or none yet. */
+export interface FeeDecision {
+  id: string;
+  /** Missing: from the start of the accounts. */
+  fromMonth?: string;
+  voteId?: string;
+  decidedOn?: string;
+  decisionNote?: string;
+  createdByName: string;
+  createdAt: string;
+  /** Residents get the lines of their own units only. */
+  units: { unitNumber: string; fund: FeeFund; was: number; fee: number }[];
+}
+
+/** The union's registration at the local unit, and when its board was elected. */
+export interface UnionRegistry {
+  regNumber?: string;
+  regDate?: string;
+  regOffice?: string;
+  boardElectedOn?: string;
+  boardVoteId?: string;
+  boardNote?: string;
+}
+
+/** The general assembly approved the account of a year. */
+export interface FinalAccount {
+  id: string;
+  year: number;
+  voteId?: string;
+  decidedOn: string;
+  decisionNote?: string;
+}
 
 /** The fee a unit had up to and including a month, kept when it changed so that past months stay as they were. */
 export interface FeeChange {
@@ -233,8 +271,12 @@ export interface Budget {
   lines: Record<string, number>;
   /** Expected income other than the units' monthly fees. */
   otherIncome: number;
-  /** The day the general assembly approved it. */
+  /** The day the general assembly approved it. Written by services/decisions; gone when the amounts change. */
   approvedOn?: string | null;
+  voteId?: string;
+  approvalNote?: string;
+  /** When the amounts were last written. */
+  changedAt?: string;
 }
 
 export interface RecurringExpense {
@@ -384,6 +426,9 @@ export interface MeetingDecision {
   votes: Record<string, 'yes' | 'no' | 'abstain'>; // keyed by unitNumber or userId
   createdBy: string;
   createdAt: string;
+  /** Marked by hand when a copy of the minutes went to the local unit. */
+  sentOn?: string;
+  sentNote?: string;
 }
 
 export interface AnnouncementComment {

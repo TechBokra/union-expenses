@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { decisionText } from '../components/DecisionField';
 import { useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { money } from '../services/export';
@@ -92,6 +93,7 @@ export function GeneralAssembly() {
   );
   const planTotal = round2(budget.reduce((s, c) => s + c.plan, 0));
   const budgetTotal = round2(budget.reduce((s, c) => s + c.proposed, 0));
+  const account = ops.finalAccounts.find((a) => a.year === Number(year));
   const position = fundPosition(all, ops.txMeta, ops.financeConfig, ops.vaultTransfers);
   const unitCount = building?.unitCount || units.length || 0;
 
@@ -147,10 +149,12 @@ export function GeneralAssembly() {
           <p style={{ margin: '0.25rem 0' }}>
             <strong>{building?.name ?? 'العمارة'}</strong>
             {building?.address ? ` · ${building.address}` : ''}
+            {ops.registry.regNumber && ` · رقم القيد ${ops.registry.regNumber}`}
           </p>
           <p className="muted small num" style={{ margin: 0 }}>
             عن السنة المالية {year} ({start} إلى {end}) · تاريخ الإصدار {today.day}
           </p>
+          {account && <p className="small" style={{ margin: 0 }}>{decisionText(account.decidedOn, account.decisionNote)} على الحساب الختامي.</p>}
         </div>
 
         <h3>جدول الأعمال المقترح</h3>

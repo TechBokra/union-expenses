@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Sheet } from '../../components/Sheet';
 import { errorText } from '../../lib/errors';
-import { localDate } from '../../lib/today';
+import { localDate, useToday } from '../../lib/today';
+import { itemInfo } from '../../services/expenseItems';
+import { waitingFees } from '../../services/legal';
+import { useBuildingOps } from '../../services/unionOps';
 import { voteCall, type DecisionDraft } from '../../services/votes';
 import { useSession } from '../../store/session';
 
@@ -15,6 +18,17 @@ export function AssemblySheet({ onClose, onDone }: { onClose: () => void; onDone
   const [items, setItems] = useState<DecisionDraft[]>([{ ...NEW_DECISION }]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const { budgets, finalAccounts, feeDecisions, itemExemptions } = useBuildingOps(buildingId);
+  const year = Number(useToday().year);
+  /** What the assembly is usually asked for, as far as the records show it is still missing. */
+  const ready: DecisionDraft[] = [
+    ...[year, year + 1].filter((y) => budgets.some((b) => b.year === y && !b.approvedOn)).map((y) => `الموافقة على ميزانية سنة ${y}`),
+    ...(finalAccounts.some((a) => a.year === year - 1) ? [] : [`التصديق على الحساب الختامي لسنة ${year - 1}`]),
+    ...(waitingFees(feeDecisions).length ? ['الموافقة على الاشتراك الشهري الجديد'] : []),
+    ...itemExemptions.filter((x) => !x.decidedOn).map((x) => `استثناء وحدات ${x.unitNumbers.join('، ')} من ${x.items.map((i) => itemInfo(i).label).join('، ')}`),
+  ]
+    .map((title) => ({ ...NEW_DECISION, title: title.slice(0, 300) }))
+    .concat({ ...NEW_DECISION, title: 'انتخاب مجلس الإدارة', board: true, secret: true });
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
 
   async function submit(e: FormEvent) {
@@ -78,6 +92,15 @@ export function AssemblySheet({ onClose, onDone }: { onClose: () => void; onDone
         {items.map((item, i) => (
           <DecisionFields key={i} n={i + 1} value={item} onChange={(v) => setItems(items.map((x, j) => (j === i ? v : x)))} onRemove={items.length > 1 ? () => setItems(items.filter((_, j) => j !== i)) : undefined} />
         ))}
+        <div className="chips" role="group" aria-label="قرارات جاهزة">
+          {ready
+            .filter((r) => !items.some((i) => i.title === r.title))
+            .map((r) => (
+              <button key={r.title} type="button" onClick={() => setItems([...items.filter((i) => i.title.trim()), r])}>
+                + {r.title}
+              </button>
+            ))}
+        </div>
         <button type="button" onClick={() => setItems([...items, { ...NEW_DECISION }])}>
           + قرار تاني
         </button>

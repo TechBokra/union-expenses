@@ -3,6 +3,7 @@ import { unitReminderUrl, unitPublicUrl, type UnitArrearsRow } from '../services
 import { fmtDay } from '../lib/dates';
 import { itemInfo } from '../services/expenseItems';
 import { money } from '../services/export';
+import { inForce } from '../services/shares';
 import { DocActions } from './DocActions';
 import {
   PAYMENT_METHOD_LABEL,
@@ -54,7 +55,7 @@ export function UnitStatementModal({
     .sort((a, b) => b.date.localeCompare(a.date));
 
   const unitSpecials = specialAssessments.filter((sa) => (sa.perUnit[row.unitNumber] ?? 0) > 0);
-  const exempt = exemptions.filter((x) => x.unitNumbers.includes(row.unitNumber)).flatMap((x) => x.items);
+  const exempt = inForce(exemptions).filter((x) => x.unitNumbers.includes(row.unitNumber)).flatMap((x) => x.items);
   const paymentLink = building ? unitPublicUrl(building.id, row.unitNumber, row.accessCode) : '';
 
   const waUrl = unitReminderUrl(row, building, targetMonth);

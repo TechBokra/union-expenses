@@ -1,3 +1,4 @@
+import { localDate } from '../lib/today';
 import { computeUnitArrears } from '../services/arrears';
 import { getBuildingOps } from '../services/unionOps';
 import {
@@ -206,7 +207,7 @@ function apply(d: DemoData, c: Call): string | null {
       const id = crypto.randomUUID();
       d.votes.assemblies.push({
         id, buildingId: a.p_building, title: a.p_title, place: a.p_place, agenda: a.p_agenda, invitedOn: a.p_invited_on, meetsAt: a.p_meets_at, secondAt: a.p_second_at,
-        status: 'called', session: null, startedAt: null, endedAt: null, notes: '', createdAt: now(), ...roll,
+        status: 'called', session: null, startedAt: null, endedAt: null, notes: '', sentOn: null, sentNote: null, createdAt: now(), ...roll,
       });
       for (const i of a.p_items) d.votes.votes.push({ ...blank(a.p_building), kind: 'decision', assemblyId: id, title: i.title, details: i.details, board: i.board, secret: i.secret || i.board });
       return id;
@@ -283,6 +284,14 @@ function apply(d: DemoData, c: Call): string | null {
       if (a.status !== 'called') stop('الاجتماع بدأ، فماينفعش يتلغى. أنهيه بدل كده');
       dropDrafts(a.id);
       a.status = 'cancelled';
+      return null;
+    }
+    case 'set_minutes_sent': {
+      const a = meeting(c.args.p_assembly);
+      if (a.status !== 'ended') stop('المحضر بيتبعت بعد ما الاجتماع يخلص');
+      const on = c.args.p_on;
+      if (on && (on > localDate() || on < localDate(new Date(a.startedAt!)))) stop('تاريخ الإرسال لازم يكون بعد الاجتماع ومش بعد النهارده');
+      Object.assign(a, { sentOn: on, sentNote: on ? c.args.p_note.trim() || null : null });
       return null;
     }
     case 'save_vote_weights':

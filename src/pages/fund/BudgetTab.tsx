@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { decisionText, DecisionSheet } from '../../components/DecisionField';
 import { useMonthlyFees, type ExtendedUnit } from '../../hooks';
-import { fmtDay, num } from '../../lib/dates';
+import { num } from '../../lib/dates';
 import { useToday } from '../../lib/today';
 import { budgetReport, suggestBudget, type BudgetLine } from '../../services/budget';
+import { approveBudget } from '../../services/decisions';
 import { ALL_ITEMS, itemInfo, type ExpenseItem } from '../../services/expenseItems';
 import { money } from '../../services/export';
-import { saveBudget } from '../../services/fundActions';
+import { sameAmounts, saveBudget } from '../../services/fundActions';
 import type { BuildingOpsData } from '../../services/unionOps';
 import { useIsAdmin } from '../../store/session';
 import type { Transaction } from '../../types';
@@ -64,7 +66,8 @@ export function BudgetTab({
   const isAdmin = useIsAdmin();
   const thisYear = Number(useToday().year);
   const [year, setYear] = useState(thisYear);
-  const [draft, setDraft] = useState<{ lines: Record<string, number>; otherIncome: number; approvedOn: string } | null>(null);
+  const [draft, setDraft] = useState<{ lines: Record<string, number>; otherIncome: number } | null>(null);
+  const [approving, setApproving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -78,13 +81,12 @@ export function BudgetTab({
     setErr('');
     setDraft(
       saved
-        ? { lines: { ...saved.lines }, otherIncome: saved.otherIncome, approvedOn: saved.approvedOn ?? '' }
-        : { lines: suggestBudget(year, rows, ops.txMeta, ops.recurringExpenses), otherIncome: 0, approvedOn: '' },
+        ? { lines: { ...saved.lines }, otherIncome: saved.otherIncome }
+        : { lines: suggestBudget(year, rows, ops.txMeta, ops.recurringExpenses), otherIncome: 0 },
     );
   };
-  // The assembly approved certain amounts, so changing one asks for the approval again.
-  const editAmounts = (p: { lines?: Record<string, number>; otherIncome?: number }) =>
-    setDraft((d) => d && { ...d, ...p, approvedOn: d.approvedOn && d.approvedOn === saved?.approvedOn ? '' : d.approvedOn });
+  const editAmounts = (p: { lines?: Record<string, number>; otherIncome?: number }) => setDraft((d) => d && { ...d, ...p });
+  const losesApproval = !!draft && !!saved?.approvedOn && !sameAmounts(saved, draft);
 
   async function save() {
     if (!draft) return;
@@ -180,10 +182,7 @@ export function BudgetTab({
             <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={draft.otherIncome || ''} onChange={(e) => editAmounts({ otherIncome: Number(e.target.value) })} />
           </label>
           {coverage}
-          <label>
-            يوم موافقة الجمعية العمومية (سيبه فاضي لو لسه)
-            <input type="date" value={draft.approvedOn} onChange={(e) => setDraft({ ...draft, approvedOn: e.target.value })} />
-          </label>
+          {losesApproval && <p className="notice warn">الجمعية العمومية وافقت على الأرقام القديمة. لو حفظت، الميزانية هترجع مستنية موافقة جديدة.</p>}
           {err && <p className="error" role="alert">{err}</p>}
           <div className="actions stretch">
             <button className="primary large" disabled={busy}>
@@ -205,12 +204,24 @@ export function BudgetTab({
                   اتصرف {money(report.paid)}
                   {report.owed > 0 && ` ولسه علينا ${money(report.owed)}`}
                 </small>
-                <small>{saved.approvedOn ? `وافقت عليها الجمعية العمومية يوم ${fmtDay(saved.approvedOn)}` : 'لسه ما اتسجلش موافقة الجمعية العمومية عليها'}</small>
+                <small>{saved.approvedOn ? decisionText(saved.approvedOn, saved.approvalNote) : 'مسودة: لسه مستنية موافقة الجمعية العمومية'}</small>
               </div>
               {isAdmin && (
-                <button type="button" onClick={startEditing}>
-                  تعديل الميزانية
-                </button>
+                <div className="actions">
+                  {!saved.approvedOn && (
+                    <button type="button" className="primary" onClick={() => setApproving(true)}>
+                      سجّل موافقة الجمعية
+                    </button>
+                  )}
+                  <button type="button" onClick={startEditing}>
+                    تعديل الميزانية
+                  </button>
+                </div>
+              )}
+              {approving && (
+                <DecisionSheet title={`موافقة الجمعية على ميزانية ${plainYear(year)}`} changedAt={saved.changedAt} onSave={(r) => approveBudget(buildingId, saved, r)} onClose={() => setApproving(false)}>
+                  <p className="small">الموافقة على إجمالي {money(report.planned)} في السنة بالبنود المكتوبة. أي تعديل بعد كده محتاج موافقة جديدة.</p>
+                </DecisionSheet>
               )}
             </>
           ) : (

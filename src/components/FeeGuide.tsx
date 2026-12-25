@@ -5,7 +5,7 @@ import { num } from '../lib/dates';
 import { useToday } from '../lib/today';
 import { money } from '../services/export';
 import { feesFromBudget, useCityFees, type FeeRow, type FeeSplit } from '../services/fees';
-import { landKnown } from '../services/shares';
+import { inForce, landKnown } from '../services/shares';
 import { useContent } from '../services/siteContent';
 import { useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -105,7 +105,7 @@ export function FeeGuide({ units, onFill }: { units: ExtendedUnit[]; onFill: (fe
               )}
               <p className="muted small">
                 محسوبة من ميزانية سنة {num(budget.year).replace(/٬/g, '')}
-                {ops.itemExemptions.length > 0 && '، والوحدات المستثناة من بند مش داخلة فيه'}.
+                {inForce(ops.itemExemptions).length > 0 && '، والوحدات المستثناة من بند مش داخلة فيه'}.
               </p>
             </>
           ) : (

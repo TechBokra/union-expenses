@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
+import { decisionText } from '../components/DecisionField';
 import { OpenVotes } from '../components/OpenVotes';
 import { PaySheet } from '../components/PaySheet';
 import { ReceiptModal } from '../components/ReceiptModal';
@@ -10,11 +11,14 @@ import { GroupTag } from '../components/UnitTarget';
 import { useAnnouncements, useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { useToday } from '../lib/today';
+import { useNow } from '../lib/useNow';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
 import { itemInfo } from '../services/expenseItems';
 import { money } from '../services/export';
+import { lastFeeChange, needsUnion } from '../services/legal';
 import { sideOf } from '../services/occupancy';
 import { summarize, summarizeByFund } from '../services/reports';
+import { inForce } from '../services/shares';
 import { useBuildingOps } from '../services/unionOps';
 import { UnitPicker } from '../components/UnitPicker';
 import { useMyUnits, useSession } from '../store/session';
@@ -31,6 +35,7 @@ export function MyHome() {
   const { list: categories, name: catName } = useCategories();
   const all = useTransactions();
   const { month } = useToday();
+  const now = useNow();
   const [paying, setPaying] = useState(false);
   const [sentMsg, setSentMsg] = useState('');
   const [statementOpen, setStatementOpen] = useState(false);
@@ -52,7 +57,12 @@ export function MyHome() {
   const side = sideOf(myRow?.occupancy ?? 'owner_occupied', occupantType);
   const due = !myRow ? 0 : side === 'all' ? myRow.cumulativeArrears : side === 'owner' ? myRow.ownerArrears : myRow.residencyArrears;
   const hasFee = !!myRow && (side === 'owner' ? 0 : myRow.monthlyFee) + (side === 'residency' ? 0 : myRow.ownerFee) + (side === 'owner' ? myRow.specialAssessmentsDue : 0) > 0;
-  const exempt = ops.itemExemptions.filter((x) => unit && x.unitNumbers.includes(unit)).flatMap((x) => x.items);
+  const exempt = inForce(ops.itemExemptions).filter((x) => unit && x.unitNumbers.includes(unit)).flatMap((x) => x.items);
+
+  // For three months, so the resident sees why the figure is different.
+  const feeChange = [side !== 'owner' && lastFeeChange(ops.feeDecisions, unit ?? '', 'residency'), side !== 'residency' && lastFeeChange(ops.feeDecisions, unit ?? '', 'owner')].find(
+    (c) => c && Date.parse(c.decision.createdAt) > now - 90 * 86_400_000,
+  );
 
   const mine = all.filter((t) => t.type === 'income' && t.unitNumber === unit);
   const myRequests = ops.paymentRequests.filter((r) => r.unitNumber === unit);
@@ -108,6 +118,14 @@ export function MyHome() {
                 )}
               </dl>
               {exempt.length > 0 && <p className="due-note">وحدتك مستثناة من: {[...new Set(exempt)].map((i) => itemInfo(i).label).join('، ')}.</p>}
+              {feeChange && (
+                <p className="due-note">
+                  {feeChange.fund === 'owner' ? 'مساهمة المالك' : 'الاشتراك'} بقى {money(feeChange.fee)}
+                  {feeChange.was > 0 && ` بعد ما كان ${money(feeChange.was)}`}
+                  {feeChange.decision.fromMonth && ` من ${fmtMonth(feeChange.decision.fromMonth)}`}.{' '}
+                  {feeChange.decision.decidedOn ? `${decisionText(feeChange.decision.decidedOn, feeChange.decision.decisionNote)}.` : needsUnion(building?.unitCount ?? 0) && 'لسه ما اتسجلش قرار الجمعية العمومية بيه.'}
+                </p>
+              )}
               {waiting > 0 && <p className="due-note">بعت {money(waiting)} ومستني مراجعة الإدارة.</p>}
               <div className="actions stretch">
                 <button type="button" className={due > 0 ? 'primary large' : 'large'} onClick={() => setPaying(true)}>

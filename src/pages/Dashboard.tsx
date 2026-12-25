@@ -21,6 +21,7 @@ import { money } from '../services/export';
 import { budgetReport, sumFees } from '../services/budget';
 import { itemInfo } from '../services/expenseItems';
 import { fundPosition, pendingRecurring } from '../services/fund';
+import { boardTerm, finalAccountDue, needsUnion, waitingFees } from '../services/legal';
 import { summarize, summarizeByFund } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
@@ -37,7 +38,7 @@ export function Dashboard() {
   const all = useTransactions();
   const ops = useBuildingOps(buildingId);
   const announcements = useAnnouncements();
-  const { month, year } = useToday();
+  const { day, month, year } = useToday();
   const thisMonth = summarize(all.filter((t) => t.date.startsWith(month)));
   const recent = [...all].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
@@ -63,6 +64,18 @@ export function Dashboard() {
   const pendingReqs = ops.paymentRequests.filter((r) => r.status === 'pending').length;
   const openTickets = ops.maintenanceTickets.filter((t) => t.status !== 'resolved').length;
   const unpaidBills = all.filter((t) => t.type === 'expense' && t.status === 'Unpaid');
+  // What the general assembly still has to decide on, and the board's dates.
+  const waitingUnits = new Set(waitingFees(ops.feeDecisions).map((w) => w.unitNumber)).size;
+  const waitingExemptions = ops.itemExemptions.filter((x) => x.inForce === false).length;
+  const term = boardTerm(ops.registry, day);
+  const account = finalAccountDue({ unitCount: building?.unitCount ?? 0, transactions: all, accounts: ops.finalAccounts, today: day });
+  const assemblyTodo = [
+    budget && !budget.approvedOn && { to: '/fund?t=budget', count: 1, text: 'ميزانية السنة مستنية موافقة الجمعية' },
+    waitingUnits > 0 && { to: '/building?t=units', count: waitingUnits, text: 'وحدة اتغيّر اشتراكها من غير قرار جمعية متسجل' },
+    waitingExemptions > 0 && { to: '/building?t=units', count: waitingExemptions, text: 'استثناء مستني قرار الجمعية' },
+    term && term.state !== 'ok' && { to: '/settings', count: '!', text: term.state === 'over' ? 'مدة مجلس الإدارة خلصت' : `مدة مجلس الإدارة بتخلص يوم ${fmtDay(term.ends)}` },
+    account && account.daysLeft >= -60 && { to: '/settings', count: '!', text: `الحساب الختامي ${account.daysLeft < 0 ? 'كان لازم يتعرض' : 'لازم يتعرض'} على الجمعية لحد ${fmtDay(account.deadline)}` },
+  ];
   const todo = [
     pendingReqs > 0 && { to: '/payments', count: pendingReqs, text: 'تحويل من السكان مستني موافقتك' },
     openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'شغل أو بلاغ مفتوح' },
@@ -73,6 +86,7 @@ export function Dashboard() {
     },
     dueNow > 0 && { to: '/fund?t=recurring', count: dueNow, text: 'مصروف ثابت مستني التسجيل' },
     over.length > 0 && { to: '/fund?t=budget', count: over.length, text: `بند زاد عن الميزانية: ${over.map((l) => itemInfo(l.item).label).join('، ')}` },
+    ...(isAdmin && needsUnion(building?.unitCount ?? 0) ? assemblyTodo : []),
   ].filter((x) => !!x);
 
   useEffect(() => {
@@ -132,9 +146,9 @@ export function Dashboard() {
       {todo.length > 0 && (
         <ul className="todo">
           {todo.map((t) => (
-            <li key={t.to}>
+            <li key={t.text}>
               <Link to={t.to}>
-                <b>{num(t.count)}</b>
+                <b>{typeof t.count === 'number' ? num(t.count) : t.count}</b>
                 <span>{t.text}</span>
               </Link>
             </li>

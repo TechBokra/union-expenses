@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useAnnouncements, type ExtendedUnit } from '../hooks';
-import { fmtDay, num } from '../lib/dates';
+import { num } from '../lib/dates';
+import { decideExemption } from '../services/decisions';
 import { itemInfo } from '../services/expenseItems';
 import { deleteExemption, deleteUnitGroup, useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import type { ItemExemption, UnitGroup } from '../types';
+import { decisionText, DecisionSheet } from './DecisionField';
 import { ExemptionSheet } from './ExemptionSheet';
 import { GroupSheet } from './GroupSheet';
 
@@ -17,6 +19,7 @@ export function UnitSets({ units }: { units: ExtendedUnit[] }) {
   /** null = closed, 'new' = an empty form. */
   const [group, setGroup] = useState<UnitGroup | 'new' | null>(null);
   const [exemption, setExemption] = useState<ItemExemption | 'new' | null>(null);
+  const [deciding, setDeciding] = useState<ItemExemption | null>(null);
   const [msg, setMsg] = useState('');
 
   function removeGroup(g: UnitGroup) {
@@ -42,10 +45,19 @@ export function UnitSets({ units }: { units: ExtendedUnit[] }) {
                     وحدات {x.unitNumbers.join('، ')}
                     {x.reason && ` · ${x.reason}`}
                   </small>
-                  {x.decidedOn ? <small>وافقت الجمعية العمومية يوم {fmtDay(x.decidedOn)}</small> : <small className="warn-text">لسه ما اتسجلش قرار الجمعية العمومية</small>}
+                  {x.decidedOn ? (
+                    <small>{decisionText(x.decidedOn, x.decisionNote)}</small>
+                  ) : (
+                    <small className="warn-text">{x.inForce === false ? 'مش متطبق: مستني قرار الجمعية العمومية' : 'متطبق من قبل كده، ولسه ما اتسجلش قرار الجمعية العمومية'}</small>
+                  )}
                 </div>
                 {isAdmin && (
                   <div className="end">
+                    {!x.decidedOn && (
+                      <button type="button" className="link" onClick={() => setDeciding(x)}>
+                        سجّل القرار
+                      </button>
+                    )}
                     <button type="button" className="link" onClick={() => setExemption(x)}>
                       تعديل
                     </button>
@@ -97,6 +109,13 @@ export function UnitSets({ units }: { units: ExtendedUnit[] }) {
         )}
       </div>
       {group && <GroupSheet units={units} group={group === 'new' ? undefined : group} onClose={() => setGroup(null)} />}
+      {deciding && (
+        <DecisionSheet title="قرار الجمعية على الاستثناء" onSave={(r) => decideExemption(buildingId, deciding.id, r)} onClose={() => setDeciding(null)}>
+          <p className="small">
+            {deciding.items.map((i) => itemInfo(i).label).join('، ')}: وحدات {deciding.unitNumbers.join('، ')}
+          </p>
+        </DecisionSheet>
+      )}
       {exemption && <ExemptionSheet units={units} exemption={exemption === 'new' ? undefined : exemption} onClose={() => setExemption(null)} />}
     </div>
   );

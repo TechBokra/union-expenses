@@ -4,7 +4,7 @@ import { updateBuildingOps } from '../services/unionOps';
 import { appStorage } from './mode';
 import { buildDemo, type DemoData } from './seed';
 
-const KEY = 'demo-data-v5';
+const KEY = 'demo-data-v6';
 let data: DemoData | null = null;
 
 function read(): DemoData | null {

@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { MinutesSent } from '../components/MinutesSent';
 import { useBuilding } from '../hooks';
 import { localDate } from '../lib/today';
+import { markMinutesSent } from '../services/decisions';
 import { addMeetingDecision, castDecisionVote, deleteMeetingDecision, useBuildingOps } from '../services/unionOps';
-import { useMyUnits, useSession } from '../store/session';
+import { useIsAdmin, useMyUnits, useSession } from '../store/session';
 
 /** Written minutes. Votes now have their own page (Votes.tsx); polls attached to older minutes still show and work here. */
 export function DecisionsTab() {
   const { buildingId, name: userName, userId, role } = useSession();
+  const isAdmin = useIsAdmin();
   const isContractor = role === 'Contractor';
   const { units: myUnits } = useMyUnits();
   // One vote per unit: someone with three units votes once for each.
@@ -129,6 +132,8 @@ export function DecisionsTab() {
               {d.decisionsText && (
                 <p style={{ whiteSpace: 'pre-line', margin: '0.5rem 0', color: 'var(--ink)' }}>{d.decisionsText}</p>
               )}
+
+              <MinutesSent sentOn={d.sentOn} note={d.sentNote} earliest={d.meetingDate} isAdmin={isAdmin} onSave={(on, note) => markMinutesSent(buildingId, d, on, note)} />
 
               {d.pollQuestion && (
                 <div className="poll-box">

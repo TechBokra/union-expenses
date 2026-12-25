@@ -11,9 +11,12 @@ export const lawWeight = (u: { areaM2: number; landM2?: number; unitType: UnitTy
 /** Whether the land share of every unit of the building is written down. */
 export const landKnown = (all: { landM2?: number }[]) => all.length > 0 && all.every((u) => (u.landM2 ?? 0) > 0);
 
+/** Only exemptions the assembly decided on apply. */
+export const inForce = (exemptions: ItemExemption[]) => exemptions.filter((x) => x.inForce !== false);
+
 /** The units left out of an item. */
 export function exemptUnits(exemptions: ItemExemption[], item: string): Set<string> {
-  return new Set(exemptions.filter((x) => x.items.includes(item)).flatMap((x) => x.unitNumbers));
+  return new Set(inForce(exemptions).filter((x) => x.items.includes(item)).flatMap((x) => x.unitNumbers));
 }
 
 /** Shares of an amount that is already divided by weight: exact, before any rounding. */

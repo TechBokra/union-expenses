@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MinutesSent } from '../../components/MinutesSent';
 import { Sheet } from '../../components/Sheet';
 import { num } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
+import { localDate } from '../../lib/today';
 import { useNow } from '../../lib/useNow';
 import { attends, CHOICES, fmtWhen, quorum, share, voteCall, type Assembly, type AssemblyUnit, type BuildingVotes, type VoteItem } from '../../services/votes';
 import { DecisionFields, NEW_DECISION } from './AssemblySheet';
@@ -140,6 +142,16 @@ export function AssemblyView({ assembly: a, data, isAdmin }: { assembly: Assembl
           <h3 style={{ marginTop: 0 }}>ملاحظات المحضر</h3>
           <p style={{ whiteSpace: 'pre-line' }}>{a.notes}</p>
         </div>
+      )}
+
+      {a.status === 'ended' && (
+        <MinutesSent
+          sentOn={a.sentOn}
+          note={a.sentNote}
+          earliest={localDate(new Date(a.startedAt!))}
+          isAdmin={isAdmin}
+          onSave={(on, note) => voteCall('set_minutes_sent', { p_assembly: a.id, p_on: on, p_note: note })}
+        />
       )}
 
       {picked && (
