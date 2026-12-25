@@ -152,8 +152,14 @@ begin
     if p.id is null or p.ended_on is not null then raise exception 'اختار مقدم خدمة شغال مع العمارة'; end if;
     new.contractor_name := p.name;
   end if;
-  if new.vote_id is not null and not exists (select 1 from public.vote_items v where v.id = new.vote_id and v.building_id = new.building_id) then
-    raise exception 'التصويت ده مش بتاع العمارة';
+  if new.vote_id is not null then
+    if not exists (select 1 from public.vote_items v where v.id = new.vote_id and v.building_id = new.building_id) then
+      raise exception 'التصويت ده مش بتاع العمارة';
+    end if;
+    -- The words stay on the job if the vote is ever deleted.
+    if new.approval = 'decision' and btrim(coalesce(new.approval_note, '')) = '' then
+      new.approval_note := (select left(v.title, 400) from public.vote_items v where v.id = new.vote_id);
+    end if;
   end if;
 
   -- Work starts, or is given to someone, only once it is known what allows it.
@@ -466,8 +472,10 @@ begin
     u := coalesce(nullif(new.unit_number, ''),
       (select unit_number from public.memberships where user_id = new.reported_by_id and building_id = new.building_id));
     if u is not null then
-      insert into public.notifications (building_id, unit_number, title, body, link)
-        values (new.building_id, u, case new.status when 'resolved' then 'البلاغ اتصلح' else 'بدأنا الشغل على البلاغ' end, new.title, '/maintenance');
+      insert into public.notifications (building_id, unit_number, for_owner, title, body, link)
+        values (new.building_id, u, exists (select 1 from public.membership_units x
+            where x.user_id = new.reported_by_id and x.building_id = new.building_id and x.unit_number = u and x.occupant_type = 'owner'),
+          case new.status when 'resolved' then 'البلاغ اتصلح' else 'بدأنا الشغل على البلاغ' end, new.title, '/maintenance');
     end if;
   end if;
   if new.provider_id is not null and new.status <> 'resolved' and (tg_op = 'INSERT' or new.provider_id is distinct from old.provider_id) then
@@ -527,11 +535,14 @@ language sql stable security definer set search_path = '' as $$
             select 1 from public.service_contacts c where c.id = n.provider_id and c.user_id = m.user_id and c.ended_on is null)
           when m.role = 'Contractor' then false
           when n.for_admins then m.role = 'UnionAdmin'
-          when n.unit_number is null then true
-          else exists (select 1 from public.membership_units x where x.user_id = m.user_id and x.building_id = n.building_id and x.unit_number = n.unit_number) end
+          when n.unit_number is null then public.person_sees_group(m.user_id, n.building_id, n.group_id)
+          else public.person_deals_with(m.user_id, n.building_id, n.unit_number, n.for_owner) end
       union all
       select s.endpoint, s.p256dh, s.auth, 'الإشعارات شغالة', 'هيوصلك هنا الجديد في عمارتك.', '/', null
       from public.push_subscriptions s where s.endpoint = p_test
+      union all
+      select s.endpoint, s.p256dh, s.auth, 'النسخ الاحتياطي متأخر', 'بقاله أكتر من أسبوع من غير نسخة سليمة. افتح إدارة الموقع وشوف السبب.', '/platform?tab=backup', null
+      from public.push_subscriptions s join public.platform_admins a on a.user_id = s.user_id where p_test = 'staff:backup-late'
     ) m), '[]'))
   from public.push_config c where c.secret = p_secret
 $$;
@@ -545,15 +556,17 @@ create or replace function public.field_label(c text) returns text language sql 
     'owner_opening_arrears', 'متأخرات سابقة على المالك', 'total_amount', 'الإجمالي', 'per_unit', 'نصيب الوحدات', 'title', 'العنوان',
     'receipt_number', 'رقم الإيصال', 'reference_code', 'رقم التحويل', 'vault', 'مكان الفلوس', 'payment_method', 'طريقة الدفع',
     'contractor_name', 'الفني', 'rejection_reason', 'سبب الرفض', 'estimated_cost', 'التكلفة المتوقعة', 'fund', 'الصندوق',
-    'item', 'البند', 'supplier', 'المورّد', 'recurring_month', 'شهر المصروف المتكرر',
-    'priority', 'درجة الاستعجال', 'due_date', 'مطلوب قبل', 'approval', 'الموافقة', 'approval_note', 'بيان الموافقة', 'specialty', 'التخصص',
-    'phone', 'التليفون', 'ended_on', 'انتهى التعامل') ->> c), c)
+    'item', 'البند', 'supplier', 'المورّد', 'recurring_month', 'شهر المصروف المتكرر')
+    || jsonb_build_object('occupancy', 'الوحدة مع', 'unit_numbers', 'الوحدات', 'items', 'البنود', 'reason', 'السبب', 'decided_on', 'قرار الجمعية',
+      'priority', 'درجة الاستعجال', 'due_date', 'مطلوب قبل', 'approval', 'الموافقة', 'approval_note', 'بيان الموافقة', 'specialty', 'التخصص',
+      'phone', 'التليفون', 'ended_on', 'انتهى التعامل')) ->> c, c)
 $$;
 
 create or replace function public.value_label(v text) returns text language sql immutable set search_path = '' as $$
   select coalesce(jsonb_build_object('Paid', 'مدفوع', 'Unpaid', 'غير مدفوع', 'income', 'إيراد', 'expense', 'مصروف', 'pending', 'مستني المراجعة',
     'approved', 'معتمد', 'rejected', 'مرفوض', 'new', 'جديد', 'in_progress', 'شغالين عليه', 'resolved', 'اتصلح', 'UnionAdmin', 'مدير الاتحاد',
     'Resident', 'ساكن', 'Contractor', 'مقدم خدمة', 'true', 'نعم', 'false', 'لا',
+    'owner_occupied', 'المالك', 'rented', 'مستأجر', 'vacant', 'مقفولة',
     'urgent', 'عاجل', 'normal', 'متوسط', 'low', 'غير عاجل', 'review', 'خلص ومستني المراجعة', 'budget', 'ضمن الميزانية', 'decision', 'قرار جمعية') ->> v, v)
 $$;
 

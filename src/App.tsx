@@ -132,7 +132,7 @@ export default function App() {
           <Route path="portfolio" element={<MemberRoute><Portfolio /></MemberRoute>} />
           <Route path="compound" element={<MemberRoute><Compound /></MemberRoute>} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
-          <Route path="votes" element={<Votes />} />
+          <Route path="votes" element={<MemberRoute><Votes /></MemberRoute>} />
           <Route path="notifications" element={<Notifications />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

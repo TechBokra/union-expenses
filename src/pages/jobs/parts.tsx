@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { fmtDay } from '../../lib/dates';
 import { localDate } from '../../lib/today';
 import { MAINT_STATUS_LABEL, type MaintenanceTicket } from '../../types';
@@ -13,7 +14,17 @@ export function ApprovalText({ job }: { job: MaintenanceTicket }) {
     case 'budget':
       return <>ضمن الميزانية المعتمدة</>;
     case 'decision':
-      return <>قرار جمعية عمومية{job.approvalNote && ` (${job.approvalNote})`}</>;
+      return (
+        <>
+          قرار جمعية عمومية{job.approvalNote && ` (${job.approvalNote})`}
+          {job.voteId && (
+            <>
+              {' '}
+              <Link to={`/votes?v=${job.voteId}`}>شوف التصويت</Link>
+            </>
+          )}
+        </>
+      );
     case 'urgent':
       return <>شغل عاجل، يتعرض على أول جمعية</>;
     default:

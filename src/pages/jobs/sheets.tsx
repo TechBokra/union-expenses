@@ -19,9 +19,11 @@ import {
   type MaintenanceCategory,
   type MaintenancePriority,
   type MaintenanceTicket,
+  type MeetingDecision,
   type PaymentMethod,
   type VaultType,
 } from '../../types';
+import { DecisionPicker, type AssemblyDecision } from './DecisionPicker';
 
 const NOT_SAVED = 'ما اتحفظش. حاول تاني.';
 const CATEGORIES = Object.keys(MAINT_CATEGORY_LABEL) as MaintenanceCategory[];
@@ -118,6 +120,8 @@ export function ReportSheet({ onClose, onSent }: { onClose: () => void; onSent: 
   );
 }
 
+const minutesOf = (ops: { meetingDecisions: MeetingDecision[] }) => ops.meetingDecisions.map((d) => `${d.title}، ${d.meetingDate}`);
+
 /** A job the building needs: a new one, a resident's report being accepted, or a change to one. */
 export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; onClose: () => void }) {
   const { buildingId, name } = useSession();
@@ -133,6 +137,7 @@ export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; on
     dueDate: initial?.dueDate ?? '',
     approval: initial?.approval ?? (initial?.priority === 'urgent' ? 'urgent' : undefined) as JobApproval | undefined,
     approvalNote: initial?.approvalNote ?? '',
+    voteId: initial?.voteId,
     providerId: initial?.providerId,
     contractorName: initial?.contractorName,
     estimatedCost: initial?.estimatedCost ?? null as number | null,
@@ -140,7 +145,7 @@ export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; on
   const patch = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
   const { busy, err, save } = useSave(onClose);
   const accepting = !!initial && !initial.isJob;
-  const minutes = ops.meetingDecisions.map((d) => `${d.title}، ${d.meetingDate}`);
+  const minutes = minutesOf(ops);
 
   function setPriority(priority: MaintenancePriority) {
     // Only urgent work may go ahead without the assembly.
@@ -164,7 +169,7 @@ export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; on
               unitNumber: f.unitNumber.trim() || undefined,
               dueDate: f.dueDate || undefined,
               approvalNote: (f.approval === 'decision' && f.approvalNote.trim()) || undefined,
-              voteId: f.approval === 'decision' ? initial?.voteId : undefined,
+              voteId: f.approval === 'decision' ? f.voteId : undefined,
               estimatedCost: f.estimatedCost ?? undefined,
               isJob: true,
             };
@@ -199,15 +204,11 @@ export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; on
           </p>
         )}
         {f.approval === 'decision' && (
-          <label>
-            قرار إمتى؟ (التاريخ أو رقم المحضر)
-            <input list="job-minutes" maxLength={500} value={f.approvalNote} onChange={(e) => patch({ approvalNote: e.target.value })} />
-            <datalist id="job-minutes">
-              {minutes.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </label>
+          <DecisionPicker
+            value={{ voteId: f.voteId, note: f.approvalNote }}
+            onChange={(d) => patch({ voteId: d.voteId, approvalNote: d.note })}
+            minutes={minutes}
+          />
         )}
         <div className="grid2">
           <ProviderSelect
@@ -343,7 +344,8 @@ export function JobCostSheet({ job, onClose }: { job: MaintenanceTicket; onClose
 
 /** Urgent work that went ahead by itself was shown to the owners: from here on their decision covers it. */
 export function AssemblySheet({ job, onClose }: { job: MaintenanceTicket; onClose: () => void }) {
-  const [note, setNote] = useState('');
+  const ops = useBuildingOps(job.buildingId);
+  const [d, setD] = useState<AssemblyDecision>({ note: '' });
   const { busy, err, save } = useSave(onClose);
   return (
     <Sheet title="اتعرض على الجمعية العمومية" onClose={onClose}>
@@ -351,16 +353,13 @@ export function AssemblySheet({ job, onClose }: { job: MaintenanceTicket; onClos
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void save(() => saveTicket(job, { approval: 'decision', approvalNote: `شغل عاجل اتعرض على الجمعية ووافقت عليه: ${note.trim()}` }));
+          void save(() => saveTicket(job, { approval: 'decision', voteId: d.voteId, approvalNote: `شغل عاجل اتعرض على الجمعية ووافقت عليه: ${d.note.trim()}` }));
         }}
       >
         <p className="muted">
           {job.title} · {fmtDay(job.createdAt)}
         </p>
-        <label>
-          تاريخ الاجتماع أو رقم المحضر
-          <input required maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
+        <DecisionPicker value={d} onChange={setD} minutes={minutesOf(ops)} />
         <Foot err={err} busy={busy} label="الجمعية وافقت" />
       </form>
     </Sheet>

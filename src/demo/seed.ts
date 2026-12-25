@@ -556,7 +556,7 @@ export function buildDemo(today: string) {
             ticket(11, { ...allowed, category: 'cleaning', title: 'تنضيف البدروم', description: 'قبل زيارة فني الطفايات.', contractorName: 'عامل النظافة', status: 'review' }, daysAgo(7)),
             fixed(4, 'تغيير محبس خط المياه الرئيسي', { category: 'plumbing', title: 'محبس المياه الرئيسي مش بيقفل', description: 'محتاج تغيير قبل ما يسرّب.', unitNumber: '1' }),
             fixed(5, 'إصلاح لوحة كهرباء السلم', { category: 'electricity', title: 'المفتاح العمومي للسلم بيفصل', description: 'بيفصل كل يوم المغرب.', unitNumber: '9' }),
-            fixed(6, 'تغيير حبال الأسانسير', { approval: 'decision', approvalNote: `محضر الجمعية العمومية السنوية، ${assembly}`, category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
+            fixed(6, 'تغيير حبال الأسانسير', { approval: 'decision', voteId: 'demo-v5', approvalNote: 'تغيير حبال الأسانسير وتوزيع التكلفة على الوحدات', category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
             fixed(7, 'إصلاح تسريب ماسورة المنور', { approval: 'urgent', approvalNote: undefined, category: 'plumbing', priority: 'urgent', title: 'ماسورة المنور بتسرّب', description: 'رطوبة على حيطة الشقة من ناحية المنور.', unitNumber: '11' }),
           ]
         : [
