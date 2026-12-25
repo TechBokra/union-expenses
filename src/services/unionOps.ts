@@ -18,6 +18,8 @@ import type {
   ExpenseApproval,
   ExpenseCategory,
   FeeChange,
+  FeeDecision,
+  FinalAccount,
   ItemExemption,
   MaintenanceTicket,
   MeetingDecision,
@@ -28,6 +30,7 @@ import type {
   SpecialAssessment,
   Transaction,
   TxMeta,
+  UnionRegistry,
   UnitGroup,
   VaultTransfer,
   VaultType,
@@ -59,6 +62,10 @@ export interface BuildingOpsData {
   itemExemptions: ItemExemption[];
   /** Fees that units had before a change. Written by services/fees and the server only. */
   feeHistory: FeeChange[];
+  /** These three are written by services/decisions and services/fees only. */
+  feeDecisions: FeeDecision[];
+  finalAccounts: FinalAccount[];
+  registry: UnionRegistry;
   /** Per-unit details (owner/tenant, fees, opening arrears, access code). */
   unitMeta: Record<string, UnitMeta>;
   /** Main contact phone per unit (WhatsApp reminders). */
@@ -107,6 +114,9 @@ function emptyBuildingOps(): BuildingOpsData {
     unitGroups: [],
     itemExemptions: [],
     feeHistory: [],
+    feeDecisions: [],
+    finalAccounts: [],
+    registry: {},
     unitMeta: {},
     unitPhones: {},
     billingStart: '',
@@ -341,21 +351,24 @@ type ListKey =
   | 'budgets'
   | 'recurringExpenses';
 
+/** Decisions of the assembly are recorded one at a time, by services/decisions. */
+const DECISION_KEYS = ['voteId', 'decidedOn', 'decisionNote', 'inForce', 'approvedOn', 'approvalNote', 'changedAt'];
+
 const LIST_TABLES: { key: ListKey; table: string; omit?: string[] }[] = [
   // First, because announcements and claims point to a group.
   { key: 'unitGroups', table: 'unit_groups', omit: ['createdAt'] },
-  { key: 'itemExemptions', table: 'item_exemptions', omit: ['createdAt'] },
+  { key: 'itemExemptions', table: 'item_exemptions', omit: ['createdAt', ...DECISION_KEYS] },
   { key: 'paymentRequests', table: 'payment_requests', omit: ['proofDataUrl'] },
   { key: 'specialAssessments', table: 'special_assessments' },
   { key: 'maintenanceTickets', table: 'maintenance_tickets', omit: ['photoDataUrl'] },
   { key: 'serviceContacts', table: 'service_contacts', omit: ['userId'] },
   { key: 'boardMembers', table: 'board_members' },
-  { key: 'meetingDecisions', table: 'meeting_decisions', omit: ['votes'] },
+  { key: 'meetingDecisions', table: 'meeting_decisions', omit: ['votes', 'sentOn', 'sentNote'] },
   { key: 'announcementComments', table: 'announcement_comments' },
   // Who and when are stamped by the server.
   { key: 'vaultTransfers', table: 'vault_transfers', omit: ['createdAt', 'createdByName', 'createdBy'] },
   { key: 'cashCounts', table: 'cash_counts', omit: ['createdAt', 'createdByName', 'createdBy'] },
-  { key: 'budgets', table: 'budgets' },
+  { key: 'budgets', table: 'budgets', omit: DECISION_KEYS },
   { key: 'recurringExpenses', table: 'recurring_expenses', omit: ['createdAt'] },
 ];
 
@@ -410,11 +423,17 @@ function loadRemoteOps(buildingId: string, force = false): Promise<void> {
 
 async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
   // Everything in one answer. Payer names, receipts and transfer numbers of other people's units are left out.
-  const all = check(await supabase!.rpc('building_ops', { p_building: buildingId })) as Record<string, Row[]> & { is_admin: boolean; building_settings: Row | null };
+  const all = check(await supabase!.rpc('building_ops', { p_building: buildingId })) as Record<string, Row[]> & { is_admin: boolean; building_settings: Row | null; union_registry: Row | null };
   const { is_admin: isAdmin, building_settings: s, unit_details: details, tx_meta: meta, decision_votes: votes, expense_approvals: approvals } = all;
   const data = emptyBuildingOps();
   for (const t of LIST_TABLES) (data[t.key] as unknown[]) = all[t.table].map((r) => fromRow(r));
   data.feeHistory = all.unit_fee_history.map((r) => fromRow<FeeChange>(r));
+  data.feeDecisions = all.fee_decisions.map((r) => ({
+    ...fromRow<FeeDecision>(r),
+    units: all.fee_decision_units.filter((u) => u.decision_id === r.id).map((u) => fromRow<FeeDecision['units'][number]>(u, ['decision_id'])),
+  }));
+  data.finalAccounts = all.final_accounts.map((r) => fromRow<FinalAccount>(r));
+  data.registry = all.union_registry ? fromRow<UnionRegistry>(all.union_registry) : {};
   data.meetingDecisions = data.meetingDecisions.map((d) => ({
     ...d,
     votes: Object.fromEntries(
@@ -1003,8 +1022,15 @@ export const saveUnitGroup = (buildingId: string, group: UnitGroup) =>
 export const deleteUnitGroup = (buildingId: string, id: string) =>
   updateBuildingOps(buildingId, (cur) => ({ ...cur, unitGroups: cur.unitGroups.filter((g) => g.id !== id) }));
 
-export const saveExemption = (buildingId: string, exemption: ItemExemption) =>
-  updateBuildingOps(buildingId, (cur) => ({ ...cur, itemExemptions: put(cur.itemExemptions, exemption) }));
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Other units or other items need a decision of their own, so the old one goes, here and on the server. */
+export const saveExemption = (buildingId: string, x: Pick<ItemExemption, 'id' | 'items' | 'unitNumbers' | 'reason'>) =>
+  updateBuildingOps(buildingId, (cur) => {
+    const old = cur.itemExemptions.find((o) => o.id === x.id);
+    const covered = !!old && sameSet(old.items, x.items) && sameSet(old.unitNumbers, x.unitNumbers);
+    return { ...cur, itemExemptions: put(cur.itemExemptions, covered ? { ...old, ...x } : { ...x, buildingId, inForce: false }) };
+  });
 export const deleteExemption = (buildingId: string, id: string) =>
   updateBuildingOps(buildingId, (cur) => ({ ...cur, itemExemptions: cur.itemExemptions.filter((x) => x.id !== id) }));
 

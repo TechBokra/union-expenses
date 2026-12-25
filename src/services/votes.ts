@@ -40,6 +40,9 @@ export interface Assembly {
   startedAt: string | null;
   endedAt: string | null;
   notes: string;
+  /** Marked by hand when a copy of the minutes went to the local unit. */
+  sentOn: string | null;
+  sentNote: string | null;
   createdAt: string;
   units: AssemblyUnit[];
 }
@@ -129,6 +132,7 @@ export interface VoteCalls {
   cancel_vote: { p_vote: string };
   end_assembly: { p_assembly: string; p_notes: string };
   cancel_assembly: { p_assembly: string };
+  set_minutes_sent: { p_assembly: string; p_on: string | null; p_note: string };
   save_vote_weights: { p_building: string; p_rows: UnitWeight[] };
 }
 

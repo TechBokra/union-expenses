@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, mutate } from '../data';
 import { unitsLoaded, useBuilding, useOccupants, useUnits, type ExtendedUnit } from '../hooks';
 import { getUnitPhones, holderPhone, saveUnitDetails, unitPublicUrl } from '../services/arrears';
@@ -6,9 +7,11 @@ import { exportUnitsTemplateCsv, money } from '../services/export';
 import { parseUnitRows } from '../services/unitsImport';
 import { readXlsxRows } from '../services/sheet';
 import Papa from 'papaparse';
+import { decideFees, type DecisionRef } from '../services/decisions';
 import { saveFees } from '../services/fees';
+import { needsUnion, waitingFees } from '../services/legal';
 import { endTenancy, suggestedOccupancy } from '../services/occupancy';
-import { assertOpsLoaded, opsSaved, reloadOps } from '../services/unionOps';
+import { assertOpsLoaded, opsSaved, reloadOps, useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import {
   OCCUPANT_LABEL,
@@ -19,6 +22,7 @@ import {
 } from '../types';
 import { errorText } from '../lib/errors';
 import { Choice } from './Choice';
+import { DecisionField, DecisionSheet } from './DecisionField';
 import { FeeGuide } from './FeeGuide';
 
 /** Area, unit type (apartment/shop/office), occupancy, dual fees, opening balances, and WhatsApp contacts per unit. */
@@ -35,9 +39,16 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
   const [editorTab, setEditorTab] = useState<'fees' | 'opening'>('fees');
   const [copiedUnit, setCopiedUnit] = useState('');
   const [msg, setMsg] = useState('');
+  /** The assembly's decision behind the new fees, if there is one already. */
+  const [decision, setDecision] = useState<DecisionRef>();
+  const [savedFees, setSavedFees] = useState(0);
+  const [deciding, setDeciding] = useState(false);
+  const waiting = waitingFees(useBuildingOps(buildingId).feeDecisions);
   /** null = the default for what is being changed. */
   const [feesFrom, setFeesFrom] = useState<'now' | 'start' | null>(null);
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const feeBox = useRef<HTMLFormElement>(null);
 
   useEffect(() => setDraft(units), [JSON.stringify(units)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setPhones(savedPhones), [JSON.stringify(savedPhones)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,7 +125,9 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
       if (!unitsLoaded(buildingId)) throw new Error('جدول الوحدات لسه ما اتحملش، فمحفظناش حاجة. اتأكد من النت وحاول تاني.');
       await Promise.all(losing.map((u) => endTenancy(buildingId, u.unitNumber, u.occupancy)));
       // Before the rest, because this is what keeps the old fees for the months that passed.
-      await saveFees(buildingId, feeChanges, from === 'start');
+      await saveFees(buildingId, feeChanges, from === 'start', decision);
+      setDecision(undefined);
+      setSavedFees((n) => n + 1);
       const left = new Set(leaving.map((u) => u.unitNumber));
       await mutate(() =>
         api.saveUnits(draft.map((u) => ({ buildingId: u.buildingId, unitNumber: u.unitNumber, areaM2: u.areaM2, monthlyFee: u.monthlyFee }))),
@@ -200,6 +213,32 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
           <span className="muted small">حمّل الجدول، املاه في Excel، وارفعه تاني. الخانات الفاضية مش بتغير حاجة.</span>
           {importMsg && <span className={importMsg.ok ? 'ok' : 'error'}>{importMsg.text}</span>}
         </div>
+      )}
+
+      {waiting.length > 0 && needsUnion(units.length) && (
+        <div className="notice warn">
+          <p>
+            فيه اشتراك اتغيّر (وحدة {[...new Set(waiting.map((w) => w.unitNumber))].join('، ')}) ولسه ما اتسجلش قرار الجمعية العمومية بيه. التحصيل ماشي عادي، بس القانون بيخلي الجمعية هي اللي تحدد الاشتراك (
+            <Link to="/law?m=law-80">مادة 80</Link>).
+          </p>
+          {isAdmin && (
+            <button type="button" onClick={() => setDeciding(true)}>
+              سجّل القرار
+            </button>
+          )}
+        </div>
+      )}
+      {deciding && (
+        <DecisionSheet title="قرار الجمعية على الاشتراك" onSave={(r) => decideFees(buildingId, r)} onClose={() => setDeciding(false)}>
+          <ul className="small plain">
+            {waiting.map((w) => (
+              <li key={w.unitNumber + w.fund}>
+                وحدة {w.unitNumber}، {w.fund === 'owner' ? 'مساهمة المالك' : 'اشتراك الشاغل'}: {w.was > 0 ? `كان ${money(w.was)} وبقى ` : ''}
+                {money(w.fee)}
+              </li>
+            ))}
+          </ul>
+        </DecisionSheet>
       )}
 
       {isAdmin && editorTab === 'fees' && (
@@ -392,7 +431,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
       </div>
 
       {isAdmin && feeChanges.length > 0 && (
-        <div style={{ marginTop: '1rem' }}>
+        <form ref={feeBox} className="stack" style={{ marginTop: '1rem' }} onSubmit={(e) => e.preventDefault()}>
           <Choice
             label="الاشتراك الجديد يتحسب من إمتى؟"
             value={from}
@@ -402,7 +441,8 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
               { value: 'start', label: 'من بداية الحساب', hint: 'المتأخرات القديمة هتتحسب من جديد' },
             ]}
           />
-        </div>
+          <DecisionField key={savedFees} value={decision} onChange={setDecision} later="هيتحفظ ويفضل متعلّم عليه" />
+        </form>
       )}
 
       <div className="section-head" style={{ marginTop: '1rem' }}>
@@ -413,7 +453,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
         {isAdmin && (
           <div className="actions">
             {msg && <span className={msg === 'تم الحفظ' ? 'ok' : 'error'}>{msg}</span>}
-            <button type="button" className="primary" disabled={busy} onClick={save}>
+            <button type="button" className="primary" disabled={busy} onClick={() => (!feeChanges.length || !feeBox.current || feeBox.current.reportValidity()) && void save()}>
               {busy ? 'جارٍ الحفظ...' : 'حفظ بيانات الوحدات'}
             </button>
           </div>

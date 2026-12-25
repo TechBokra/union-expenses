@@ -25,7 +25,7 @@ import type {
   VaultTransfer,
   VaultType,
 } from '../types';
-import { seedVotes } from './seedVotes';
+import { LIFT_DECISION, seedVotes } from './seedVotes';
 import type { DemoVotes } from './votes';
 import { DEMO_A, DEMO_ADMIN, DEMO_ADMIN_2, DEMO_B, DEMO_CLEANER, DEMO_CONTRACTOR, DEMO_NAME_A, DEMO_NAME_B, RESIDENT_UNIT_A, RESIDENT_UNIT_B } from './roles';
 
@@ -75,6 +75,8 @@ const CAT: Record<CategoryKey, string> = { internal_residents: 'cat-internal', b
 /** Looks like a phone number and can't be dialled. */
 const NO_PHONE = '010XXXXXXXX';
 const MONTHS_BACK = 12;
+/** The paper that most made-up decisions point to. */
+const MINUTES = 'محضر الجمعية العمومية السنوية';
 /** What the building's assembly agreed on for each size of unit, in pounds a month. */
 const residentFee = (area: number) => (area < 100 ? 480 : area < 150 ? 1150 : area < 170 ? 1200 : 1450);
 const ownerFee = (area: number) => (area < 100 ? 120 : area < 150 ? 280 : area < 170 ? 300 : 350);
@@ -556,7 +558,7 @@ export function buildDemo(today: string) {
             ticket(11, { ...allowed, category: 'cleaning', title: 'تنضيف البدروم', description: 'قبل زيارة فني الطفايات.', contractorName: 'عامل النظافة', status: 'review' }, daysAgo(7)),
             fixed(4, 'تغيير محبس خط المياه الرئيسي', { category: 'plumbing', title: 'محبس المياه الرئيسي مش بيقفل', description: 'محتاج تغيير قبل ما يسرّب.', unitNumber: '1' }),
             fixed(5, 'إصلاح لوحة كهرباء السلم', { category: 'electricity', title: 'المفتاح العمومي للسلم بيفصل', description: 'بيفصل كل يوم المغرب.', unitNumber: '9' }),
-            fixed(6, 'تغيير حبال الأسانسير', { approval: 'decision', voteId: 'demo-v5', approvalNote: 'تغيير حبال الأسانسير وتوزيع التكلفة على الشقق، من غير محلات الدور الأرضي', category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
+            fixed(6, 'تغيير حبال الأسانسير', { approval: 'decision', voteId: 'demo-v5', approvalNote: LIFT_DECISION, category: 'elevator', priority: 'urgent', title: 'حبال الأسانسير محتاجة تغيير', description: 'ظهرت في الفحص الدوري، والأسانسير وقف لحد التغيير.' }),
             fixed(7, 'إصلاح تسريب ماسورة المنور', { approval: 'urgent', approvalNote: undefined, category: 'plumbing', priority: 'urgent', title: 'ماسورة المنور بتسرّب', description: 'رطوبة على حيطة الشقة من ناحية المنور.', unitNumber: '11' }),
           ]
         : [
@@ -614,13 +616,18 @@ export function buildDemo(today: string) {
         : [],
       unitGroups: s.garage.length ? [{ id: `${s.id}-g1`, ...by, name: 'مشتركين الجراج', unitNumbers: s.garage }] : [],
       itemExemptions: s.noLift.length
-        ? [{ id: `${s.id}-x1`, ...by, items: ['elevator', 'elevator_repair'], unitNumbers: s.noLift, reason: 'محلات الدور الأرضي مش بتستخدم الأسانسير', decidedOn: assembly }]
+        ? [{ id: `${s.id}-x1`, ...by, items: ['elevator', 'elevator_repair'], unitNumbers: s.noLift, reason: 'محلات الدور الأرضي مش بتستخدم الأسانسير', inForce: true, decidedOn: assembly, ...(s.id === DEMO_A ? { voteId: 'demo-v5', decisionNote: LIFT_DECISION } : { decisionNote: MINUTES }) }]
         : [],
       feeHistory: [],
+      feeDecisions: [],
+      finalAccounts: startMonth < assembly.slice(0, 4) ? [{ id: `${s.id}-fa1`, year: Number(assembly.slice(0, 4)) - 1, decidedOn: assembly, decisionNote: MINUTES }] : [],
+      // Made up, like the rest. The term ends in about two months, so its warning can be seen.
+      registry: { regNumber: 'رقم تجريبي ١٢٣', regDate: day(33, 12), regOffice: 'الوحدة المحلية (تجريبي)', boardElectedOn: day(34, 10), boardNote: 'محضر الجمعية العمومية التأسيسية' },
       maintenanceTickets,
       serviceContacts,
       boardMembers: [
         { id: `${s.id}-b1`, ...by, name: 'أحمد سامي', title: 'president', sinceDate: `${startMonth}-01` },
+        { id: `${s.id}-b5`, ...by, name: ownerOf('2'), title: 'vice_president', unitNumber: '2', sinceDate: `${startMonth}-01` },
         { id: `${s.id}-b2`, ...by, name: ownerOf('4'), title: 'treasurer', unitNumber: '4', sinceDate: `${startMonth}-01` },
         { id: `${s.id}-b3`, ...by, name: ownerOf('13'), title: 'board_member', unitNumber: '13', sinceDate: `${startMonth}-01` },
         { id: `${s.id}-b4`, ...by, name: ownerOf('9'), title: 'auditor', unitNumber: '9', sinceDate: `${startMonth}-01` },
@@ -649,6 +656,8 @@ export function buildDemo(today: string) {
                 votes: {},
                 createdBy: 'أحمد سامي',
                 createdAt: at(assembly),
+                sentOn: shiftDay(assembly, 6),
+                sentNote: 'اتسلّم باليد',
               },
             ]
           : [],
@@ -668,7 +677,7 @@ export function buildDemo(today: string) {
       ],
       vaultTransfers: vaultTransfers.reverse(),
       cashCounts: [{ id: `${s.id}-cc1`, ...by, vault: 'cash_drawer', recorded: cashNow, actual: cashNow, note: 'جرد مع أمين الصندوق', createdByName: 'أحمد سامي', createdAt: at(today) }],
-      budgets: [{ id: `${s.id}-bud`, ...by, year: y, lines, otherIncome: s.rent * 12 + (specialThisYear ? s.special!.each * liftUnits.length : 0), approvedOn: assembly.startsWith(String(y)) ? assembly : null }],
+      budgets: [{ id: `${s.id}-bud`, ...by, year: y, lines, otherIncome: s.rent * 12 + (specialThisYear ? s.special!.each * liftUnits.length : 0), changedAt: at(assembly), ...(assembly.startsWith(String(y)) ? { approvedOn: assembly, approvalNote: MINUTES } : {}) }],
       recurringExpenses,
       approvals: Object.fromEntries(
         [...jobs.values()].filter((t) => t.status === 'Paid' && t.createdBy === DEMO_ADMIN).map((t) => [t.id, { approvedName: ownerOf('4'), approvedAt: t.createdAt }]),

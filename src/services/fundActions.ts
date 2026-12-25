@@ -64,12 +64,17 @@ export async function recordCountDifference(buildingId: string, vault: VaultType
   );
 }
 
-export function saveBudget(buildingId: string, b: Pick<Budget, 'year' | 'lines' | 'otherIncome' | 'approvedOn'>) {
+export const sameAmounts = (a: Pick<Budget, 'lines' | 'otherIncome'>, b: Pick<Budget, 'lines' | 'otherIncome'>) =>
+  a.otherIncome === b.otherIncome && [...new Set([...Object.keys(a.lines), ...Object.keys(b.lines)])].every((k) => (a.lines[k] || 0) === (b.lines[k] || 0));
+
+/** The assembly approved certain amounts, so changing them removes its approval, here and on the server. */
+export function saveBudget(buildingId: string, b: Pick<Budget, 'year' | 'lines' | 'otherIncome'>) {
   const lines = Object.fromEntries(Object.entries(b.lines).filter(([, v]) => v > 0));
   const total = Object.values(lines).reduce((s, v) => s + v, 0);
-  return change(buildingId, 'حفظ الميزانية', `سنة ${b.year}`, `${money(total)}${b.approvedOn ? ` · موافقة الجمعية ${b.approvedOn}` : ''}`, (cur) => {
+  return change(buildingId, 'حفظ الميزانية', `سنة ${b.year}`, `${money(total)}`, (cur) => {
     const old = cur.budgets.find((x) => x.year === b.year);
-    const next: Budget = { id: old?.id ?? crypto.randomUUID(), buildingId, ...b, lines, approvedOn: b.approvedOn || null };
+    if (old && sameAmounts(old, { ...b, lines })) return cur;
+    const next: Budget = { id: old?.id ?? crypto.randomUUID(), buildingId, year: b.year, otherIncome: b.otherIncome, lines, approvedOn: null, changedAt: new Date().toISOString() };
     return { ...cur, budgets: [next, ...cur.budgets.filter((x) => x.year !== b.year)] };
   });
 }

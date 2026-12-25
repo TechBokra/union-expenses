@@ -1,7 +1,10 @@
 import { api, mutate, useSharedQuery } from '../data';
 import { supabase } from '../data/supabase';
 import type { ExtendedUnit } from '../hooks';
-import type { FeeFund, FeeChange, ItemExemption, UnitType } from '../types';
+import { localDate } from '../lib/today';
+import { useSession } from '../store/session';
+import type { FeeChange, FeeDecision, FeeFund, ItemExemption, UnitType } from '../types';
+import type { DecisionRef } from './decisions';
 import { itemInfo } from './expenseItems';
 import { exemptUnits, landKnown, lawWeight, payable, portion } from './shares';
 import { updateBuildingOps } from './unionOps';
@@ -78,22 +81,39 @@ export function historyAfter(history: FeeChange[], changes: { unitNumber: string
   return next;
 }
 
-/** Saves changed fees. They start this month and past months stay as they were, unless `fromStart`. */
-export async function saveFees(buildingId: string, rows: { unitNumber: string; was: FeeRow; now: FeeRow }[], fromStart: boolean) {
+/**
+ * Saves changed fees. They start this month and past months stay as they were, unless `fromStart`.
+ * Without the assembly's decision they still count, so that collecting never stops, and are kept as waiting for one.
+ */
+export async function saveFees(buildingId: string, rows: { unitNumber: string; was: FeeRow; now: FeeRow }[], fromStart: boolean, decision?: DecisionRef) {
   if (!rows.length) return;
   if (supabase) {
     const { error } = await supabase.rpc('save_unit_fees', {
       p_building: buildingId,
       p_rows: rows.map((r) => ({ unit: r.unitNumber, ...r.now })),
       p_from_start: fromStart,
+      p_vote: decision?.voteId ?? null,
+      p_on: decision?.on ?? null,
+      p_note: decision?.note ?? null,
     });
     if (error) throw new Error(error.message);
     return;
   }
+  const d = decision && (await import('../demo/decisions')).demoDecision(buildingId, decision, false);
   const saved = new Map((await api.listUnits(buildingId)).map((u) => [u.unitNumber, u]));
   await mutate(() =>
     api.saveUnits(rows.map((r) => ({ buildingId, unitNumber: r.unitNumber, areaM2: saved.get(r.unitNumber)?.areaM2 ?? 0, monthlyFee: r.now.residency }))),
   );
-  const changes = rows.flatMap((r) => (['residency', 'owner'] as const).filter((f) => r.was[f] !== r.now[f]).map((fund) => ({ unitNumber: r.unitNumber, fund, was: r.was[fund] })));
-  updateBuildingOps(buildingId, (cur) => ({ ...cur, feeHistory: historyAfter(cur.feeHistory, changes, lastMonth(), fromStart) }));
+  const changes = rows.flatMap((r) => (['residency', 'owner'] as const).filter((f) => r.was[f] !== r.now[f]).map((fund) => ({ unitNumber: r.unitNumber, fund, was: r.was[fund], fee: r.now[fund] })));
+  const made: FeeDecision = {
+    id: crypto.randomUUID(),
+    fromMonth: fromStart ? undefined : localDate().slice(0, 7),
+    voteId: d?.voteId,
+    decidedOn: d?.on,
+    decisionNote: d?.note,
+    createdByName: useSession.getState().name,
+    createdAt: new Date().toISOString(),
+    units: changes,
+  };
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, feeHistory: historyAfter(cur.feeHistory, changes, lastMonth(), fromStart), feeDecisions: [...cur.feeDecisions, made] }));
 }

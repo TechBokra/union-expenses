@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AreaPicker } from '../components/AreaPicker';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
 import { BuildingPhoto } from '../components/BuildingPhoto';
@@ -45,6 +45,17 @@ export function BuildingPage() {
   const units = useUnits();
   const ops = useBuildingOps(buildingId);
   const setFilters = useFilters((s) => s.set);
+
+  // The home page links straight to the units (?t=units). The page draws in steps, so it is held there for the first moment.
+  const unitsHead = useRef<HTMLHeadingElement>(null);
+  const toUnits = useSearchParams()[0].get('t') === 'units';
+  useEffect(() => {
+    if (!toUnits) return;
+    const go = () => unitsHead.current?.scrollIntoView();
+    go();
+    const again = window.setTimeout(go, 400);
+    return () => window.clearTimeout(again);
+  }, [toUnits, building?.id]);
 
   const [draft, setDraft] = useState<Building | undefined>();
   const [finDraft, setFinDraft] = useState<BuildingFinanceConfig>(ops.financeConfig);
@@ -548,7 +559,7 @@ export function BuildingPage() {
         </div>
       )}
 
-      <h3>
+      <h3 ref={unitsHead} style={{ scrollMarginTop: '4.5rem' }}>
         الوحدات هذا الشهر ({month}): دفعت {paidUnits.size} من {building.unitCount}
       </h3>
       <UnitsEditor paidUnits={paidUnits} />

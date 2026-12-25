@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
+import { UnionPapers } from '../components/UnionPapers';
 import { api, useQuery } from '../data';
 import { useBuilding, useOccupants } from '../hooks';
 import { buildingUrl } from '../services/compounds';
@@ -416,7 +417,7 @@ function BoardStructure() {
         <div>
           <h3 style={{ margin: 0 }}>هيكل مجلس الإدارة ومراجعو الحسابات</h3>
           <p className="muted small" style={{ margin: '0.2rem 0 0' }}>
-            تحديد رئيس الاتحاد وأمين الصندوق وأعضاء المجلس، مع تعيين حتى 3 مراجعي حسابات ({auditorsCount}/3) للاطلاع على التقارير دون تعديل.
+            تحديد رئيس الاتحاد ونائبه وأمين الصندوق وأعضاء المجلس، مع تعيين حتى 3 مراجعي حسابات ({auditorsCount}/3) للاطلاع على التقارير دون تعديل.
           </p>
         </div>
       </div>
@@ -572,6 +573,7 @@ export function Settings() {
       </header>
       {!canInspect && <p className="muted">الإعدادات متاحة لمدير الاتحاد أو مراجع الحسابات فقط.</p>}
 
+      {canInspect && <UnionPapers />}
       {canInspect && <BoardStructure />}
 
       <AdminOnly>

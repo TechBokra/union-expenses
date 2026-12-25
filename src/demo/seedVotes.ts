@@ -6,6 +6,8 @@ import { demoRoll, type DemoVotes } from './votes';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+/** Voted on in the app, and what the lift job and the shops' exemption stand on. */
+export const LIFT_DECISION = 'تغيير حبال الأسانسير وتوزيع التكلفة على الشقق، من غير محلات الدور الأرضي';
 
 /** An open poll, a finished one, last year's meeting, and a meeting going on right now so every step can be tried. */
 export function seedVotes(units: Unit[], meta: Record<string, UnitMeta>, assemblyDay: string): DemoVotes {
@@ -39,12 +41,12 @@ export function seedVotes(units: Unit[], meta: Record<string, UnitMeta>, assembl
     assemblies: [
       {
         id: 'demo-as2', buildingId: DEMO_A, title: 'جمعية عمومية لأعمال العمارة', place: 'مدخل العمارة', agenda: 'مناقشة عروض الأسعار اللي وصلت للمجلس.',
-        invitedOn: at(-21 * DAY).slice(0, 10), meetsAt: at(-HOUR / 2), secondAt: at(HOUR), status: 'open', session: 1, startedAt: at(-HOUR / 3), endedAt: null, notes: '', createdAt: at(-21 * DAY), ...live,
+        invitedOn: at(-21 * DAY).slice(0, 10), meetsAt: at(-HOUR / 2), secondAt: at(HOUR), status: 'open', session: 1, startedAt: at(-HOUR / 3), endedAt: null, notes: '', sentOn: null, sentNote: null, createdAt: at(-21 * DAY), ...live,
       },
       {
         id: 'demo-as1', buildingId: DEMO_A, title: 'الجمعية العمومية السنوية', place: 'مدخل العمارة', agenda: 'حساب السنة وأعمال الأسانسير.',
         invitedOn: after(heldAt, -20 * DAY).slice(0, 10), meetsAt: heldAt, secondAt: after(heldAt, HOUR), status: 'ended', session: 1, startedAt: heldAt, endedAt: after(heldAt, 2 * HOUR),
-        notes: 'اتعرض حساب السنة على الحاضرين واترد على أسئلتهم.', createdAt: after(heldAt, -20 * DAY), ...held,
+        notes: 'اتعرض حساب السنة على الحاضرين واترد على أسئلتهم.', sentOn: null, sentNote: null, createdAt: after(heldAt, -20 * DAY), ...held,
       },
     ],
     votes: [
@@ -58,7 +60,7 @@ export function seedVotes(units: Unit[], meta: Record<string, UnitMeta>, assembl
       { ...base, id: 'demo-v3', kind: 'decision', assemblyId: 'demo-as2', title: 'دهان مدخل العمارة والسلم بتكلفة ١٨٬٠٠٠ ج.م', closesAt: null, openedAt: at(-HOUR / 6), closedAt: null, createdAt: at(-21 * DAY), status: 'open', result: null, ballots: ballots([1, 3, 4, 6, 9], [2, 11]) },
       { ...base, id: 'demo-v4', kind: 'decision', assemblyId: 'demo-as2', title: 'انتخاب سمير لطفي أمين صندوق', board: true, secret: true, closesAt: null, openedAt: null, closedAt: null, createdAt: at(-21 * DAY + 1000), status: 'draft', result: null, ballots: [] },
       {
-        ...base, id: 'demo-v5', kind: 'decision', assemblyId: 'demo-as1', title: 'تغيير حبال الأسانسير وتوزيع التكلفة على الشقق، من غير محلات الدور الأرضي', closesAt: null, openedAt: heldAt, closedAt: after(heldAt, HOUR), createdAt: after(heldAt, -20 * DAY), status: 'closed',
+        ...base, id: 'demo-v5', kind: 'decision', assemblyId: 'demo-as1', title: LIFT_DECISION, closesAt: null, openedAt: heldAt, closedAt: after(heldAt, HOUR), createdAt: after(heldAt, -20 * DAY), status: 'closed',
         result: {
           choices: { yes: { n: 14, w: weigh('yes') }, no: { n: 2, w: weigh('no') }, abstain: { n: 1, w: weigh('abstain') } },
           members: 24, attending: 17, attendingWeight: heldWeight, entitled: 17, entitledWeight: heldWeight, late: [], basis: 'land', passed: weigh('yes') * 2 > heldWeight, passedByHeads: true,

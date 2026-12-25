@@ -4,11 +4,13 @@ import { useBuilding } from '../../hooks';
 import { num } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
 import { elementToPdf } from '../../services/pdf';
+import { useBuildingOps } from '../../services/unionOps';
 import { attends, CHOICES, fmtWhen, quorum, share, type Assembly, type VoteItem } from '../../services/votes';
 
 /** The papers the law wants on paper: the invitation members sign for, and the minutes with the attendance sheet. */
 export function AssemblyPaper({ assembly: a, items, kind }: { assembly: Assembly; items: VoteItem[]; kind: 'invite' | 'minutes' }) {
   const building = useBuilding();
+  const { regNumber } = useBuildingOps(building?.id ?? '').registry;
   const ref = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -42,6 +44,7 @@ export function AssemblyPaper({ assembly: a, items, kind }: { assembly: Assembly
           <p>
             <strong>اتحاد شاغلي {building?.name ?? 'العقار'}</strong>
             {building?.address ? ` · ${building.address}` : ''}
+            {regNumber && ` · رقم القيد ${regNumber}`}
           </p>
         </div>
         <p>
