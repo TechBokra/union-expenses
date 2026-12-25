@@ -23,6 +23,8 @@ import type {
   VaultTransfer,
   VaultType,
 } from '../types';
+import { seedVotes } from './seedVotes';
+import type { DemoVotes } from './votes';
 import { DEMO_A, DEMO_ADMIN, DEMO_ADMIN_2, DEMO_B, DEMO_CONTRACTOR, DEMO_NAME_A, DEMO_NAME_B, RESIDENT_UNIT_A, RESIDENT_UNIT_B } from './roles';
 
 /**
@@ -50,6 +52,7 @@ export interface DemoData {
   notifications: (AppNotification & { building_id: string; group_id?: string })[];
   /** When each person last opened the notifications, by building and user. */
   seen: Record<string, string>;
+  votes: DemoVotes;
   compound: {
     name: string;
     area: string;
@@ -537,8 +540,6 @@ export function buildDemo(today: string) {
             fixed(2, 'تغيير ماسورة صرف', { category: 'plumbing', title: 'ريحة صرف في المدخل', description: 'ماسورة مكسورة تحت السلم.', unitNumber: '2' }),
           ];
 
-    const votes = (yes: number[], no: number[], abstain: number[]) =>
-      Object.fromEntries([...yes.map((n) => [`وحدة ${n}`, 'yes']), ...no.map((n) => [`وحدة ${n}`, 'no']), ...abstain.map((n) => [`وحدة ${n}`, 'abstain'])]) as Record<string, 'yes' | 'no' | 'abstain'>;
     const announcements: Announcement[] =
       s.id === DEMO_A
         ? [
@@ -598,10 +599,9 @@ export function buildDemo(today: string) {
                 ...by,
                 title: 'لمبات السلم بحساس حركة',
                 meetingDate: daysAgo(9),
-                attendeesSummary: 'تصويت على التطبيق',
+                attendeesSummary: 'مجلس الإدارة',
                 decisionsText: 'التكلفة التقديرية ٦٬٥٠٠ ج.م من صندوق أصحاب الشقق، والهدف تقليل فاتورة كهرباء السلم.',
-                pollQuestion: 'توافق نركّب لمبات بحساس حركة على السلم كله؟',
-                votes: votes([1, 3, 4, 6, 8, 9, 11, 13, 14, 15, 17, 18, 20, 24], [2, 16, 23], [10]),
+                votes: {},
                 createdBy: 'أحمد سامي',
                 createdAt: at(daysAgo(9)),
               },
@@ -612,8 +612,7 @@ export function buildDemo(today: string) {
                 meetingDate: assembly,
                 attendeesSummary: 'حضور ١٧ وحدة من ٢٤',
                 decisionsText: '١. اعتماد حساب السنة.\n٢. تغيير حبال الأسانسير وتوزيع تكلفتها بالتساوي على الشقق، من غير محلات الدور الأرضي.\n٣. تجنيب ١٬٠٠٠ ج.م كل شهر لاحتياطي الطوارئ.',
-                pollQuestion: 'توافق على تغيير حبال الأسانسير وتوزيع التكلفة بالتساوي؟',
-                votes: votes([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 17, 18, 20, 24], [12, 23], [19]),
+                votes: {},
                 createdBy: 'أحمد سامي',
                 createdAt: at(assembly),
               },
@@ -691,6 +690,7 @@ export function buildDemo(today: string) {
     occupants: built.flatMap((b) => b.occupants),
     notifications: built.flatMap((b) => b.notifications),
     seen: {},
+    votes: seedVotes(built[0].units, built[0].ops.unitMeta, day(5, 10)),
     compound: { name: 'كمبوند الياسمين (تجريبي)', area: '', address: 'هليوبوليس الجديدة', contact: '', default_split: 'units', services: SERVICES.map((x) => ({ ...x })), expenses: expenses.reverse(), charges },
   };
   return {

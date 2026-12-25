@@ -12,7 +12,7 @@ import { api, mutate } from '../data';
 import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { money } from '../services/export';
 import { ALL_ITEMS, itemInfo } from '../services/expenseItems';
-import { exemptUnits, lawWeight } from '../services/shares';
+import { exemptUnits, landKnown, lawWeight } from '../services/shares';
 import { shareOut } from '../services/split';
 import { round2, summarizeByFund } from '../services/reports';
 import {
@@ -128,10 +128,11 @@ export function BuildingPage() {
     if (splitScope === 'commercial_only') return u.unitType !== 'apartment';
     return true;
   });
-  const totalArea = scopedUnits.reduce((s, u) => s + lawWeight(u), 0);
-  const missingArea = splitMode === 'area' ? scopedUnits.filter((u) => !u.areaM2) : [];
+  const byLand = landKnown(units);
+  const totalArea = scopedUnits.reduce((s, u) => s + lawWeight(u, byLand), 0);
+  const missingArea = splitMode === 'area' ? scopedUnits.filter((u) => !lawWeight(u, byLand)) : [];
   const effectiveAreaMode = splitMode === 'area' && totalArea > 0;
-  const shares = shareOut(splitAmount, scopedUnits.map((u) => (effectiveAreaMode ? lawWeight(u) : 1)));
+  const shares = shareOut(splitAmount, scopedUnits.map((u) => (effectiveAreaMode ? lawWeight(u, byLand) : 1)));
   const shareByUnit = new Map(scopedUnits.map((u, i) => [u.unitNumber, shares[i]]));
   const shareOf = (u: (typeof units)[number]) => shareByUnit.get(u.unitNumber) ?? 0;
 
@@ -429,7 +430,7 @@ export function BuildingPage() {
             <label>
               طريقة التوزيع
               <select disabled={!isAdmin} value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'area' | 'equal')}>
-                <option value="area">زي القانون: بالمساحة، والتجاري بالضعف</option>
+                <option value="area">زي القانون: {byLand ? 'بنصيب الأرض' : 'بالمساحة'}، والتجاري بالضعف</option>
                 <option value="equal">بالتساوي على الوحدات</option>
               </select>
             </label>

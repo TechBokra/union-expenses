@@ -3,7 +3,7 @@ import type { ExpenseCategory, FeeChange, ItemExemption } from '../../types';
 import { computeUnitArrears, feeInMonth, holderPhone, unitReminders } from '../arrears';
 import { feesFromBudget, historyAfter } from '../fees';
 import { sideOf } from '../occupancy';
-import { exemptUnits, lawWeight, payable } from '../shares';
+import { exemptUnits, landKnown, lawWeight, payable } from '../shares';
 
 const cats = [
   { id: 'res', key: 'internal_residents' },
@@ -96,4 +96,12 @@ describe('a unit is with its owner or its tenant', () => {
     expect(decodeURIComponent(owner.url)).not.toContain('الإقامة');
     expect(unitReminders(row('owner_occupied'), undefined, '2026-01')).toHaveLength(1);
   });
+});
+
+it('weighs by the land share only once every unit has one', () => {
+  const units = [{ areaM2: 100, landM2: 10, unitType: 'apartment' as const }, { areaM2: 50, landM2: 10, unitType: 'shop' as const }];
+  expect(landKnown(units)).toBe(true);
+  expect(units.map((u) => lawWeight(u, true))).toEqual([10, 20]);
+  expect(landKnown([...units, { landM2: undefined }])).toBe(false);
+  expect(units.map((u) => lawWeight(u))).toEqual([100, 100]);
 });

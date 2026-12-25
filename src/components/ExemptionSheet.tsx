@@ -63,7 +63,7 @@ export function ExemptionSheet({ units, exemption, onClose }: { units: ExtendedU
         </label>
         <p className="muted small">
           القانون بيقسم المصاريف على كل الوحدات بنصيبها من الأرض (<Link to="/law?m=reg-157">مادة 157 من اللائحة</Link>) ومفيهوش نص يعفي الدور الأرضي،
-          فالأحسن الاستثناء يبقى بقرار من الجمعية العمومية. الاستثناء بيتطبق على المطالبات والاشتراكات الجديدة بس، والشهور اللي فاتت زي ما هي.
+          فالأحسن الاستثناء يبقى بقرار من <Link to="/votes">الجمعية العمومية</Link>. الاستثناء بيتطبق على المطالبات والاشتراكات الجديدة بس، والشهور اللي فاتت زي ما هي.
         </p>
         {err && <p className="error" role="alert">{err}</p>}
         <button className="primary large" disabled={busy}>

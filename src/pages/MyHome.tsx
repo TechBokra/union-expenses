@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import buildingFacadeImg from '../assets/images/building_facade_default_1796933964826.jpg';
+import { OpenVotes } from '../components/OpenVotes';
 import { PaySheet } from '../components/PaySheet';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { SummaryCards } from '../components/SummaryCards';
@@ -62,6 +63,7 @@ export function MyHome() {
   return (
     <section>
       <UnitPicker />
+      <OpenVotes />
       <div className="due-hero">
         <img src={photo || buildingFacadeImg} alt="" referrerPolicy="no-referrer" />
         <div className={`due ${due > 0 ? 'owes' : ''}`}>

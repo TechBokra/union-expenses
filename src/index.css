@@ -1174,3 +1174,59 @@ label.budget-row:last-child { border-bottom: 0; }
 label.budget-row input { width: 8.5rem; flex-shrink: 0; }
 .tx-extra { display: block; }
 .coverage { margin-block: 1rem; }
+
+/* ---------- Votes and the general assembly ---------- */
+.quick.vote-quick { grid-template-columns: 1fr 1fr; margin-bottom: 0.5rem; }
+main h2 + .stack, main h2 + .assembly-row { margin-top: 0.75rem; }
+.stack + h2, .assembly-row + h2, .panel + h2 { margin-top: 1.75rem; }
+.todo:has(+ .due-hero) { margin-bottom: 2rem; }
+.vote h3 { margin: 0.35rem 0; font-size: 1.15rem; line-height: 1.6; }
+.vote.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.vote-kind { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
+.vote-badge { font-size: 0.82rem; font-weight: 600; padding: 0.1rem 0.6rem; border-radius: 6px; background: var(--surface-subtle); color: var(--muted); }
+.vote-badge.decision { background: var(--sidebar); color: #ffffff; }
+.vote-badge.poll { background: var(--accent-soft); color: var(--accent-hover); }
+.ballot { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.ballot-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.ballot-row button { min-height: 56px; font-size: 1.02rem; padding-inline: 0.4rem; }
+.ballot-row .on { color: #ffffff; background: var(--muted); border-color: var(--muted); }
+.ballot-row .yes.on { background: var(--good); border-color: var(--good); }
+.ballot-row .no.on { background: var(--bad); border-color: var(--bad); }
+.warn-text { color: var(--warn); }
+.vote-outcome { font-family: var(--display); font-weight: 700; font-size: 1.15rem; }
+.vote-outcome.yes { color: var(--good); }
+.vote-outcome.no { color: var(--bad); }
+.tally { margin: 0.5rem 0; display: grid; gap: 0.4rem; }
+.tally > div { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: 0.5rem; }
+.tally dd { margin: 0; display: grid; grid-template-columns: 1fr 8.5rem; align-items: center; gap: 0.75rem; }
+.tally .meter { margin: 0; }
+.tally .meter.vote-yes i { background: var(--good); }
+.tally .meter.vote-no i { background: var(--bad); }
+.tally .meter.vote-abstain i { background: var(--line-strong); }
+.vote-under { margin-top: 0.6rem; }
+.assembly-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.9rem 1.25rem; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); }
+.assembly-row span { display: flex; flex-direction: column; }
+.assembly-row small { color: var(--muted); }
+.assembly-row b { font-size: 0.92rem; color: var(--accent); }
+.assembly-row.open { background: var(--sidebar); border-color: var(--sidebar); color: #ffffff; }
+.assembly-row.open small { color: var(--sidebar-ink); }
+.assembly-row.open b { color: var(--lamp); }
+.attendance-line strong { font-family: var(--display); font-size: 1.3rem; }
+.seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0.4rem; margin-top: 0.6rem; }
+.seats button { flex-direction: column; gap: 0; min-height: 56px; padding: 0.25rem; background: var(--surface-subtle); border-color: transparent; }
+.seats small { font-weight: 400; font-size: 0.78rem; }
+.seats .here { background: var(--lamp); color: var(--lamp-ink); }
+.seats button:disabled { opacity: 1; }
+label.check { flex-direction: row; align-items: center; gap: 0.5rem; width: auto; }
+label.check input { width: 20px; height: 20px; min-height: 0; flex-shrink: 0; }
+.decision-fields { display: grid; gap: 0.5rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--line); }
+.hall { list-style: none; margin: 0; padding: 0; }
+.hall li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) {
+  .tally dd { grid-template-columns: 1fr; gap: 0.15rem; }
+}
+@media (max-width: 560px) {
+  .quick.vote-quick { grid-template-columns: 1fr; }
+  .quick.vote-quick button { grid-column: auto; min-height: 72px; align-items: flex-start; text-align: start; }
+  .quick.vote-quick button:not(.primary) span { display: block; }
+}

@@ -5,6 +5,7 @@ import { num } from '../lib/dates';
 import { useToday } from '../lib/today';
 import { money } from '../services/export';
 import { feesFromBudget, useCityFees, type FeeRow, type FeeSplit } from '../services/fees';
+import { landKnown } from '../services/shares';
 import { useContent } from '../services/siteContent';
 import { useBuildingOps } from '../services/unionOps';
 import { useSession } from '../store/session';
@@ -32,7 +33,7 @@ export function FeeGuide({ units, onFill }: { units: ExtendedUnit[]; onFill: (fe
   );
 
   const budget = ops.budgets.find((b) => b.year === year) ?? ops.budgets.find((b) => b.year === year + 1);
-  const noArea = units.some((u) => !u.areaM2);
+  const noArea = !landKnown(units) && units.some((u) => !u.areaM2);
   const byLaw = split === 'law' && !noArea;
   const needed = budget && feesFromBudget({ units, lines: budget.lines, otherIncome: budget.otherIncome, exemptions: ops.itemExemptions, split: byLaw ? 'law' : 'equal' });
   const range = (fund: FeeFund) => {

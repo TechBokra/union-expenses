@@ -16,6 +16,8 @@ export interface UnitMeta {
   ownerPhone?: string;
   tenantPhone?: string;
   accessCode?: string;
+  /** The unit's share of the land, from the voting weights. */
+  landM2?: number;
 }
 
 interface ArrearsUnitInput extends Omit<Unit, 'id'> {

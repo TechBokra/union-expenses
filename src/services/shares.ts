@@ -3,9 +3,13 @@ import { round2 } from './reports';
 
 /**
  * How much a unit weighs in the union's costs and votes (article 157 of the regulations): by its share of the land, with a commercial
- * or office metre counted twice. The unit's own area stands in for its land share, which grows with it.
+ * or office metre counted twice. Until every unit's land share is known the units' own areas stand in for it: the two never mix.
  */
-export const lawWeight = (u: { areaM2: number; unitType: UnitType }) => u.areaM2 * (u.unitType === 'apartment' ? 1 : 2);
+export const lawWeight = (u: { areaM2: number; landM2?: number; unitType: UnitType }, byLand = false) =>
+  ((byLand ? u.landM2 : u.areaM2) ?? 0) * (u.unitType === 'apartment' ? 1 : 2);
+
+/** Whether the land share of every unit of the building is written down. */
+export const landKnown = (all: { landM2?: number }[]) => all.length > 0 && all.every((u) => (u.landM2 ?? 0) > 0);
 
 /** The units left out of an item. */
 export function exemptUnits(exemptions: ItemExemption[], item: string): Set<string> {

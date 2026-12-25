@@ -41,6 +41,7 @@ export function useAttachments(): Map<string, Attachment[]> {
 export interface ExtendedUnit {
   unitNumber: string;
   areaM2: number;
+  landM2?: number;
   monthlyFee: number;
   ownerFee: number;
   occupancy: UnitOccupancy;
@@ -73,6 +74,7 @@ export function useUnits(): ExtendedUnit[] {
     return {
       unitNumber,
       areaM2: s?.areaM2 ?? 0,
+      landM2: m?.landM2,
       monthlyFee: s?.monthlyFee ?? 0,
       ownerFee: m?.ownerFee ?? 0,
       occupancy: m?.occupancy ?? 'owner_occupied',

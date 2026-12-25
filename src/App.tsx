@@ -39,6 +39,7 @@ const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.R
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const SharedReport = lazy(() => import('./pages/SharedReport').then((m) => ({ default: m.SharedReport })));
 const Transactions = lazy(() => import('./pages/Transactions').then((m) => ({ default: m.Transactions })));
+const Votes = lazy(() => import('./pages/Votes').then((m) => ({ default: m.Votes })));
 const UnitPublicPage = lazy(() => import('./pages/UnitPublicPage').then((m) => ({ default: m.UnitPublicPage })));
 
 function Home() {
@@ -121,6 +122,7 @@ export default function App() {
           <Route path="portfolio" element={<Portfolio />} />
           <Route path="compound" element={<Compound />} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
+          <Route path="votes" element={<Votes />} />
           <Route path="notifications" element={<Notifications />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

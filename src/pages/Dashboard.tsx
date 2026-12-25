@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { CollectSheet } from '../components/CollectSheet';
+import { OpenVotes } from '../components/OpenVotes';
 import { SetupChecklist } from '../components/SetupChecklist';
 import { Sheet } from '../components/Sheet';
 import { SummaryCards } from '../components/SummaryCards';
@@ -127,6 +128,7 @@ export function Dashboard() {
         <SetupChecklist onAddIncome={() => setCollect({})} />
       </AdminOnly>
 
+      <OpenVotes />
       {todo.length > 0 && (
         <ul className="todo">
           {todo.map((t) => (

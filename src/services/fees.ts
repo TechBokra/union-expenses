@@ -3,7 +3,7 @@ import { supabase } from '../data/supabase';
 import type { ExtendedUnit } from '../hooks';
 import type { FeeFund, FeeChange, ItemExemption, UnitType } from '../types';
 import { itemInfo } from './expenseItems';
-import { exemptUnits, lawWeight, payable, portion } from './shares';
+import { exemptUnits, landKnown, lawWeight, payable, portion } from './shares';
 import { updateBuildingOps } from './unionOps';
 
 export type FeeRow = Record<FeeFund, number>;
@@ -14,20 +14,21 @@ export type FeeSplit = 'equal' | 'law';
  * and other expected income lowers every unit's part.
  */
 export function feesFromBudget(p: {
-  units: Pick<ExtendedUnit, 'unitNumber' | 'areaM2' | 'unitType'>[];
+  units: Pick<ExtendedUnit, 'unitNumber' | 'areaM2' | 'landM2' | 'unitType'>[];
   lines: Record<string, number>;
   otherIncome: number;
   exemptions: ItemExemption[];
   split: FeeSplit;
 }): Record<string, FeeRow> {
   const sums: Record<string, FeeRow> = Object.fromEntries(p.units.map((u) => [u.unitNumber, { residency: 0, owner: 0 }]));
+  const byLand = landKnown(p.units);
   let total = 0;
   for (const [item, yearly] of Object.entries(p.lines)) {
     if (!(yearly > 0)) continue;
     const out = exemptUnits(p.exemptions, item);
     // An item everyone is left out of still has to be paid for.
     const sharing = p.units.some((u) => !out.has(u.unitNumber)) ? p.units.filter((u) => !out.has(u.unitNumber)) : p.units;
-    const weight = (u: (typeof p.units)[number]) => (p.split === 'law' ? lawWeight(u) : 1);
+    const weight = (u: (typeof p.units)[number]) => (p.split === 'law' ? lawWeight(u, byLand) : 1);
     const weights = sharing.reduce((s, u) => s + weight(u), 0);
     const fund: FeeFund = itemInfo(item).fund === 'building_obligations' ? 'owner' : 'residency';
     total += yearly;
