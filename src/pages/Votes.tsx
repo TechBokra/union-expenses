@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAutoRefresh } from '../data';
 import { num } from '../lib/dates';
 import { attends, fmtWhen, useVotes, type Assembly } from '../services/votes';
 import { useIsAdmin, useSession } from '../store/session';
@@ -15,6 +16,8 @@ export function Votes() {
   const buildingId = useSession((s) => s.buildingId);
   const isAdmin = useIsAdmin();
   const data = useVotes(buildingId);
+  // A meeting is live: a decision opened by the admin has to reach the phones already on this page.
+  useAutoRefresh(20_000);
   const [params, setParams] = useSearchParams();
   const [sheet, setSheet] = useState<'' | 'poll' | 'assembly' | 'weights'>('');
   const voteId = params.get('v');

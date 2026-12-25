@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import { invalidate, useSharedQuery } from '../data';
+import { invalidate, useAutoRefresh, useSharedQuery } from '../data';
 import { check } from '../data/fetchAll';
 import { signedUrls } from '../data/signedUrls';
 import { supabase } from '../data/supabase';
@@ -209,21 +208,10 @@ async function readProviderHome(): Promise<ProviderHome[]> {
   }));
 }
 
-const REFRESH_MS = 60_000;
-
 /** Jobs and money of the signed-in provider in every building they work with; null until known. */
 export function useProviderHome(): ProviderHome[] | null {
   const userId = useSession((s) => s.userId);
-  useEffect(() => {
-    if (!supabase) return;
-    const again = () => document.visibilityState === 'visible' && invalidate();
-    const timer = window.setInterval(again, REFRESH_MS);
-    document.addEventListener('visibilitychange', again);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', again);
-    };
-  }, []);
+  useAutoRefresh(60_000);
   return useSharedQuery(['provider-home', userId], readProviderHome, null as ProviderHome[] | null);
 }
 

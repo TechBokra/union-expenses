@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Sheet } from '../../components/Sheet';
 import { num } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
+import { useNow } from '../../lib/useNow';
 import { attends, CHOICES, fmtWhen, quorum, share, voteCall, type Assembly, type AssemblyUnit, type BuildingVotes, type VoteItem } from '../../services/votes';
 import { DecisionFields, NEW_DECISION } from './AssemblySheet';
 import { VoteCard } from './VoteCard';
@@ -17,13 +18,13 @@ export function AssemblyView({ assembly: a, data, isAdmin }: { assembly: Assembl
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState(false);
   const [notes, setNotes] = useState('');
-  const [openedAt] = useState(() => Date.now());
+  const now = useNow();
   const items = data.votes.filter((v) => v.assemblyId === a.id).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
   const voting = items.find((v) => v.status === 'open');
   const q = quorum(a);
   const active = a.status === 'called' || a.status === 'open';
-  const today = openedAt >= Date.parse(a.meetsAt) - 2 * 3_600_000;
-  const second = openedAt >= Date.parse(a.secondAt);
+  const today = now >= Date.parse(a.meetsAt) - 2 * 3_600_000;
+  const second = now >= Date.parse(a.secondAt);
 
   async function run(fn: () => Promise<unknown>) {
     setErr('');
@@ -95,7 +96,7 @@ export function AssemblyView({ assembly: a, data, isAdmin }: { assembly: Assembl
 
         {isAdmin && a.status === 'called' && (
           <div className="actions" style={{ marginTop: '1rem' }}>
-            <button type="button" className="primary" disabled={busy || openedAt < Date.parse(a.meetsAt) || (!second && !q.met)} onClick={() => run(() => voteCall('start_assembly', { p_assembly: a.id, p_session: second ? 2 : 1 }))}>
+            <button type="button" className="primary" disabled={busy || now < Date.parse(a.meetsAt) || (!second && !q.met)} onClick={() => run(() => voteCall('start_assembly', { p_assembly: a.id, p_session: second ? 2 : 1 }))}>
               {second ? 'ابدأ الاجتماع التاني' : 'ابدأ الاجتماع'}
             </button>
             <button type="button" className="link danger" disabled={busy} onClick={() => confirm('تلغي الدعوة؟ السكان هيوصلهم إشعار.') && void run(() => voteCall('cancel_assembly', { p_assembly: a.id }))}>
