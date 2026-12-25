@@ -47,7 +47,7 @@ export interface DemoData {
   attachments: Attachment[];
   announcements: Announcement[];
   occupants: { building_id: string; unit: string; type: OccupantType; name: string }[];
-  notifications: (AppNotification & { building_id: string })[];
+  notifications: (AppNotification & { building_id: string; group_id?: string })[];
   /** When each person last opened the notifications, by building and user. */
   seen: Record<string, string>;
   compound: {
@@ -67,9 +67,9 @@ const CAT: Record<CategoryKey, string> = { internal_residents: 'cat-internal', b
 /** Looks like a phone number and can't be dialled. */
 const NO_PHONE = '010XXXXXXXX';
 const MONTHS_BACK = 12;
-/** Pounds per square metre in a month. */
-const RESIDENT_RATE = 8;
-const OWNER_RATE = 2;
+/** What the building's assembly agreed on for each size of unit, in pounds a month. */
+const residentFee = (area: number) => (area < 100 ? 480 : area < 150 ? 1150 : area < 170 ? 1200 : 1450);
+const ownerFee = (area: number) => (area < 100 ? 120 : area < 150 ? 280 : area < 170 ? 300 : 350);
 
 const NAMES = [
   'سمير لطفي', 'نادية فؤاد', 'حسام رأفت', 'رانيا شكري', 'وليد زكي', 'هبة صبري', 'منى عادل', 'تامر جلال', 'هالة منير', 'شريف نبيل', 'دينا رمزي', 'عماد حلمي',
@@ -110,7 +110,12 @@ interface Spec {
   vacant: string[];
   openingDebt: Record<string, number>;
   oneOffs: OneOff[];
+  /** A claim on the owners of every unit that isn't left out of the lift. */
   special?: { ago: number; title: string; each: number; unpaid: string[] };
+  /** Ground-floor units, which the assembly left out of the lift's costs. */
+  noLift: string[];
+  /** Units with a place in the garage. */
+  garage: string[];
   rent: number;
 }
 
@@ -144,13 +149,15 @@ const A: Spec = {
     { ago: 7, day: 12, text: 'إصلاح تسريب ماسورة المنور', item: 'plumbing', amount: 2600, supplier: 'فني السباكة' },
     { ago: 6, day: 18, text: 'دهان مدخل العمارة', item: 'painting', amount: 9500, supplier: 'مقاول الدهانات' },
     { ago: 5, day: 7, text: 'طباعة أوراق الجمعية العمومية', item: 'admin', amount: 450, supplier: 'مكتبة', fund: 'internal_residents', vault: 'cash_drawer' },
-    { ago: 4, day: 22, text: 'تغيير حبال الأسانسير', item: 'elevator_repair', amount: 24000, supplier: 'شركة صيانة المصاعد', contractor: true },
+    { ago: 4, day: 22, text: 'تغيير حبال الأسانسير', item: 'elevator_repair', amount: 24200, supplier: 'شركة صيانة المصاعد', contractor: true },
     { ago: 3, day: 11, text: 'إصلاح لوحة كهرباء السلم', item: 'electric_works', amount: 2100, supplier: 'فني الكهرباء' },
     { ago: 2, day: 16, text: 'تركيب كاميرات للمدخل والجراج', item: 'improvements', amount: 7800, supplier: 'فني الكاميرات' },
     { ago: 1, day: 13, text: 'تغيير محبس خط المياه الرئيسي', item: 'plumbing', amount: 1750, supplier: 'فني السباكة' },
     { ago: 0, day: 8, text: 'تغيير زراير كابينة الأسانسير', item: 'elevator_repair', amount: 1650, supplier: 'شركة صيانة المصاعد', unpaid: true, contractor: true },
   ],
-  special: { ago: 4, title: 'تغيير حبال الأسانسير', each: 1000, unpaid: ['4', '12'] },
+  special: { ago: 4, title: 'تغيير حبال الأسانسير', each: 1100, unpaid: ['4', '12'] },
+  noLift: ['1', '2'],
+  garage: ['4', '7', '9', '11', '13', '18', '20', '24'],
   rent: 1500,
 };
 
@@ -176,6 +183,8 @@ const B: Spec = {
     { ago: 3, day: 19, text: 'تغيير ماسورة صرف', item: 'plumbing', amount: 2200, supplier: 'فني السباكة' },
     { ago: 0, day: 6, text: 'إصلاح موتور المياه', item: 'pumps', amount: 1900, supplier: 'فني المواتير', unpaid: true },
   ],
+  noLift: [],
+  garage: [],
   rent: 0,
 };
 
@@ -247,7 +256,8 @@ export function buildDemo(today: string) {
 
     /* Units and who lives in them */
     const unitNo = (i: number) => String(i + 1);
-    const units: Unit[] = s.areas.map((areaM2, i) => ({ id: `${s.id}-u${i + 1}`, buildingId: s.id, unitNumber: unitNo(i), areaM2, monthlyFee: areaM2 * RESIDENT_RATE }));
+    const units: Unit[] = s.areas.map((areaM2, i) => ({ id: `${s.id}-u${i + 1}`, buildingId: s.id, unitNumber: unitNo(i), areaM2, monthlyFee: residentFee(areaM2) }));
+    const liftUnits = units.filter((u) => !s.noLift.includes(u.unitNumber));
     const names = s.id === DEMO_A ? NAMES : [...NAMES].reverse();
     const ownerOf = (u: string) => (s.id === DEMO_B && u === RESIDENT_UNIT_B ? NAMES[Number(RESIDENT_UNIT_A) - 1] : names[Number(u) - 1]);
     const tenantOf = (u: string) => (s.rented.includes(u) ? TENANTS[s.rented.indexOf(u)] : '');
@@ -255,7 +265,7 @@ export function buildDemo(today: string) {
       units.map((u, i) => [
         u.unitNumber,
         {
-          ownerFee: u.areaM2 * OWNER_RATE,
+          ownerFee: ownerFee(u.areaM2),
           occupancy: s.rented.includes(u.unitNumber) ? 'rented' : s.vacant.includes(u.unitNumber) ? 'vacant' : 'owner_occupied',
           unitType: i < s.shops ? 'shop' : 'apartment',
           residencyOpeningArrears: s.openingDebt[u.unitNumber] ?? 0,
@@ -318,11 +328,11 @@ export function buildDemo(today: string) {
             ...pay,
             fund: 'building_obligations',
             description: `مساهمة المالك لوحدة ${n} عن ${label}`,
-            amount: u.areaM2 * OWNER_RATE,
+            amount: ownerFee(u.areaM2),
             paidByName: ownerOf(n),
           });
         }
-        if (s.special?.ago === ago && !s.special.unpaid.includes(n)) {
+        if (s.special?.ago === ago && !s.special.unpaid.includes(n) && !s.noLift.includes(n)) {
           drafts.push({ ...pay, date: day(ago, 14 + (i % 6)), fund: 'building_obligations', description: `نصيب وحدة ${n} في ${s.special.title}`, amount: s.special.each, paidByName: ownerOf(n) });
         }
       });
@@ -533,6 +543,7 @@ export function buildDemo(today: string) {
       s.id === DEMO_A
         ? [
             { id: `${s.id}-a1`, ...by, date: daysAgo(2), title: 'قطع المياه يوم الجمعة من ١٠ الصبح لـ ٢ الضهر', body: 'هنغسل الخزانات. ياريت كل شقة تخزّن احتياجها من قبلها بيوم.' },
+            { id: `${s.id}-a4`, ...by, date: daysAgo(5), title: 'غسيل الجراج يوم السبت', body: 'ياريت كل واحد يطلّع عربيته من الجراج قبل ٩ الصبح.', groupId: `${s.id}-g1` },
             { id: `${s.id}-a2`, ...by, date: daysAgo(9), title: 'التصويت على لمبات السلم مفتوح', body: 'ادخل على «المحاضر والتصويت» وقول رأيك. صوت واحد لكل وحدة.' },
             { id: `${s.id}-a3`, ...by, date: day(1, 12), title: 'حساب الشهر اللي فات اتقفل', body: 'التقرير موجود في صفحة التقارير، وكل فاتورة متسجلة ببندها.' },
           ]
@@ -551,15 +562,21 @@ export function buildDemo(today: string) {
               ...by,
               title: s.special.title,
               date: day(s.special.ago, 12),
-              totalAmount: s.special.each * units.length,
+              totalAmount: s.special.each * liftUnits.length,
               splitMode: 'equal',
               targetScope: 'all',
-              perUnit: Object.fromEntries(units.map((u) => [u.unitNumber, s.special!.each])),
+              item: 'elevator_repair',
+              perUnit: Object.fromEntries(liftUnits.map((u) => [u.unitNumber, s.special!.each])),
               createdBy: 'أحمد سامي',
               createdAt: at(day(s.special.ago, 12)),
             },
           ]
         : [],
+      unitGroups: s.garage.length ? [{ id: `${s.id}-g1`, ...by, name: 'مشتركين الجراج', unitNumbers: s.garage }] : [],
+      itemExemptions: s.noLift.length
+        ? [{ id: `${s.id}-x1`, ...by, items: ['elevator', 'elevator_repair'], unitNumbers: s.noLift, reason: 'محلات الدور الأرضي مش بتستخدم الأسانسير', decidedOn: assembly }]
+        : [],
+      feeHistory: [],
       maintenanceTickets,
       serviceContacts: [
         { id: `${s.id}-c1`, ...by, name: 'شركة صيانة المصاعد', specialty: 'أسانسير', phone: NO_PHONE, notes: 'طوارئ ٢٤ ساعة حسب العقد', isEmergency: true },
@@ -594,7 +611,7 @@ export function buildDemo(today: string) {
                 title: 'محضر الجمعية العمومية السنوية',
                 meetingDate: assembly,
                 attendeesSummary: 'حضور ١٧ وحدة من ٢٤',
-                decisionsText: '١. اعتماد حساب السنة.\n٢. تغيير حبال الأسانسير وتوزيع تكلفتها بالتساوي على الوحدات.\n٣. تجنيب ١٬٠٠٠ ج.م كل شهر لاحتياطي الطوارئ.',
+                decisionsText: '١. اعتماد حساب السنة.\n٢. تغيير حبال الأسانسير وتوزيع تكلفتها بالتساوي على الشقق، من غير محلات الدور الأرضي.\n٣. تجنيب ١٬٠٠٠ ج.م كل شهر لاحتياطي الطوارئ.',
                 pollQuestion: 'توافق على تغيير حبال الأسانسير وتوزيع التكلفة بالتساوي؟',
                 votes: votes([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15, 17, 18, 20, 24], [12, 23], [19]),
                 createdBy: 'أحمد سامي',
@@ -618,7 +635,7 @@ export function buildDemo(today: string) {
       ],
       vaultTransfers: vaultTransfers.reverse(),
       cashCounts: [{ id: `${s.id}-cc1`, ...by, vault: 'cash_drawer', recorded: cashNow, actual: cashNow, note: 'جرد مع أمين الصندوق', createdByName: 'أحمد سامي', createdAt: at(today) }],
-      budgets: [{ id: `${s.id}-bud`, ...by, year: y, lines, otherIncome: s.rent * 12 + (specialThisYear ? s.special!.each * units.length : 0), approvedOn: assembly.startsWith(String(y)) ? assembly : null }],
+      budgets: [{ id: `${s.id}-bud`, ...by, year: y, lines, otherIncome: s.rent * 12 + (specialThisYear ? s.special!.each * liftUnits.length : 0), approvedOn: assembly.startsWith(String(y)) ? assembly : null }],
       recurringExpenses,
       approvals: Object.fromEntries(
         [...jobs.values()].filter((t) => t.status === 'Paid' && t.createdBy === DEMO_ADMIN).map((t) => [t.id, { approvedName: ownerOf('4'), approvedAt: t.createdAt }]),

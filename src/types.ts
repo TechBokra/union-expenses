@@ -6,9 +6,9 @@ export const OCCUPANT_LABEL: Record<OccupantType, string> = { resident: 'مقي�
 
 export type UnitOccupancy = 'owner_occupied' | 'rented' | 'vacant';
 export const UNIT_OCCUPANCY_LABEL: Record<UnitOccupancy, string> = {
-  owner_occupied: 'المالك مقيم',
-  rented: 'مؤجرة لمستأجر',
-  vacant: 'مغلقة',
+  owner_occupied: 'مع المالك',
+  rented: 'مع مستأجر',
+  vacant: 'مقفولة',
 };
 
 export type UnitType = 'apartment' | 'shop' | 'office';
@@ -135,6 +135,38 @@ export interface Announcement {
   title: string;
   body: string;
   date: string;
+  /** Only the units of this group see it; missing means everyone. */
+  groupId?: string;
+}
+
+/** Some of the units under one name, to aim an announcement or a claim at. */
+export interface UnitGroup {
+  id: string;
+  buildingId: string;
+  name: string;
+  unitNumbers: string[];
+}
+
+/** Units that don't share in the cost of some items, such as the ground floor and the lift. */
+export interface ItemExemption {
+  id: string;
+  buildingId: string;
+  /** Keys from services/expenseItems. */
+  items: string[];
+  unitNumbers: string[];
+  reason: string;
+  /** The day the general assembly agreed to it. */
+  decidedOn?: string;
+}
+
+export type FeeFund = 'residency' | 'owner';
+
+/** The fee a unit had up to and including a month, kept when it changed so that past months stay as they were. */
+export interface FeeChange {
+  unitNumber: string;
+  fund: FeeFund;
+  untilMonth: string;
+  fee: number;
 }
 
 export interface TxMeta {
@@ -249,6 +281,9 @@ export interface SpecialAssessment {
   totalAmount: number;
   splitMode: 'area' | 'equal';
   targetScope: 'all' | 'residential_only' | 'commercial_only';
+  /** What it is for: a key from services/expenseItems. */
+  item?: string;
+  groupId?: string;
   perUnit: Record<string, number>;
   createdBy: string;
   createdAt: string;

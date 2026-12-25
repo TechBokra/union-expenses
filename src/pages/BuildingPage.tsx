@@ -5,10 +5,14 @@ import buildingFacadeImg from '../assets/images/building_facade_default_17969339
 import { BuildingPhoto } from '../components/BuildingPhoto';
 import { BuildingLinkCard } from '../components/BuildingLinkCard';
 import { AdminOnly } from '../components/Can';
+import { UnitSets } from '../components/UnitSets';
+import { UnitTarget } from '../components/UnitTarget';
 import { UnitsEditor } from '../components/UnitsEditor';
 import { api, mutate } from '../data';
 import { useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { money } from '../services/export';
+import { ALL_ITEMS, itemInfo } from '../services/expenseItems';
+import { exemptUnits, lawWeight } from '../services/shares';
 import { shareOut } from '../services/split';
 import { round2, summarizeByFund } from '../services/reports';
 import {
@@ -16,6 +20,7 @@ import {
   appendAuditLog,
   deleteSpecialAssessment,
   opsSaved,
+  requireOps,
   saveBuildingFinanceConfig,
   useBuildingOps,
 } from '../services/unionOps';
@@ -51,7 +56,10 @@ export function BuildingPage() {
   const [splitAmount, setSplitAmount] = useState(0);
   const [splitMode, setSplitMode] = useState<'area' | 'equal'>('area');
   const [splitScope, setSplitScope] = useState<'all' | 'residential_only' | 'commercial_only'>('all');
-  const [splitMsg, setSplitMsg] = useState('');
+  const [splitItem, setSplitItem] = useState('');
+  const [splitGroup, setSplitGroup] = useState('');
+  const [splitMsg, setSplitMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [splitBusy, setSplitBusy] = useState(false);
 
   // Only when the saved data really changed: a background refresh must not wipe what is being typed.
   const savedKey = JSON.stringify(building);
@@ -111,19 +119,32 @@ export function BuildingPage() {
     </label>
   );
 
+  const group = ops.unitGroups.find((g) => g.id === splitGroup);
+  const exempt = exemptUnits(ops.itemExemptions, splitItem);
   const scopedUnits = units.filter((u) => {
+    if (exempt.has(u.unitNumber)) return false;
+    if (group) return group.unitNumbers.includes(u.unitNumber);
     if (splitScope === 'residential_only') return u.unitType === 'apartment';
     if (splitScope === 'commercial_only') return u.unitType !== 'apartment';
     return true;
   });
-  const totalArea = scopedUnits.reduce((s, u) => s + u.areaM2, 0);
+  const totalArea = scopedUnits.reduce((s, u) => s + lawWeight(u), 0);
+  const missingArea = splitMode === 'area' ? scopedUnits.filter((u) => !u.areaM2) : [];
   const effectiveAreaMode = splitMode === 'area' && totalArea > 0;
-  const shares = shareOut(splitAmount, scopedUnits.map((u) => (effectiveAreaMode ? u.areaM2 : 1)));
+  const shares = shareOut(splitAmount, scopedUnits.map((u) => (effectiveAreaMode ? lawWeight(u) : 1)));
   const shareByUnit = new Map(scopedUnits.map((u, i) => [u.unitNumber, shares[i]]));
   const shareOf = (u: (typeof units)[number]) => shareByUnit.get(u.unitNumber) ?? 0;
 
-  function commitSpecialAssessment() {
+  async function commitSpecialAssessment() {
     if (splitAmount <= 0 || scopedUnits.length === 0) return;
+    setSplitMsg(null);
+    setSplitBusy(true);
+    try {
+      await requireOps(buildingId);
+    } catch (e) {
+      setSplitBusy(false);
+      return setSplitMsg({ ok: false, text: errorText(e) });
+    }
     const perUnit: Record<string, number> = {};
     for (const u of scopedUnits) {
       const amt = shareOf(u);
@@ -135,17 +156,22 @@ export function BuildingPage() {
         title: splitTitle.trim() || 'التزام صيانة استثنائي للعمارة',
         date: localDate(),
         totalAmount: splitAmount,
-        splitMode,
-        targetScope: splitScope,
+        splitMode: effectiveAreaMode ? 'area' : 'equal',
+        targetScope: group ? 'all' : splitScope,
+        item: splitItem || undefined,
+        groupId: group?.id,
         perUnit,
         createdBy: actorName || 'مدير الاتحاد',
       },
       { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' },
     );
-    setSplitMsg('تم اعتماد المطالبة وإضافتها إلى مستحقات الملاك وتنبيهات الواتساب');
+    const ok = await opsSaved(buildingId);
+    setSplitBusy(false);
+    if (!ok) return setSplitMsg({ ok: false, text: 'المطالبة ما اتحفظتش. حاول تاني.' });
+    setSplitMsg({ ok: true, text: 'المطالبة اتضافت على حساب الملاك.' });
     setSplitTitle('');
     setSplitAmount(0);
-    setTimeout(() => setSplitMsg(''), 3500);
+    setTimeout(() => setSplitMsg(null), 3500);
   }
 
   const funds = summarizeByFund(rows, list, ops.financeConfig);
@@ -390,13 +416,25 @@ export function BuildingPage() {
               />
             </label>
             <label>
-              طريقة التوزيع
-              <select disabled={!isAdmin} value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'area' | 'equal')}>
-                <option value="area">حسب مساحة الوحدة (م²)</option>
-                <option value="equal">بالتساوي على الوحدات</option>
+              البند
+              <select disabled={!isAdmin} value={splitItem} onChange={(e) => setSplitItem(e.target.value)}>
+                <option value="">من غير بند</option>
+                {ALL_ITEMS.map((i) => (
+                  <option key={i.key} value={i.key}>
+                    {i.label}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
+              طريقة التوزيع
+              <select disabled={!isAdmin} value={splitMode} onChange={(e) => setSplitMode(e.target.value as 'area' | 'equal')}>
+                <option value="area">زي القانون: بالمساحة، والتجاري بالضعف</option>
+                <option value="equal">بالتساوي على الوحدات</option>
+              </select>
+            </label>
+            {isAdmin && <UnitTarget units={units} groups={ops.unitGroups} value={splitGroup} onChange={setSplitGroup} label="على مين؟" />}
+            {!group && <label>
               النطاق
               <select
                 disabled={!isAdmin}
@@ -407,9 +445,17 @@ export function BuildingPage() {
                 <option value="residential_only">الشقق السكنية فقط</option>
                 <option value="commercial_only">المحلات والوحدات الإدارية فقط</option>
               </select>
-            </label>
+            </label>}
           </div>
-          {splitMsg && <p className="ok">{splitMsg}</p>}
+          {exempt.size > 0 && <p className="muted small">مستثنى من «{itemInfo(splitItem).label}»: وحدات {[...exempt].join('، ')}. نصيبهم متوزع على الباقي.</p>}
+          {group && <p className="muted small">المصروف نفسه لما يتسجل بيفضل في حسابات العمارة اللي الكل شايفها. المطالبة بس اللي بتخص المجموعة.</p>}
+          {splitAmount > 0 && missingArea.length > 0 && (
+            <p className="warn-text small">
+              {effectiveAreaMode ? `وحدات ${missingArea.map((u) => u.unitNumber).join('، ')} من غير مساحة، فمش هيتحسب عليها حاجة.` : 'مساحات الوحدات مش مكتوبة، فالتوزيع هيبقى بالتساوي.'}
+            </p>
+          )}
+          {splitAmount > 0 && !scopedUnits.length && <p className="warn-text small">مفيش وحدات تدفع المطالبة دي.</p>}
+          {splitMsg && <p className={splitMsg.ok ? 'ok' : 'error'}>{splitMsg.text}</p>}
           {splitAmount > 0 && (
             <>
               <div className="table-wrap">
@@ -440,7 +486,7 @@ export function BuildingPage() {
               </div>
               <AdminOnly>
                 <div className="actions" style={{ marginTop: '0.85rem' }}>
-                  <button type="button" className="primary" onClick={commitSpecialAssessment}>
+                  <button type="button" className="primary" disabled={splitBusy || !scopedUnits.length} onClick={commitSpecialAssessment}>
                     اعتماد كمطالبة فعلية على الملاك
                   </button>
                   <span className="small muted">سيُضاف نصيب كل مالك تلقائياً لمتأخراته وكشف حسابه.</span>
@@ -467,7 +513,14 @@ export function BuildingPage() {
                     {ops.specialAssessments.map((sa) => (
                       <tr key={sa.id}>
                         <td className="num">{sa.date}</td>
-                        <td>{sa.title}</td>
+                        <td>
+                          {sa.title}
+                          {(sa.item || sa.groupId) && (
+                            <small className="muted" style={{ display: 'block' }}>
+                              {[sa.item && itemInfo(sa.item).label, ops.unitGroups.find((g) => g.id === sa.groupId)?.name].filter(Boolean).join(' · ')}
+                            </small>
+                          )}
+                        </td>
                         <td className="small muted">{sa.splitMode === 'area' ? 'حسب المساحة' : 'بالتساوي'}</td>
                         <td className="num">{money(sa.totalAmount)}</td>
                         {isAdmin && (
@@ -498,6 +551,7 @@ export function BuildingPage() {
         الوحدات هذا الشهر ({month}): دفعت {paidUnits.size} من {building.unitCount}
       </h3>
       <UnitsEditor paidUnits={paidUnits} />
+      {canInspect && <UnitSets units={units} />}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { unitReminderUrl, unitPublicUrl, type UnitArrearsRow } from '../services/arrears';
 import { fmtDay } from '../lib/dates';
+import { itemInfo } from '../services/expenseItems';
 import { money } from '../services/export';
 import { DocActions } from './DocActions';
 import {
@@ -9,6 +10,7 @@ import {
   UNIT_TYPE_LABEL,
   type Building,
   type ExpenseCategory,
+  type ItemExemption,
   type SpecialAssessment,
   type Transaction,
   type TxMeta,
@@ -21,6 +23,7 @@ interface Props {
   categories: ExpenseCategory[];
   txMeta: Record<string, TxMeta>;
   specialAssessments: SpecialAssessment[];
+  exemptions: ItemExemption[];
   startMonth: string;
   targetMonth: string;
   monthsCount: number;
@@ -35,6 +38,7 @@ export function UnitStatementModal({
   categories,
   txMeta,
   specialAssessments,
+  exemptions,
   startMonth,
   targetMonth,
   monthsCount,
@@ -50,6 +54,7 @@ export function UnitStatementModal({
     .sort((a, b) => b.date.localeCompare(a.date));
 
   const unitSpecials = specialAssessments.filter((sa) => (sa.perUnit[row.unitNumber] ?? 0) > 0);
+  const exempt = exemptions.filter((x) => x.unitNumbers.includes(row.unitNumber)).flatMap((x) => x.items);
   const paymentLink = building ? unitPublicUrl(building.id, row.unitNumber, row.accessCode) : '';
 
   const waUrl = unitReminderUrl(row, building, targetMonth);
@@ -89,7 +94,7 @@ export function UnitStatementModal({
             <div className="panel" style={{ background: 'var(--bg)' }}>
               <h4 style={{ marginTop: 0 }}>حساب الإقامة والتشغيل (الشاغل)</h4>
               <p className="small num">
-                الاشتراك الشهري: <strong>{money(row.monthlyFee)}</strong> × {monthsCount} شهر
+                اشتراك {monthsCount} شهر: <strong>{money(row.residencyFees)}</strong> (دلوقتي {money(row.monthlyFee)} في الشهر)
               </p>
               <p className="small num">
                 الرصيد الافتتاحي السابق: <strong>{money(row.residencyOpeningArrears)}</strong>
@@ -104,7 +109,7 @@ export function UnitStatementModal({
             <div className="panel" style={{ background: 'var(--bg)' }}>
               <h4 style={{ marginTop: 0 }}>حساب العمارة والأصول (المالك)</h4>
               <p className="small num">
-                المساهمة الشهرية: <strong>{money(row.ownerFee)}</strong> × {monthsCount} شهر
+                مساهمة {monthsCount} شهر: <strong>{money(row.ownerFees)}</strong> (دلوقتي {money(row.ownerFee)} في الشهر)
               </p>
               <p className="small num">
                 رصيد افتتاحي: <strong>{money(row.ownerOpeningArrears)}</strong> · مطالبات طارئة:{' '}
@@ -123,6 +128,12 @@ export function UnitStatementModal({
               {money(row.cumulativeArrears)}
             </strong>
           </div>
+
+          {exempt.length > 0 && (
+            <p className="small">
+              الوحدة مستثناة من: {[...new Set(exempt)].map((i) => itemInfo(i).label).join('، ')}
+            </p>
+          )}
 
           {unitSpecials.length > 0 && (
             <>

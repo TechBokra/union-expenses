@@ -1,5 +1,6 @@
 import { invalidate } from '../data';
 import { getBuildingOps } from '../services/unionOps';
+import type { CityFee } from '../services/fees';
 import { summarize } from '../services/reports';
 import { useSession } from '../store/session';
 import { DEMO_ADMIN, DEMO_ADMIN_2, DEMO_CONTRACTOR } from './roles';
@@ -8,11 +9,19 @@ import { changeDemo, demoData } from './store';
 /** What the server answers in the real app, worked out from the demo's data for the role on screen. */
 const seenKey = (buildingId: string) => `${buildingId}:${useSession.getState().userId}`;
 
+/** Mirrors sees_group() in the database: a group's units, the admins and the auditors. */
+export function seesGroup(buildingId: string, groupId?: string | null) {
+  if (!groupId) return true;
+  const me = useSession.getState().buildings.find((b) => b.id === buildingId);
+  const group = getBuildingOps(buildingId).unitGroups.find((g) => g.id === groupId);
+  return me?.role === 'UnionAdmin' || !!me?.isAuditor || !!me?.units?.some((u) => group?.unitNumbers.includes(u.unitNumber));
+}
+
 export function myNotifications(buildingId: string) {
   const me = useSession.getState().buildings.find((b) => b.id === buildingId);
   const mine = new Set(me?.units?.map((u) => u.unitNumber));
   const list = demoData()
-    .notifications.filter((n) => n.building_id === buildingId && (!n.unit_number || me?.role === 'UnionAdmin' || mine.has(n.unit_number)))
+    .notifications.filter((n) => n.building_id === buildingId && seesGroup(buildingId, n.group_id) && (!n.unit_number || me?.role === 'UnionAdmin' || mine.has(n.unit_number)))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const seenAt = demoData().seen[seenKey(buildingId)] ?? list[2]?.created_at ?? '';
   return { list, seenAt, unread: list.filter((n) => n.created_at > seenAt).length };
@@ -23,6 +32,16 @@ export function markNotificationsSeen(buildingId: string) {
 }
 
 export const occupants = (buildingId: string) => demoData().occupants.filter((o) => o.building_id === buildingId);
+/** Mirrors end_tenancy() in the database. */
+export const endTenancy = (buildingId: string, unit: string) =>
+  changeDemo((d) => void (d.occupants = d.occupants.filter((o) => !(o.building_id === buildingId && o.unit === unit && o.type === 'tenant'))));
+
+/** Made up, like the rest of the demo. */
+export const cityFees = (): CityFee[] => [
+  { unitType: 'apartment', fund: 'residency', fee: 1100, buildings: 6 },
+  { unitType: 'apartment', fund: 'owner', fee: 280, buildings: 6 },
+  { unitType: 'shop', fund: 'residency', fee: 550, buildings: 5 },
+];
 export const contractors = () => [{ id: DEMO_CONTRACTOR, name: 'شركة صيانة المصاعد' }];
 export const memberNames = (): Record<string, string> => ({ [DEMO_ADMIN]: 'أحمد سامي', [DEMO_ADMIN_2]: 'أمين الصندوق' });
 

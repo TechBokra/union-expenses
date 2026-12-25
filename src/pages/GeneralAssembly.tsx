@@ -62,6 +62,7 @@ export function GeneralAssembly() {
     transactions: all.filter((t) => t.date <= end),
     categories,
     specialAssessments: ops.specialAssessments.filter((a) => a.date <= end),
+    feeHistory: ops.feeHistory,
     targetMonth,
     startMonth: getBillingStartMonth(buildingId),
   });

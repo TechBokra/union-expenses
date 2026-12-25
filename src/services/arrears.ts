@@ -1,4 +1,4 @@
-import type { ExpenseCategory, SpecialAssessment, Transaction, Unit, UnitOccupancy, UnitType } from '../types';
+import type { ExpenseCategory, FeeChange, FeeFund, SpecialAssessment, Transaction, Unit, UnitOccupancy, UnitType } from '../types';
 import { appUrl } from '../demo/mode';
 import { round2 } from './reports';
 import { changeWithLog, getBuildingOps, opsAreRemote, updateBuildingOps } from './unionOps';
@@ -36,8 +36,11 @@ export interface UnitArrearsRow {
   areaM2: number;
   occupancy: UnitOccupancy;
   unitType: UnitType;
-  monthlyFee: number; // residency monthly fee
-  ownerFee: number; // owner building/capital monthly fee
+  monthlyFee: number; // residency monthly fee in the target month
+  ownerFee: number; // owner building/capital monthly fee in the target month
+  /** The fees of all months in the period together. */
+  residencyFees: number;
+  ownerFees: number;
   residencyOpeningArrears: number;
   ownerOpeningArrears: number;
   specialAssessmentsDue: number;
@@ -103,6 +106,18 @@ export function inferBillingStartMonth(
   return earliest;
 }
 
+const nextMonth = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+
+/** A unit's fee in a month: the one kept from before the next change, or the current one when it hasn't changed since. */
+export function feeInMonth(changes: FeeChange[], current: number, month: string): number {
+  let hit: FeeChange | undefined;
+  for (const c of changes) if (c.untilMonth >= month && (!hit || c.untilMonth < hit.untilMonth)) hit = c;
+  return hit ? hit.fee : current;
+}
+
 /** The demo's code for a unit that has none saved. On Supabase only the server makes codes. */
 export function unitCodeOf(buildingId: string, unitNumber: string): string {
   if (opsAreRemote) return '';
@@ -119,10 +134,11 @@ export function computeUnitArrears(params: {
   transactions: Transaction[];
   categories?: ExpenseCategory[];
   specialAssessments?: SpecialAssessment[];
+  feeHistory?: FeeChange[];
   targetMonth: string;
   startMonth?: string;
 }): ArrearsSummary {
-  const { units, transactions, categories = [], specialAssessments = [], targetMonth } = params;
+  const { units, transactions, categories = [], specialAssessments = [], feeHistory = [], targetMonth } = params;
   const startMonth = inferBillingStartMonth(transactions, targetMonth, params.startMonth);
   const monthsCount = Math.max(1, monthDiffInclusive(startMonth, targetMonth));
 
@@ -154,9 +170,23 @@ export function computeUnitArrears(params: {
     }
   }
 
+  const changesOf = new Map<string, FeeChange[]>();
+  for (const c of feeHistory) {
+    const key = `${c.fund}:${c.unitNumber}`;
+    changesOf.set(key, [...(changesOf.get(key) ?? []), c]);
+  }
+  /** The fee in the target month, and the fees of the whole period. */
+  const feesOf = (unit: string, fund: FeeFund, current: number) => {
+    const changes = changesOf.get(`${fund}:${unit}`);
+    if (!changes) return { now: current, total: round2(current * monthsCount) };
+    let total = 0;
+    for (let m = startMonth, i = 0; i < monthsCount; i++, m = nextMonth(m)) total += feeInMonth(changes, current, m);
+    return { now: feeInMonth(changes, current, targetMonth), total: round2(total) };
+  };
+
   const rows: UnitArrearsRow[] = units.map((u) => {
-    const monthlyFee = u.monthlyFee;
-    const ownerFee = u.ownerFee ?? 0;
+    const { now: monthlyFee, total: residencyFees } = feesOf(u.unitNumber, 'residency', u.monthlyFee);
+    const { now: ownerFee, total: ownerFees } = feesOf(u.unitNumber, 'owner', u.ownerFee ?? 0);
     const occupancy = u.occupancy ?? 'owner_occupied';
     const unitType = u.unitType ?? 'apartment';
     const residencyOpeningArrears = u.residencyOpeningArrears ?? 0;
@@ -172,16 +202,12 @@ export function computeUnitArrears(params: {
     const totalOwnPaid = round2(ownCumMap.get(u.unitNumber) ?? 0);
     const totalPaid = round2(totalResPaid + totalOwnPaid);
 
-    const totalResExpected = round2(monthlyFee * monthsCount + residencyOpeningArrears);
-    const totalOwnExpected = round2(ownerFee * monthsCount + ownerOpeningArrears + specialAssessmentsDue);
+    const totalResExpected = round2(residencyFees + residencyOpeningArrears);
+    const totalOwnExpected = round2(ownerFees + ownerOpeningArrears + specialAssessmentsDue);
     const totalExpected = round2(Math.max(0, totalResExpected) + Math.max(0, totalOwnExpected));
 
-    const residencyArrears =
-      monthlyFee > 0 || residencyOpeningArrears !== 0 ? Math.max(0, round2(totalResExpected - totalResPaid)) : 0;
-    const ownerArrears =
-      ownerFee > 0 || ownerOpeningArrears !== 0 || specialAssessmentsDue > 0
-        ? Math.max(0, round2(totalOwnExpected - totalOwnPaid))
-        : 0;
+    const residencyArrears = Math.max(0, round2(totalResExpected - totalResPaid));
+    const ownerArrears = Math.max(0, round2(totalOwnExpected - totalOwnPaid));
     const cumulativeArrears = round2(residencyArrears + ownerArrears);
 
     const monthRemaining = combinedMonthly > 0 ? Math.max(0, round2(combinedMonthly - paidThisMonth)) : 0;
@@ -212,6 +238,8 @@ export function computeUnitArrears(params: {
       unitType,
       monthlyFee,
       ownerFee,
+      residencyFees,
+      ownerFees,
       residencyOpeningArrears,
       ownerOpeningArrears,
       specialAssessmentsDue,
@@ -303,35 +331,51 @@ export function unitPublicUrl(buildingId: string, unitNumber: string, accessCode
   return appUrl(`/unit/${encodeURIComponent(buildingId)}/${encodeURIComponent(unitNumber)}/${encodeURIComponent(accessCode)}`);
 }
 
-type ReminderFigures = Pick<UnitArrearsRow, 'unitNumber' | 'paidThisMonth' | 'residencyArrears' | 'ownerArrears' | 'cumulativeArrears' | 'overdueMonths'>;
+/** The number of whoever deals with the unit. `main` is the unit's saved contact number. */
+export function holderPhone(row: Pick<UnitArrearsRow, 'occupancy' | 'ownerPhone' | 'tenantPhone'>, main?: string): string {
+  return (row.occupancy === 'rented' ? row.tenantPhone || main || row.ownerPhone : row.ownerPhone || main || row.tenantPhone) ?? '';
+}
 
-/** The reminder for a unit's row, with the link to its statement. `phone` goes before the numbers in the row. */
-export const unitReminderUrl = (row: UnitArrearsRow, building: { id: string; name: string } | undefined, month: string, phone?: string) =>
+type Side = 'all' | FeeFund;
+
+const reminderUrl = (row: UnitArrearsRow, building: { id: string; name: string } | undefined, month: string, phone: string, side: Side) =>
   buildWhatsAppReminderUrl({
-    ...row,
+    row,
+    side,
     buildingName: building?.name ?? 'العمارة',
     month,
-    phone: phone || row.tenantPhone || row.ownerPhone,
+    phone,
     paymentLink: building ? unitPublicUrl(building.id, row.unitNumber, row.accessCode) : '',
   });
 
-function buildWhatsAppReminderUrl(opts: ReminderFigures & { buildingName: string; month: string; phone?: string; paymentLink?: string }): string {
-  const fmt = (n: number) => `${n.toLocaleString('ar-EG')} ج.م`;
-  const lines = [
-    `تحية طيبة،`,
-    `تذكير ودي بمستحقات اتحاد الشاغلين — ${opts.buildingName || 'العمارة'} (وحدة ${opts.unitNumber}).`,
+/** The whole statement as a message to whoever deals with the unit, with the link to it. */
+export const unitReminderUrl = (row: UnitArrearsRow, building: { id: string; name: string } | undefined, month: string, main?: string) =>
+  reminderUrl(row, building, month, holderPhone(row, main), 'all');
+
+/** The reminders for a unit that owes money: one, or in a rented unit one for each side that owes. */
+export function unitReminders(row: UnitArrearsRow, building: { id: string; name: string } | undefined, month: string, main?: string) {
+  if (row.cumulativeArrears <= 0) return [];
+  if (row.occupancy !== 'rented') return [{ who: '', url: unitReminderUrl(row, building, month, main) }];
+  return [
+    ...(row.residencyArrears > 0 ? [{ who: 'المستأجر', url: reminderUrl(row, building, month, row.tenantPhone || main || '', 'residency') }] : []),
+    ...(row.ownerArrears > 0 ? [{ who: 'المالك', url: reminderUrl(row, building, month, row.ownerPhone ?? '', 'owner') }] : []),
   ];
-  if (opts.residencyArrears > 0) {
-    lines.push(`• متأخرات الإقامة والتشغيل (تخص الشاغل): ${fmt(opts.residencyArrears)}`);
-  }
-  if (opts.ownerArrears > 0) {
-    lines.push(`• متأخرات صيانة وأصول العمارة (تخص المالك): ${fmt(opts.ownerArrears)}`);
-  }
+}
+
+function buildWhatsAppReminderUrl(opts: { row: UnitArrearsRow; side: Side; buildingName: string; month: string; phone?: string; paymentLink?: string }): string {
+  const { row, side } = opts;
+  const fmt = (n: number) => `${n.toLocaleString('ar-EG')} ج.م`;
+  const residency = side === 'owner' ? 0 : row.residencyArrears;
+  const owner = side === 'residency' ? 0 : row.ownerArrears;
+  const paid = side === 'all' ? row.paidThisMonth : side === 'owner' ? row.ownerPaidThisMonth : row.residencyPaidThisMonth;
+  const lines = [`تحية طيبة،`, `تذكير ودي بمستحقات اتحاد الشاغلين — ${opts.buildingName || 'العمارة'} (وحدة ${row.unitNumber}).`];
+  if (residency > 0) lines.push(`• متأخرات الإقامة والتشغيل: ${fmt(residency)}`);
+  if (owner > 0) lines.push(`• متأخرات صيانة وأصول العمارة${side === 'all' ? ' (تخص المالك)' : ''}: ${fmt(owner)}`);
   lines.push(
-    opts.paidThisMonth > 0
-      ? `• المدفوع خلال شهر ${opts.month}: ${fmt(opts.paidThisMonth)}`
-      : `• مستحقات شهر ${opts.month}: لم يُسجَّل سداد بعد`,
-    `• إجمالي المستحق التراكمي (${opts.overdueMonths} ${opts.overdueMonths === 1 ? 'شهر' : 'شهور'}): ${fmt(opts.cumulativeArrears)}`,
+    paid > 0 ? `• المدفوع خلال شهر ${opts.month}: ${fmt(paid)}` : `• مستحقات شهر ${opts.month}: لم يُسجَّل سداد بعد`,
+    side === 'all'
+      ? `• إجمالي المستحق التراكمي (${row.overdueMonths} ${row.overdueMonths === 1 ? 'شهر' : 'شهور'}): ${fmt(row.cumulativeArrears)}`
+      : `• إجمالي المستحق عليك: ${fmt(residency + owner)}`,
   );
   if (opts.paymentLink) {
     lines.push(`• كشف حساب الوحدة وبيانات السداد (إنستاباي / المحفظة): ${opts.paymentLink}`);

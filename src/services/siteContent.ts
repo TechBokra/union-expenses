@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { supabase } from '../data/supabase';
+import type { UnitType } from '../types';
 import { normArea, type District, type Housing } from './city';
 import { SITE_DEFAULTS, type CityContent, type SiteContent } from './siteDefaults';
 
@@ -62,6 +63,14 @@ export const cleaners: { [K in ContentKey]: (v: unknown) => SiteContent[K] } = {
     if (!isObj(v)) return d;
     return { districts: Array.isArray(v.districts) ? cleanDistricts(v.districts) : d.districts, compounds: texts(v.compounds, d.compounds) };
   },
+  fees(v) {
+    const one = (type: UnitType) => {
+      const saved = isObj(v) && isObj(v[type]) ? v[type] : {};
+      const sum = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+      return { residency: sum(saved.residency), owner: sum(saved.owner) };
+    };
+    return { apartment: one('apartment'), shop: one('shop'), office: one('office') };
+  },
 };
 
 /** Saved names on top of our outlines. Built-in neighborhoods always stay (hidden at most), added ones follow by number. */
@@ -106,7 +115,7 @@ export function districtRenames(before: District[], after: District[]) {
 type Rows = { key: string; value: unknown }[];
 export function mergeContent(rows: Rows): SiteContent {
   const get = (k: ContentKey) => rows.find((r) => r.key === k)?.value;
-  return { home: cleaners.home(get('home')), policy: cleaners.policy(get('policy')), contact: cleaners.contact(get('contact')), city: cleaners.city(get('city')) };
+  return { home: cleaners.home(get('home')), policy: cleaners.policy(get('policy')), contact: cleaners.contact(get('contact')), city: cleaners.city(get('city')), fees: cleaners.fees(get('fees')) };
 }
 
 // The last copy seen on this device, so a returning visitor doesn't watch the original text change.

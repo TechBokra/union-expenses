@@ -5,11 +5,14 @@ import { PaySheet } from '../components/PaySheet';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { SummaryCards } from '../components/SummaryCards';
 import { UnitStatementModal } from '../components/UnitStatementModal';
+import { GroupTag } from '../components/UnitTarget';
 import { useAnnouncements, useBuilding, useBuildingPhoto, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { useToday } from '../lib/today';
 import { computeUnitArrears, getBillingStartMonth } from '../services/arrears';
+import { itemInfo } from '../services/expenseItems';
 import { money } from '../services/export';
+import { sideOf } from '../services/occupancy';
 import { summarize, summarizeByFund } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
 import { UnitPicker } from '../components/UnitPicker';
@@ -37,16 +40,18 @@ export function MyHome() {
     transactions: all,
     categories,
     specialAssessments: ops.specialAssessments,
+    feeHistory: ops.feeHistory,
     targetMonth: month,
     startMonth: getBillingStartMonth(buildingId),
   });
   const finCfg = ops.financeConfig;
   const funds = summarizeByFund(all, categories, finCfg);
   const myRow = arrears.rows.find((r) => r.unitNumber === unit);
-  const isTenant = occupantType === 'tenant';
-  // The owner's share is not the tenant's debt, so it stays out of the tenant's headline figure.
-  const due = isTenant ? (myRow?.residencyArrears ?? 0) : (myRow?.cumulativeArrears ?? 0);
-  const hasFee = !!myRow && myRow.monthlyFee + (isTenant ? 0 : myRow.ownerFee) > 0;
+  // In a rented unit the tenant's fees and the owner's share are two people's debts, so each sees only their own in the headline.
+  const side = sideOf(myRow?.occupancy ?? 'owner_occupied', occupantType);
+  const due = !myRow ? 0 : side === 'all' ? myRow.cumulativeArrears : side === 'owner' ? myRow.ownerArrears : myRow.residencyArrears;
+  const hasFee = !!myRow && (side === 'owner' ? 0 : myRow.monthlyFee) + (side === 'residency' ? 0 : myRow.ownerFee) + (side === 'owner' ? myRow.specialAssessmentsDue : 0) > 0;
+  const exempt = ops.itemExemptions.filter((x) => unit && x.unitNumbers.includes(unit)).flatMap((x) => x.items);
 
   const mine = all.filter((t) => t.type === 'income' && t.unitNumber === unit);
   const myRequests = ops.paymentRequests.filter((r) => r.unitNumber === unit);
@@ -83,14 +88,14 @@ export function MyHome() {
               )}
               <dl className="figures">
                 <div>
-                  <dt>الاشتراك الشهري {myRow.monthlyFee > 0 && <small>({money(myRow.monthlyFee)} في الشهر)</small>}</dt>
+                  <dt>الاشتراك الشهري {side === 'owner' ? <small>(على المستأجر)</small> : myRow.monthlyFee > 0 && <small>({money(myRow.monthlyFee)} في الشهر)</small>}</dt>
                   <dd>{myRow.residencyArrears > 0 ? money(myRow.residencyArrears) : 'خالص'}</dd>
                 </div>
                 {(myRow.ownerFee > 0 || myRow.ownerArrears > 0) && (
                   <div>
                     <dt>
                       مساهمة المالك{' '}
-                      {isTenant ? (
+                      {side === 'residency' ? (
                         <small>(على صاحب العقار)</small>
                       ) : (
                         myRow.ownerFee > 0 && <small>({money(myRow.ownerFee)} في الشهر)</small>
@@ -100,6 +105,7 @@ export function MyHome() {
                   </div>
                 )}
               </dl>
+              {exempt.length > 0 && <p className="due-note">وحدتك مستثناة من: {[...new Set(exempt)].map((i) => itemInfo(i).label).join('، ')}.</p>}
               {waiting > 0 && <p className="due-note">بعت {money(waiting)} ومستني مراجعة الإدارة.</p>}
               <div className="actions stretch">
                 <button type="button" className={due > 0 ? 'primary large' : 'large'} onClick={() => setPaying(true)}>
@@ -127,6 +133,7 @@ export function MyHome() {
             <article key={a.id} className="announcement">
               <strong>{a.title}</strong>
               <span className="muted small"> · {fmtDay(a.date)}</span>
+              <GroupTag groups={ops.unitGroups} id={a.groupId} />
               <p>{a.body}</p>
             </article>
           ))}
@@ -216,7 +223,7 @@ export function MyHome() {
       </details>
 
       {paying && myRow && (
-        <PaySheet row={myRow} month={month} isTenant={isTenant} onClose={() => setPaying(false)} onSent={setSentMsg} />
+        <PaySheet row={myRow} month={month} side={side} onClose={() => setPaying(false)} onSent={setSentMsg} />
       )}
 
       {statementOpen && myRow && (
@@ -227,6 +234,7 @@ export function MyHome() {
           categories={categories}
           txMeta={ops.txMeta}
           specialAssessments={ops.specialAssessments}
+          exemptions={ops.itemExemptions}
           startMonth={arrears.startMonth}
           targetMonth={month}
           monthsCount={arrears.monthsCount}

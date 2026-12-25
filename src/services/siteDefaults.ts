@@ -1,3 +1,4 @@
+import type { FeeFund, UnitType } from '../types';
 import { CITY, DISTRICTS, KNOWN_COMPOUNDS, type District } from './city';
 
 /** Texts of the public pages that staff can change from /platform. These are the ones the app ships with. */
@@ -28,11 +29,14 @@ export interface CityContent {
   districts: District[];
   compounds: string[];
 }
+/** Guideline monthly fees set by site staff, shown while too few buildings are registered for an average. 0 shows nothing. */
+export type FeesContent = Record<UnitType, Record<FeeFund, number>>;
 export interface SiteContent {
   home: HomeContent;
   policy: PolicyContent;
   contact: ContactContent;
   city: CityContent;
+  fees: FeesContent;
 }
 
 export const SITE_DEFAULTS: SiteContent = {
@@ -79,6 +83,9 @@ export const SITE_DEFAULTS: SiteContent = {
         'لو العمارة في كمبوند، مدير الكمبوند بيشوف اسمها وعدد وحداتها ونصيبها من مصروفات الكمبوند، ومش بيشوف حساباتها ولا سكانها.',
         'فريق الموقع بيشوف أسماء العمارات والكمبوندات، واسم كل مستخدم وإيميله وعمارته ووحدته، عشان ينظم الموقع وينفذ طلبات النقل والإيقاف والإلغاء. ومش بيشوف حسابات العمارة ولا مدفوعات سكانها.',
         'الساكن بيشوف حسابات العمارة العامة والإعلانات وبلاغات الصيانة، ومدفوعات وحدته بالتفصيل. وبيشوف الوحدات التانية دفعت كام وإمتى، من غير اسم اللي دفع ولا رقم الإيصال أو التحويل ولا صورته.',
+        'لو الوحدة مؤجرة، المستأجر بيتابع الاشتراك الشهري والمالك بيتابع مساهمته، وكل واحد بتوصله تنبيهات اللي عليه هو. وكشف حساب الوحدة فيه الجزئين.',
+        'الإعلان اللي الإدارة بتنشره لمجموعة وحدات بيشوفه سكان الوحدات دي والإدارة ومراجعين الحسابات بس.',
+        'القيم الاسترشادية للاشتراك متوسط من 5 عمارات على الأقل، من غير اسم أي عمارة ولا رقمها لوحدها.',
         'مراجع الحسابات (حتى 3 أعضاء) يطّلع على التقارير وسجل الأحداث والخزينة للمراجعة فقط بدون تعديل.',
         'المقاول بيشوف الأعمال وبلاغات الصيانة المسندة له بس.',
         'الإدارة بتشوف كل حسابات العمارة وبيانات الأعضاء وتدير اعتماد التحويلات والمحاضر.',
@@ -109,4 +116,5 @@ export const SITE_DEFAULTS: SiteContent = {
     creditUrl: 'https://www.tech-bokra.com/',
   },
   city: { districts: DISTRICTS, compounds: KNOWN_COMPOUNDS },
+  fees: { apartment: { residency: 0, owner: 0 }, shop: { residency: 0, owner: 0 }, office: { residency: 0, owner: 0 } },
 };

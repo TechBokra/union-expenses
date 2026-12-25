@@ -145,11 +145,11 @@ export function makeSupabaseApi(sb: SupabaseClient): Api {
     },
     async listAnnouncements(buildingId) {
       return rows(
-        await sb.from('announcements').select('id, building_id, title, body, date').eq('building_id', buildingId).order('date', { ascending: false }),
-      ).map((r: any): Announcement => ({ id: r.id, buildingId: r.building_id, title: r.title, body: r.body, date: r.date }));
+        await sb.from('announcements').select('id, building_id, title, body, date, group_id').eq('building_id', buildingId).order('date', { ascending: false }),
+      ).map((r: any): Announcement => ({ id: r.id, buildingId: r.building_id, title: r.title, body: r.body, date: r.date, groupId: r.group_id ?? undefined }));
     },
     async addAnnouncement(a) {
-      check(await sb.from('announcements').insert({ building_id: a.buildingId, title: a.title, body: a.body, date: a.date }));
+      check(await sb.from('announcements').insert({ building_id: a.buildingId, title: a.title, body: a.body, date: a.date, group_id: a.groupId ?? null }));
     },
     async deleteAnnouncement(id) {
       check(await sb.from('announcements').delete().eq('id', id));

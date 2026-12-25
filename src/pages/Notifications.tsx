@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { api, invalidate, mutate } from '../data';
 import { supabase } from '../data/supabase';
-import { useAnnouncements, useBuilding, useNotifications } from '../hooks';
+import { GroupTag, UnitTarget } from '../components/UnitTarget';
+import { useAnnouncements, useBuilding, useNotifications, useUnits } from '../hooks';
 import { postAnnouncement } from '../services/announcements';
 import {
   addAnnouncementComment,
@@ -35,7 +36,8 @@ export function Notifications() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t === params.get('tab')) ?? 'announcements';
   const setTab = (t: (typeof TABS)[number]) => setParams({ tab: t }, { replace: true });
-  const [annForm, setAnnForm] = useState({ title: '', body: '' });
+  const [annForm, setAnnForm] = useState({ title: '', body: '', groupId: '' });
+  const units = useUnits();
   const [annErr, setAnnErr] = useState('');
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [decisionForm, setDecisionForm] = useState(() => ({
@@ -61,11 +63,11 @@ export function Notifications() {
     if (!annForm.title.trim()) return;
     setAnnErr('');
     try {
-      await postAnnouncement(buildingId, annForm.title, annForm.body);
+      await postAnnouncement(buildingId, annForm.title, annForm.body, annForm.groupId);
     } catch (x) {
       return setAnnErr(errorText(x, 'تعذّر النشر'));
     }
-    setAnnForm({ title: '', body: '' });
+    setAnnForm({ title: '', body: '', groupId: '' });
   }
 
   function submitDecision(e: FormEvent) {
@@ -130,6 +132,7 @@ export function Notifications() {
                   value={annForm.body}
                   onChange={(e) => setAnnForm({ ...annForm, body: e.target.value })}
                 />
+                <UnitTarget units={units} groups={ops.unitGroups} value={annForm.groupId} onChange={(groupId) => setAnnForm({ ...annForm, groupId })} />
                 {annErr && <p className="error" role="alert">{annErr}</p>}
                 <div className="actions">
                   <button type="submit" className="primary">
@@ -148,6 +151,7 @@ export function Notifications() {
                   <div>
                     <strong>{a.title}</strong>
                     <span className="muted small"> · {a.date}</span>
+                    <GroupTag groups={ops.unitGroups} id={a.groupId} />
                   </div>
                   <AdminOnly>
                     <button
