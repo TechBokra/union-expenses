@@ -33,18 +33,28 @@ const Notifications = lazy(() => import('./pages/Notifications').then((m) => ({ 
 const Payments = lazy(() => import('./pages/Payments').then((m) => ({ default: m.Payments })));
 const PlatformAdmin = lazy(() => import('./pages/platform/PlatformAdmin').then((m) => ({ default: m.PlatformAdmin })));
 const Policy = lazy(() => import('./pages/Policy').then((m) => ({ default: m.Policy })));
+const ProviderDues = lazy(() => import('./pages/provider/ProviderDues').then((m) => ({ default: m.ProviderDues })));
+const ProviderHome = lazy(() => import('./pages/provider/ProviderHome').then((m) => ({ default: m.ProviderHome })));
 const DeleteAccount = lazy(() => import('./pages/DeleteAccount').then((m) => ({ default: m.DeleteAccount })));
 const ResetPassword = lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPassword })));
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const SharedReport = lazy(() => import('./pages/SharedReport').then((m) => ({ default: m.SharedReport })));
 const Transactions = lazy(() => import('./pages/Transactions').then((m) => ({ default: m.Transactions })));
+const Votes = lazy(() => import('./pages/Votes').then((m) => ({ default: m.Votes })));
 const UnitPublicPage = lazy(() => import('./pages/UnitPublicPage').then((m) => ({ default: m.UnitPublicPage })));
 
 function Home() {
   const role = useSession((s) => s.role);
   const isAuditor = useSession((s) => s.isAuditor);
-  return role === 'UnionAdmin' || isAuditor ? <Dashboard /> : role === 'Contractor' ? <Transactions /> : <MyHome />;
+  return role === 'UnionAdmin' || isAuditor ? <Dashboard /> : role === 'Contractor' ? <ProviderHome /> : <MyHome />;
+}
+/** A provider has their own two screens: the building's are not theirs to see. */
+function MemberRoute({ children }: { children: ReactNode }) {
+  return useSession((s) => s.role) === 'Contractor' ? <Navigate to="/" replace /> : <>{children}</>;
+}
+function ProviderRoute({ children }: { children: ReactNode }) {
+  return useSession((s) => s.role) === 'Contractor' ? <>{children}</> : <Navigate to="/" replace />;
 }
 /** Admin + read-only Financial Auditor screens. */
 function InspectRoute({ children }: { children: ReactNode }) {
@@ -112,15 +122,17 @@ export default function App() {
         <Route element={<Protected />}>
           <Route index element={<Home />} />
           <Route path="building" element={<InspectRoute><BuildingPage /></InspectRoute>} />
-          <Route path="transactions" element={<Transactions />} />
-          <Route path="fund" element={<Fund />} />
+          <Route path="transactions" element={<MemberRoute><Transactions /></MemberRoute>} />
+          <Route path="fund" element={<MemberRoute><Fund /></MemberRoute>} />
           <Route path="payments" element={<InspectRoute><Payments /></InspectRoute>} />
-          <Route path="maintenance" element={<MaintenancePage />} />
-          <Route path="reports" element={<Reports />} />
+          <Route path="maintenance" element={<MemberRoute><MaintenancePage /></MemberRoute>} />
+          <Route path="dues" element={<ProviderRoute><ProviderDues /></ProviderRoute>} />
+          <Route path="reports" element={<MemberRoute><Reports /></MemberRoute>} />
           <Route path="general-assembly" element={<InspectRoute><GeneralAssembly /></InspectRoute>} />
-          <Route path="portfolio" element={<Portfolio />} />
-          <Route path="compound" element={<Compound />} />
+          <Route path="portfolio" element={<MemberRoute><Portfolio /></MemberRoute>} />
+          <Route path="compound" element={<MemberRoute><Compound /></MemberRoute>} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
+          <Route path="votes" element={<MemberRoute><Votes /></MemberRoute>} />
           <Route path="notifications" element={<Notifications />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

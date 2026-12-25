@@ -9,6 +9,7 @@ import { ALL_ITEMS } from '../services/expenseItems';
 import { fundPosition, spendingByItem } from '../services/fund';
 import { round2, summarize, summarizeAnnual, summarizePeriod, type Summary } from '../services/reports';
 import { useBuildingOps } from '../services/unionOps';
+import { CHOICES, share, useVotes } from '../services/votes';
 import { useSession } from '../store/session';
 import { BOARD_TITLE_LABEL, VAULT_LABEL } from '../types';
 import { useToday } from '../lib/today';
@@ -62,6 +63,7 @@ export function GeneralAssembly() {
     transactions: all.filter((t) => t.date <= end),
     categories,
     specialAssessments: ops.specialAssessments.filter((a) => a.date <= end),
+    feeHistory: ops.feeHistory,
     targetMonth,
     startMonth: getBillingStartMonth(buildingId),
   });
@@ -75,6 +77,9 @@ export function GeneralAssembly() {
   const decisions = ops.meetingDecisions
     .filter((d) => d.meetingDate.slice(0, 4) === year)
     .sort((a, b) => a.meetingDate.localeCompare(b.meetingDate));
+
+  const votes = useVotes(buildingId);
+  const resolutions = (votes?.votes ?? []).filter((v) => v.kind === 'decision' && v.status === 'closed' && v.closedAt?.slice(0, 4) === year).reverse();
 
   // Next year's budget: the one the board prepared, or a draft worked out from this year.
   const nextYear = String(Number(year) + 1);
@@ -317,8 +322,19 @@ export function GeneralAssembly() {
         )}
 
         <h3>6. القرارات والتصويت</h3>
+        {resolutions.map((v) => (
+          <div key={v.id} className="small" style={{ marginBottom: '0.6rem' }}>
+            <strong>{v.title}</strong> <span className="muted">(جمعية عمومية: {votes?.assemblies.find((a) => a.id === v.assemblyId)?.title})</span>
+            <div>
+              {CHOICES.map(([c, label]) => `${label} ${share(v.result?.choices[c]?.w ?? 0, v.result?.entitledWeight ?? 0)}%`).join(' · ')} ·{' '}
+              <strong>{v.result?.passed ? 'تمت الموافقة' : 'لم تتم الموافقة'}</strong>
+            </div>
+          </div>
+        ))}
         {decisions.length === 0 ? (
+          resolutions.length > 0 ? null : (
           <p className="muted small">لا توجد قرارات مسجلة في هذا العام.</p>
+          )
         ) : (
           decisions.map((d) => {
             const v = Object.values(d.votes);

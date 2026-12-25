@@ -11,7 +11,7 @@ import {
   getBillingStartMonth,
   getUnitPhones,
   setBillingStartMonth,
-  unitReminderUrl,
+  unitReminders,
   type UnitArrearsRow,
 } from '../services/arrears';
 import { money } from '../services/export';
@@ -59,6 +59,7 @@ export function Payments() {
     transactions: allTransactions,
     categories: list,
     specialAssessments: ops.specialAssessments,
+    feeHistory: ops.feeHistory,
     targetMonth: month,
     startMonth: startOverride,
   });
@@ -407,7 +408,6 @@ export function Payments() {
                     : r.monthState === 'partial' || r.monthState === 'paid'
                       ? 'Partial'
                       : 'Unpaid';
-                const waUrl = unitReminderUrl(r, building, month, phones[r.unitNumber]);
 
                 return (
                   <tr key={r.unitNumber}>
@@ -448,11 +448,11 @@ export function Payments() {
                           <button type="button" className="quick-pay-btn" onClick={() => setCollect({ unit: r.unitNumber })}>
                             تحصيل
                           </button>
-                          {r.cumulativeArrears > 0 && (
-                            <a className="wa-btn" href={waUrl} target="_blank" rel="noreferrer">
-                              تذكير واتساب
+                          {unitReminders(r, building, month, phones[r.unitNumber]).map((w) => (
+                            <a key={w.who} className="wa-btn" href={w.url} target="_blank" rel="noreferrer">
+                              {w.who ? `تذكير ${w.who}` : 'تذكير واتساب'}
                             </a>
-                          )}
+                          ))}
                         </AdminOnly>
                       </div>
                     </td>
@@ -483,6 +483,7 @@ export function Payments() {
           categories={list}
           txMeta={ops.txMeta}
           specialAssessments={ops.specialAssessments}
+          exemptions={ops.itemExemptions}
           startMonth={arrears.startMonth}
           targetMonth={month}
           monthsCount={arrears.monthsCount}

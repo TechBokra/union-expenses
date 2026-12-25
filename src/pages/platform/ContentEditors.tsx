@@ -1,6 +1,7 @@
 import { HOUSING_LABEL, type District, type Housing } from '../../services/city';
 import { cityProblem } from '../../services/siteContent';
 import { type ContactContent } from '../../services/siteDefaults';
+import { UNIT_TYPE_LABEL, type UnitType } from '../../types';
 import { ContentForm, ListEditor, Text, type EditorProps } from './editing';
 
 export function HomeEditor({ onDirty }: EditorProps) {
@@ -172,6 +173,34 @@ export function CityEditor({ onDirty }: EditorProps) {
           </>
         );
       }}
+    </ContentForm>
+  );
+}
+
+export function FeesEditor({ onDirty }: EditorProps) {
+  return (
+    <ContentForm
+      part="fees"
+      page="/building"
+      onDirty={onDirty}
+      title="الاشتراك الاسترشادي"
+      hint="بيظهر لمديري العمارات وهم بيحددوا الاشتراك، لحد ما يبقى فيه 5 عمارات كفاية نحسب منها متوسط حقيقي. اكتب أرقام انت متأكد منها، وسيب الخانة فاضية لو مش عارف."
+    >
+      {(d, set) => (
+        <section className="panel stack">
+          {(Object.keys(UNIT_TYPE_LABEL) as UnitType[]).map((type) => (
+            <fieldset key={type} className="grid2">
+              <legend>{UNIT_TYPE_LABEL[type]}</legend>
+              {(['residency', 'owner'] as const).map((fund) => (
+                <label key={fund}>
+                  {fund === 'residency' ? 'اشتراك الشاغل في الشهر (ج.م)' : 'مساهمة المالك في الشهر (ج.م)'}
+                  <input type="number" inputMode="decimal" min="0" max="100000" value={d[type][fund] || ''} onChange={(e) => set({ [type]: { ...d[type], [fund]: Number(e.target.value) } })} />
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </section>
+      )}
     </ContentForm>
   );
 }

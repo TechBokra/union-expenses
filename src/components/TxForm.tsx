@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useAttachments, useCategories, useContractors, useUnits } from '../hooks';
+import { useAttachments, useCategories, useUnits } from '../hooks';
 import { ALL_ITEMS, guessItem, itemInfo, itemOf } from '../services/expenseItems';
 import { addTransaction, deleteAttachment, updateTransaction, type TxInput } from '../services/transactions';
 import { defaultVaultForMethod, getBuildingOps } from '../services/unionOps';
@@ -15,6 +15,7 @@ import {
   type VaultType,
 } from '../types';
 import { Choice, FilePick } from './Choice';
+import { ProviderSelect } from './ProviderSelect';
 import { Sheet } from './Sheet';
 import { errorText } from '../lib/errors';
 
@@ -31,7 +32,6 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
   const { list, idOf } = useCategories();
   const { buildingId, userId } = useSession();
   const existing = useAttachments().get(initial?.id ?? '') ?? [];
-  const contractors = useContractors();
   const units = useUnits();
   const initialMeta = initial ? getBuildingOps(buildingId).txMeta[initial.id] : undefined;
 
@@ -182,6 +182,17 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
           <summary>التاريخ وطريقة الدفع وتفاصيل تانية</summary>
           <div className="grid2">
             {!isIncome && (
+              <ProviderSelect
+                label="لمقدم خدمة متسجل؟"
+                none="لأ"
+                value={form.providerId}
+                onChange={(providerId, name) => {
+                  patch({ providerId });
+                  if (name) setSupplier(name);
+                }}
+              />
+            )}
+            {!isIncome && !form.providerId && (
               <label>
                 المورد أو الصنايعي
                 <input list="tx-suppliers-list" maxLength={120} value={supplier} onChange={(e) => setSupplier(e.target.value)} />
@@ -236,22 +247,9 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
               رقم العملية
               <input dir="ltr" value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} />
             </label>
-            {contractors.length > 0 && (
-              <label>
-                المقاول المسؤول
-                <select value={form.contractorId ?? ''} onChange={(e) => patch({ contractorId: e.target.value || undefined })}>
-                  <option value="">بدون</option>
-                  {contractors.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <label>
               النوع
-              <select value={form.type} onChange={(e) => patch({ type: e.target.value as TxType })}>
+              <select value={form.type} onChange={(e) => patch({ type: e.target.value as TxType, providerId: undefined })}>
                 <option value="expense">مصروف</option>
                 <option value="income">إيراد</option>
               </select>

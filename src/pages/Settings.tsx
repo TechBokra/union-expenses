@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { api, useQuery } from '../data';
 import { useBuilding, useOccupants } from '../hooks';
@@ -23,6 +24,9 @@ import {
   type Role,
 } from '../types';
 import { errorText } from '../lib/errors';
+
+/** Service providers join from their own page, where their jobs and money are. */
+const MEMBER_ROLES: Role[] = ['UnionAdmin', 'Resident'];
 
 interface Member {
   user_id: string;
@@ -171,11 +175,11 @@ function Members() {
                   )}
                 </td>
                 <td>
-                  {m.user_id === userId || !iAmAdmin ? (
+                  {m.user_id === userId || !iAmAdmin || m.role === 'Contractor' ? (
                     ROLE_LABEL[m.role]
                   ) : (
                     <select value={m.role} onChange={(e) => changeRole(m, e.target.value as Role)}>
-                      {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+                      {MEMBER_ROLES.map((r) => (
                         <option key={r} value={r}>
                           {ROLE_LABEL[r]}
                         </option>
@@ -184,7 +188,7 @@ function Members() {
                   )}
                 </td>
                 <td>
-                  {m.role === 'UnionAdmin' ? (
+                  {m.role === 'UnionAdmin' || m.role === 'Contractor' ? (
                     '—'
                   ) : (
                     <input
@@ -251,12 +255,11 @@ function Invites() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setMsg('');
-    const needsUnit = form.role !== 'Contractor';
     const { error } = await supabase!.from('invites').insert({
       building_id: buildingId,
       name: form.name.trim(),
-      unit_number: needsUnit ? form.unit.trim() || null : null,
-      occupant_type: needsUnit && form.role === 'Resident' ? form.occupant : null,
+      unit_number: form.unit.trim() || null,
+      occupant_type: form.role === 'Resident' ? form.occupant : null,
       role: form.role,
     });
     if (error) return setMsg(error.message);
@@ -275,7 +278,8 @@ function Invites() {
     <div className="panel inline">
       <h3 style={{ marginTop: 0 }}>تسجيل مالك أو مستأجر جديد (كود دعوة للوحدة)</h3>
       <p className="muted">
-        يمكنك إصدار كود لكل من صاحب العقار والمستأجر أو أفراد الأسرة لربطهم بنفس الوحدة، وإرساله عبر واتساب. الكود لمرة واحدة وشغال 30 يوم.
+        الوحدة بتبقى مع المالك أو مع المستأجر. لما مستأجر يدخل بالكود، الوحدة بتتحول لـ«مع مستأجر» لوحدها: الاشتراك الشهري عليه، ومساهمة المالك تفضل على صاحبها. ابعت الكود على واتساب، وهو لمرة واحدة وشغال 30 يوم. كود شركة
+        الصيانة أو فرد النضافة أو الأمن من <Link to="/maintenance?t=providers">مقدمي الخدمة</Link>.
       </p>
       <form className="grid4" onSubmit={submit}>
         <label>
@@ -285,19 +289,17 @@ function Invites() {
         <label>
           الدور
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+            {MEMBER_ROLES.map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABEL[r]}
               </option>
             ))}
           </select>
         </label>
-        {form.role !== 'Contractor' && (
-          <label>
-            رقم الوحدة
-            <input required={form.role === 'Resident'} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-          </label>
-        )}
+        <label>
+          رقم الوحدة
+          <input required={form.role === 'Resident'} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+        </label>
         {form.role === 'Resident' && (
           <label>
             الصفة

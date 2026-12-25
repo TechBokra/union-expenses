@@ -5,7 +5,7 @@ import { invalidate, redraw, useRedraw, useSharedQuery } from '../data';
 import { clearSignedUrls, signedUrls } from '../data/signedUrls';
 import { supabase } from '../data/supabase';
 import { appStorage } from '../demo/mode';
-import type { UnitMeta } from './arrears';
+import type { UnitArrearsRow, UnitMeta } from './arrears';
 import type {
   AnnouncementComment,
   AuditLogEntry,
@@ -17,6 +17,8 @@ import type {
   CashCount,
   ExpenseApproval,
   ExpenseCategory,
+  FeeChange,
+  ItemExemption,
   MaintenanceTicket,
   MeetingDecision,
   PaymentMethod,
@@ -26,9 +28,11 @@ import type {
   SpecialAssessment,
   Transaction,
   TxMeta,
+  UnitGroup,
   VaultTransfer,
   VaultType,
 } from '../types';
+import { MAINT_STATUS_LABEL } from '../types';
 
 type AppLang = 'ar' | 'en';
 
@@ -51,6 +55,10 @@ export interface BuildingOpsData {
   recurringExpenses: RecurringExpense[];
   /** Expenses signed off by a second admin. Read-only here: written by the server. */
   approvals: Record<string, ExpenseApproval>;
+  unitGroups: UnitGroup[];
+  itemExemptions: ItemExemption[];
+  /** Fees that units had before a change. Written by services/fees and the server only. */
+  feeHistory: FeeChange[];
   /** Per-unit details (owner/tenant, fees, opening arrears, access code). */
   unitMeta: Record<string, UnitMeta>;
   /** Main contact phone per unit (WhatsApp reminders). */
@@ -96,6 +104,9 @@ function emptyBuildingOps(): BuildingOpsData {
     budgets: [],
     recurringExpenses: [],
     approvals: {},
+    unitGroups: [],
+    itemExemptions: [],
+    feeHistory: [],
     unitMeta: {},
     unitPhones: {},
     billingStart: '',
@@ -284,7 +295,7 @@ export function resetRemoteOps() {
 type Row = Record<string, unknown>;
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const camel = (k: string) => k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate']);
+const DATE_KEYS = new Set(['date', 'sinceDate', 'meetingDate', 'decidedOn', 'dueDate', 'endedOn']);
 
 /**
  * App object -> table row (camelCase -> snake_case; drops undefined and empty dates).
@@ -316,6 +327,8 @@ function fromRow<T>(row: Row, omit: string[] = []): T {
 }
 
 type ListKey =
+  | 'unitGroups'
+  | 'itemExemptions'
   | 'paymentRequests'
   | 'specialAssessments'
   | 'maintenanceTickets'
@@ -329,10 +342,13 @@ type ListKey =
   | 'recurringExpenses';
 
 const LIST_TABLES: { key: ListKey; table: string; omit?: string[] }[] = [
+  // First, because announcements and claims point to a group.
+  { key: 'unitGroups', table: 'unit_groups', omit: ['createdAt'] },
+  { key: 'itemExemptions', table: 'item_exemptions', omit: ['createdAt'] },
   { key: 'paymentRequests', table: 'payment_requests', omit: ['proofDataUrl'] },
   { key: 'specialAssessments', table: 'special_assessments' },
   { key: 'maintenanceTickets', table: 'maintenance_tickets', omit: ['photoDataUrl'] },
-  { key: 'serviceContacts', table: 'service_contacts' },
+  { key: 'serviceContacts', table: 'service_contacts', omit: ['userId'] },
   { key: 'boardMembers', table: 'board_members' },
   { key: 'meetingDecisions', table: 'meeting_decisions', omit: ['votes'] },
   { key: 'announcementComments', table: 'announcement_comments' },
@@ -398,6 +414,7 @@ async function fetchRemoteOps(buildingId: string): Promise<BuildingOpsData> {
   const { is_admin: isAdmin, building_settings: s, unit_details: details, tx_meta: meta, decision_votes: votes, expense_approvals: approvals } = all;
   const data = emptyBuildingOps();
   for (const t of LIST_TABLES) (data[t.key] as unknown[]) = all[t.table].map((r) => fromRow(r));
+  data.feeHistory = all.unit_fee_history.map((r) => fromRow<FeeChange>(r));
   data.meetingDecisions = data.meetingDecisions.map((d) => ({
     ...d,
     votes: Object.fromEntries(
@@ -506,34 +523,40 @@ async function addPictureLinks(buildingId: string) {
   emitOpsChanged();
 }
 
-async function saveNotifications(rows: { buildingId: string; unitNumber?: string; title: string; body: string }[]) {
-  if (supabase) check(await supabase.from('notifications').insert(rows.map((r) => ({ building_id: r.buildingId, unit_number: r.unitNumber || null, title: r.title, body: r.body }))));
+/** `forOwner`: about the owner's share, so in a rented unit it goes to the owner and not to the tenant. */
+async function saveNotifications(rows: { buildingId: string; unitNumber?: string; forOwner?: boolean; title: string; body: string }[]) {
+  if (supabase) check(await supabase.from('notifications').insert(rows.map((r) => ({ building_id: r.buildingId, unit_number: r.unitNumber || null, for_owner: !!r.forOwner, title: r.title, body: r.body }))));
   else (await import('../demo/store')).addDemoNotifications(rows);
   invalidate();
 }
 
 /** An in-app notification to one unit (or the whole building when unitNumber is empty). */
-const sendInAppNotification = (buildingId: string, unitNumber: string | undefined, title: string, body: string) =>
-  saveNotifications([{ buildingId, unitNumber, title, body }]);
+const sendInAppNotification = (buildingId: string, unitNumber: string | undefined, forOwner: boolean, title: string, body: string) =>
+  saveNotifications([{ buildingId, unitNumber, forOwner, title, body }]);
 
-/** One reminder per unit that owes money. Returns how many were sent. */
+/** One reminder per unit that owes money, or in a rented unit one for each side that owes. Returns how many were sent. */
 export async function sendArrearsReminders(
   buildingId: string,
-  rows: { unitNumber: string; cumulativeArrears: number; overdueMonths: number }[],
+  rows: Pick<UnitArrearsRow, 'unitNumber' | 'occupancy' | 'residencyArrears' | 'ownerArrears' | 'cumulativeArrears' | 'overdueMonths'>[],
 ): Promise<number> {
-  const late = rows.filter((r) => r.cumulativeArrears > 0);
-  if (!late.length) return 0;
-  await saveNotifications(
-    late.map((r) => ({
-      buildingId,
-      unitNumber: r.unitNumber,
-      title: 'تذكير بسداد المستحقات',
-      body: `على وحدتك رقم ${r.unitNumber} مستحقات متأخرة قدرها ${r.cumulativeArrears.toLocaleString('ar-EG')} ج.م${
-          r.overdueMonths > 0 ? ` عن ${r.overdueMonths} شهر` : ''
-        }. يمكنك السداد وإرسال إثبات التحويل من صفحة «بيتي».`,
-    })),
-  );
-  return late.length;
+  const note = (unitNumber: string, forOwner: boolean, what: string, amount: number, extra = '') => ({
+    buildingId,
+    unitNumber,
+    forOwner,
+    title: 'تذكير بسداد المستحقات',
+    body: `على وحدتك رقم ${unitNumber} ${what} ${amount.toLocaleString('ar-EG')} ج.م${extra}. يمكنك السداد وإرسال إثبات التحويل من صفحة «بيتي».`,
+  });
+  const notes = rows.flatMap((r) => {
+    if (r.cumulativeArrears <= 0) return [];
+    if (r.occupancy !== 'rented')
+      return [note(r.unitNumber, false, 'مستحقات متأخرة قدرها', r.cumulativeArrears, r.overdueMonths > 0 ? ` عن ${r.overdueMonths} شهر` : '')];
+    return [
+      ...(r.residencyArrears > 0 ? [note(r.unitNumber, false, 'اشتراكات متأخرة قدرها', r.residencyArrears)] : []),
+      ...(r.ownerArrears > 0 ? [note(r.unitNumber, true, 'مساهمة مالك متأخرة قدرها', r.ownerArrears)] : []),
+    ];
+  });
+  if (notes.length) await saveNotifications(notes);
+  return notes.length;
 }
 
 /** Saves changes in order, one batch at a time per building. */
@@ -616,7 +639,12 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
     for (const item of after) {
       const old = before.get(item.id);
       if (!old) inserts.push({ ...strip(item), building_id: buildingId });
-      else if (changed(strip(old), strip(item))) check(await sb.from(t.table).update(strip(item, old)).eq('id', item.id));
+      else {
+        // Only what changed: the rest may have been changed by someone else since it was read.
+        const was = strip(old);
+        const now = Object.entries(strip(item, old)).filter(([k, v]) => changed(v, was[k]));
+        if (now.length) check(await sb.from(t.table).update(Object.fromEntries(now)).eq('id', item.id));
+      }
     }
     // Pictures go to Storage; the row keeps only the file path.
     if (t.key === 'paymentRequests' || t.key === 'maintenanceTickets') {
@@ -712,6 +740,7 @@ const SERVER_LOGS = new Set([
   'فتح بلاغ صيانة جديد',
   'تحديث بلاغ صيانة',
   'حذف نقل فلوس',
+  'إضافة جهة خدمة لدليل العمارة',
 ]);
 const loggedByServer = (line: LogLine) => opsAreRemote && SERVER_LOGS.has(line.action);
 
@@ -895,7 +924,7 @@ function reviewPaymentRequest(
       paymentRequests: cur.paymentRequests.map((r) => (r.id === reqId ? { ...r, ...patch, reviewedAt: new Date().toISOString() } : r)),
     }),
     () => {
-      if (req) void sendInAppNotification(buildingId, req.unitNumber, ...message(req)).catch((e) => console.error(e));
+      if (req) void sendInAppNotification(buildingId, req.unitNumber, req.fundKey === 'building_obligations', ...message(req)).catch((e) => console.error(e));
     },
   );
 }
@@ -964,6 +993,21 @@ export function deleteSpecialAssessment(buildingId: string, id: string, actor: A
   );
 }
 
+/* ---------- Groups of units, and units left out of an item ---------- */
+const put = <T extends { id: string }>(list: T[], item: T) => (list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item]);
+
+/** Adds the group, or changes it when it exists. */
+export const saveUnitGroup = (buildingId: string, group: UnitGroup) =>
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, unitGroups: put(cur.unitGroups, group) }));
+/** The server refuses to delete a group that an announcement or a claim uses. */
+export const deleteUnitGroup = (buildingId: string, id: string) =>
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, unitGroups: cur.unitGroups.filter((g) => g.id !== id) }));
+
+export const saveExemption = (buildingId: string, exemption: ItemExemption) =>
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, itemExemptions: put(cur.itemExemptions, exemption) }));
+export const deleteExemption = (buildingId: string, id: string) =>
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, itemExemptions: cur.itemExemptions.filter((x) => x.id !== id) }));
+
 /* ---------- Maintenance Tickets ---------- */
 export function addMaintenanceTicket(
   buildingId: string,
@@ -991,13 +1035,17 @@ export function updateMaintenanceTicket(buildingId: string, id: string, patch: P
       ...by(actor),
       action: 'تحديث بلاغ صيانة',
       target: cur.maintenanceTickets.find((t) => t.id === id)?.title ?? id,
-      details: `${patch.status ? `الحالة: ${patch.status}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
+      details: `${patch.status ? `الحالة: ${MAINT_STATUS_LABEL[patch.status]}` : ''}${patch.expenseTxId ? ' · تم ترحيل التكلفة لمصروف' : ''}`,
     }),
     (cur) => ({
       ...cur,
       maintenanceTickets: cur.maintenanceTickets.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t)),
     }),
   );
+}
+
+export function deleteMaintenanceTicket(buildingId: string, id: string) {
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, maintenanceTickets: cur.maintenanceTickets.filter((t) => t.id !== id) }));
 }
 
 /* ---------- Service & Emergency Directory ---------- */
@@ -1007,6 +1055,10 @@ export function addServiceContact(buildingId: string, contact: Omit<ServiceConta
     { ...by(actor), action: 'إضافة جهة خدمة لدليل العمارة', target: contact.name, details: `${contact.specialty} · ${contact.phone}` },
     (cur) => ({ ...cur, serviceContacts: [{ ...contact, id: crypto.randomUUID(), buildingId }, ...cur.serviceContacts] }),
   );
+}
+
+export function updateServiceContact(buildingId: string, id: string, patch: Partial<ServiceContact>) {
+  updateBuildingOps(buildingId, (cur) => ({ ...cur, serviceContacts: cur.serviceContacts.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
 }
 
 export function deleteServiceContact(buildingId: string, id: string) {
@@ -1100,6 +1152,9 @@ export interface UnitStatement {
   transactions: Transaction[];
   txMeta: Record<string, TxMeta>;
   specialAssessments: SpecialAssessment[];
+  feeHistory?: FeeChange[];
+  /** Only the ones this unit is in. */
+  exemptions?: ItemExemption[];
 }
 
 /** Supabase mode: reads one unit's statement through a server function that checks the access code. null = wrong code. */
@@ -1115,6 +1170,8 @@ export function opsFromStatement(st: UnitStatement): BuildingOpsData {
     ...withDefaults({ financeConfig: st.settings?.financeConfig as BuildingFinanceConfig }),
     txMeta: st.txMeta ?? {},
     specialAssessments: st.specialAssessments ?? [],
+    feeHistory: st.feeHistory ?? [],
+    itemExemptions: st.exemptions ?? [],
     billingStart: st.settings?.billingStart ?? '',
   };
 }

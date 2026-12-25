@@ -16,7 +16,7 @@ import {
   computeUnitArrears,
   getBillingStartMonth,
   getUnitPhones,
-  unitReminderUrl,
+  unitReminders,
   type UnitArrearsRow,
 } from '../services/arrears';
 import { exportAuditLogCsv, exportCsv, exportPdf, money } from '../services/export';
@@ -66,6 +66,7 @@ export function Reports() {
     transactions: allRows,
     categories: list,
     specialAssessments: ops.specialAssessments,
+    feeHistory: ops.feeHistory,
     targetMonth,
     startMonth: getBillingStartMonth(buildingId),
   });
@@ -382,7 +383,6 @@ export function Reports() {
                 <tbody>
                   {arrears.rows.map((r) => {
                     const openingSum = r.residencyOpeningArrears + r.ownerOpeningArrears;
-                    const waUrl = unitReminderUrl(r, building, targetMonth, phones[r.unitNumber]);
                     return (
                       <tr key={r.unitNumber}>
                         <td className="num">وحدة {r.unitNumber}</td>
@@ -398,11 +398,11 @@ export function Reports() {
                             <button type="button" className="quick-pay-btn" onClick={() => setStatementRow(r)}>
                               كشف حساب
                             </button>
-                            {r.cumulativeArrears > 0 && (
-                              <a className="wa-btn" href={waUrl} target="_blank" rel="noreferrer">
-                                واتساب
+                            {unitReminders(r, building, targetMonth, phones[r.unitNumber]).map((w) => (
+                              <a key={w.who} className="wa-btn" href={w.url} target="_blank" rel="noreferrer">
+                                واتساب {w.who}
                               </a>
-                            )}
+                            ))}
                           </div>
                         </td>
                       </tr>
@@ -490,6 +490,7 @@ export function Reports() {
           categories={list}
           txMeta={ops.txMeta}
           specialAssessments={ops.specialAssessments}
+          exemptions={ops.itemExemptions}
           startMonth={arrears.startMonth}
           targetMonth={targetMonth}
           monthsCount={arrears.monthsCount}

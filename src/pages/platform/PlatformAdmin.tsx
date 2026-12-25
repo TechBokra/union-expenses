@@ -7,7 +7,7 @@ import { staffAccess, type StaffAccess } from '../../services/platform';
 import { Shell, signIn } from '../Login';
 import { BackupTab } from './Backup';
 import { ErrorsTab } from './Errors';
-import { CityEditor, ContactEditor, HomeEditor, PolicyEditor } from './ContentEditors';
+import { CityEditor, ContactEditor, FeesEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
 import { PlacesTab } from './Places';
 import { SecondStep } from './SecondStep';
@@ -21,6 +21,7 @@ const TABS = [
   ['home', 'الصفحة الرئيسية'],
   ['photos', 'الصور'],
   ['city', 'الأحياء والكمبوندات'],
+  ['fees', 'الاشتراك الاسترشادي'],
   ['policy', 'سياسة الاستخدام'],
   ['contact', 'التواصل'],
   ['inbox', 'الملاحظات والحسابات'],
@@ -113,6 +114,7 @@ function Panel() {
         {tab === 'home' && <HomeEditor onDirty={onDirty} />}
         {tab === 'photos' && <CityPhotosEditor />}
         {tab === 'city' && <CityEditor onDirty={onDirty} />}
+        {tab === 'fees' && <FeesEditor onDirty={onDirty} />}
         {tab === 'policy' && <PolicyEditor onDirty={onDirty} />}
         {tab === 'contact' && <ContactEditor onDirty={onDirty} />}
         {tab === 'places' && <PlacesTab />}

@@ -1,3 +1,4 @@
+import { seesGroup } from '../demo/queries';
 import { changeDemo, demoData } from '../demo/store';
 import { shrinkImage } from '../lib/image';
 import type { Attachment, Transaction } from '../types';
@@ -57,7 +58,7 @@ export const localApi: Api = {
   attachmentUrl: async (a) => (a.blob ? URL.createObjectURL(a.blob) : undefined),
   listAnnouncements: async (buildingId) =>
     demoData()
-      .announcements.filter((a) => a.buildingId === buildingId)
+      .announcements.filter((a) => a.buildingId === buildingId && seesGroup(buildingId, a.groupId))
       .sort((a, b) => b.date.localeCompare(a.date)),
   addAnnouncement: async (a) => changeDemo((d) => void d.announcements.unshift({ ...a, id: crypto.randomUUID() })),
   deleteAnnouncement: async (id) => changeDemo((d) => void (d.announcements = d.announcements.filter((a) => a.id !== id))),

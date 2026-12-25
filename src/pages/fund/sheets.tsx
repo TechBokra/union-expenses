@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Choice } from '../../components/Choice';
+import { AmountField, Foot, PaidFrom, PlaceSelect, useSave } from '../../components/MoneyFields';
+import { ProviderSelect } from '../../components/ProviderSelect';
 import { Sheet } from '../../components/Sheet';
 import { useCategories } from '../../hooks';
 import { fmtMonth } from '../../lib/dates';
@@ -9,89 +11,8 @@ import { money } from '../../services/export';
 import type { FundPosition } from '../../services/fund';
 import { addCashCount, addTransfer, payBill, recordCountDifference, recordRecurring, saveRecurring } from '../../services/fundActions';
 import { round2 } from '../../services/reports';
-import { defaultVaultForMethod } from '../../services/unionOps';
 import { useSession } from '../../store/session';
-import { PAYMENT_METHOD_LABEL, VAULT_LABEL, VAULTS, type PaymentMethod, type RecurringExpense, type Transaction, type VaultType } from '../../types';
-import { errorText } from '../../lib/errors';
-
-/** Runs a save, keeps the button busy meanwhile and shows what went wrong. */
-function useSave(onDone: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  async function save(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setErr('');
-    try {
-      await fn();
-      onDone();
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, err, save };
-}
-
-function AmountField({ label = 'المبلغ (ج.م)', value, onChange, min = 0.01 }: { label?: string; value: number | null; onChange: (n: number | null) => void; min?: number }) {
-  return (
-    <label>
-      {label}
-      <input
-        className="amount"
-        type="number"
-        inputMode="decimal"
-        min={min}
-        step="0.01"
-        required
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
-      />
-    </label>
-  );
-}
-
-function PlaceSelect({ label, value, onChange }: { label: string; value: VaultType; onChange: (v: VaultType) => void }) {
-  return (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value as VaultType)}>
-        {VAULTS.map((v) => (
-          <option key={v} value={v}>
-            {VAULT_LABEL[v]}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function PaidFrom({ method, vault, onChange }: { method: PaymentMethod; vault: VaultType; onChange: (m: PaymentMethod, v: VaultType) => void }) {
-  return (
-    <div className="grid2">
-      <label>
-        طريقة الدفع
-        <select value={method} onChange={(e) => onChange(e.target.value as PaymentMethod, defaultVaultForMethod(e.target.value as PaymentMethod))}>
-          {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((m) => (
-            <option key={m} value={m}>
-              {PAYMENT_METHOD_LABEL[m]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <PlaceSelect label="اتدفع منين؟" value={vault} onChange={(v) => onChange(method, v)} />
-    </div>
-  );
-}
-
-const Foot = ({ err, busy, label }: { err: string; busy: boolean; label: string }) => (
-  <>
-    {err && <p className="error" role="alert">{err}</p>}
-    <button className="primary large" disabled={busy}>
-      {busy ? 'جارٍ الحفظ...' : label}
-    </button>
-  </>
-);
+import { VAULT_LABEL, VAULTS, type PaymentMethod, type RecurringExpense, type Transaction, type VaultType } from '../../types';
 
 /** Money moved from one place to another, for example cash put in the bank. */
 export function TransferSheet({ position, onClose }: { position: FundPosition; onClose: () => void }) {
@@ -221,6 +142,7 @@ export function RecurringSheet({ initial, onClose }: { initial?: RecurringExpens
     everyMonths: initial?.everyMonths ?? 1,
     startMonth: initial?.startMonth ?? localDate().slice(0, 7),
     supplier: initial?.supplier ?? '',
+    providerId: initial?.providerId,
     active: initial?.active ?? true,
   });
   const patch = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -264,10 +186,18 @@ export function RecurringSheet({ initial, onClose }: { initial?: RecurringExpens
             أول شهر
             <input type="month" required value={f.startMonth} onChange={(e) => patch({ startMonth: e.target.value })} />
           </label>
-          <label>
-            بيتدفع لمين؟ (اختياري)
-            <input maxLength={120} value={f.supplier} onChange={(e) => patch({ supplier: e.target.value })} />
-          </label>
+          <ProviderSelect
+            label="بيتدفع لمين؟"
+            none="حد مش متسجل عندنا"
+            value={f.providerId}
+            onChange={(providerId, supplier) => patch({ providerId, supplier })}
+          />
+          {!f.providerId && (
+            <label>
+              اسمه (اختياري)
+              <input maxLength={120} value={f.supplier} onChange={(e) => patch({ supplier: e.target.value })} />
+            </label>
+          )}
         </div>
         <Choice
           label="على مين؟"

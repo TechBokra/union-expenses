@@ -11,7 +11,7 @@ import {
   useBuildingOps,
 } from '../services/unionOps';
 import { useSession } from '../store/session';
-import type { CategoryKey, PaymentMethod } from '../types';
+import type { CategoryKey, FeeFund, PaymentMethod } from '../types';
 import { Choice, FilePick } from './Choice';
 import { Sheet } from './Sheet';
 import { errorText } from '../lib/errors';
@@ -43,20 +43,21 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 export function PaySheet({
   row,
   month,
-  isTenant,
+  side,
   onClose,
   onSent,
 }: {
   row: UnitArrearsRow;
   month: string;
-  isTenant: boolean;
+  /** What this person answers for in the unit. */
+  side: 'all' | FeeFund;
   onClose: () => void;
   onSent: (message: string) => void;
 }) {
   const { buildingId, name } = useSession();
   const cfg = useBuildingOps(buildingId).financeConfig;
   const [fund, setFund] = useState<CategoryKey>(
-    !isTenant && row.residencyArrears === 0 && row.ownerArrears > 0 ? 'building_obligations' : 'internal_residents',
+    side === 'owner' || (side === 'all' && row.residencyArrears === 0 && row.ownerArrears > 0) ? 'building_obligations' : 'internal_residents',
   );
   const [amount, setAmount] = useState<number | null>(null); // null = use the suggested amount
   const [method, setMethod] = useState<PaymentMethod>('instapay');
@@ -127,7 +128,7 @@ export function PaySheet({
   return (
     <Sheet title="ادفع اللي عليك" onClose={onClose}>
       <form className="stack" onSubmit={submit}>
-        {(row.ownerArrears > 0 || row.ownerFee > 0) && (
+        {(row.ownerArrears > 0 || row.ownerFee > 0 || side === 'owner') && (
           <Choice
             label="هتدفع إيه؟"
             value={fund}
@@ -136,11 +137,11 @@ export function PaySheet({
               setAmount(null);
             }}
             options={[
-              { value: 'internal_residents', label: 'الاشتراك الشهري', hint: `عليك ${money(row.residencyArrears)}` },
+              { value: 'internal_residents', label: 'الاشتراك الشهري', hint: side === 'owner' ? 'على المستأجر' : `عليك ${money(row.residencyArrears)}` },
               {
                 value: 'building_obligations',
                 label: 'مساهمة المالك',
-                hint: isTenant ? 'على صاحب العقار' : `عليك ${money(row.ownerArrears)}`,
+                hint: side === 'residency' ? 'على صاحب العقار' : `عليك ${money(row.ownerArrears)}`,
               },
             ]}
           />

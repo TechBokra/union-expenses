@@ -109,6 +109,7 @@ export async function recordRecurring(
         amount: p.amount,
         status: p.paid ? 'Paid' : 'Unpaid',
         createdBy: useSession.getState().userId,
+        providerId: r.providerId,
       },
       [],
       { paymentMethod: p.method, vault: p.vault, item: r.item, supplier: r.supplier, recurringId: r.id, recurringMonth: p.month },

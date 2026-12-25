@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminOnly } from '../components/Can';
 import { CollectSheet } from '../components/CollectSheet';
+import { OpenVotes } from '../components/OpenVotes';
 import { SetupChecklist } from '../components/SetupChecklist';
 import { Sheet } from '../components/Sheet';
 import { SummaryCards } from '../components/SummaryCards';
@@ -10,6 +11,7 @@ import { TxTable } from '../components/TxTable';
 import { UnitWindows } from '../components/UnitWindows';
 import { api, mutate } from '../data';
 import { appStorage } from '../demo/mode';
+import { GroupTag, UnitTarget } from '../components/UnitTarget';
 import { useAnnouncements, useBuilding, useCategories, useTransactions, useUnits } from '../hooks';
 import { fmtDay, fmtMonth, num } from '../lib/dates';
 import { useToday } from '../lib/today';
@@ -44,6 +46,7 @@ export function Dashboard() {
     transactions: all,
     categories,
     specialAssessments: ops.specialAssessments,
+    feeHistory: ops.feeHistory,
     targetMonth: month,
     startMonth: getBillingStartMonth(buildingId),
   });
@@ -62,7 +65,7 @@ export function Dashboard() {
   const unpaidBills = all.filter((t) => t.type === 'expense' && t.status === 'Unpaid');
   const todo = [
     pendingReqs > 0 && { to: '/payments', count: pendingReqs, text: 'تحويل من السكان مستني موافقتك' },
-    openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'بلاغ صيانة مفتوح' },
+    openTickets > 0 && { to: '/maintenance', count: openTickets, text: 'شغل أو بلاغ مفتوح' },
     unpaidBills.length > 0 && {
       to: '/fund?t=debts',
       count: unpaidBills.length,
@@ -78,7 +81,7 @@ export function Dashboard() {
   const [adding, setAdding] = useState<null | 'expense' | 'income'>(null);
   const [collect, setCollect] = useState<null | { unit?: string }>(null);
   const [announcing, setAnnouncing] = useState(false);
-  const [ann, setAnn] = useState({ title: '', body: '' });
+  const [ann, setAnn] = useState({ title: '', body: '', groupId: '' });
   const [annErr, setAnnErr] = useState('');
 
   async function submitAnnouncement(e: FormEvent) {
@@ -86,11 +89,11 @@ export function Dashboard() {
     if (!ann.title.trim()) return;
     setAnnErr('');
     try {
-      await postAnnouncement(buildingId, ann.title, ann.body);
+      await postAnnouncement(buildingId, ann.title, ann.body, ann.groupId);
     } catch (x) {
       return setAnnErr(errorText(x, 'تعذّر النشر'));
     }
-    setAnn({ title: '', body: '' });
+    setAnn({ title: '', body: '', groupId: '' });
     setAnnouncing(false);
   }
 
@@ -125,6 +128,7 @@ export function Dashboard() {
         <SetupChecklist onAddIncome={() => setCollect({})} />
       </AdminOnly>
 
+      <OpenVotes />
       {todo.length > 0 && (
         <ul className="todo">
           {todo.map((t) => (
@@ -246,6 +250,7 @@ export function Dashboard() {
         <article key={a.id} className="announcement">
           <strong>{a.title}</strong>
           <span className="muted small"> · {fmtDay(a.date)}</span>
+          <GroupTag groups={ops.unitGroups} id={a.groupId} />
           <p>{a.body}</p>
           <AdminOnly>
             <button
@@ -274,8 +279,9 @@ export function Dashboard() {
               التفاصيل
               <textarea rows={4} value={ann.body} onChange={(e) => setAnn({ ...ann, body: e.target.value })} />
             </label>
+            <UnitTarget units={units} groups={ops.unitGroups} value={ann.groupId} onChange={(groupId) => setAnn({ ...ann, groupId })} />
             {annErr && <p className="error" role="alert">{annErr}</p>}
-            <button className="primary large">نشر لكل السكان</button>
+            <button className="primary large">{ann.groupId ? 'نشر للمجموعة' : 'نشر لكل السكان'}</button>
           </form>
         </Sheet>
       )}

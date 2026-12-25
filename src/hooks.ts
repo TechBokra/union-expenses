@@ -41,6 +41,7 @@ export function useAttachments(): Map<string, Attachment[]> {
 export interface ExtendedUnit {
   unitNumber: string;
   areaM2: number;
+  landM2?: number;
   monthlyFee: number;
   ownerFee: number;
   occupancy: UnitOccupancy;
@@ -73,6 +74,7 @@ export function useUnits(): ExtendedUnit[] {
     return {
       unitNumber,
       areaM2: s?.areaM2 ?? 0,
+      landM2: m?.landM2,
       monthlyFee: s?.monthlyFee ?? 0,
       ownerFee: m?.ownerFee ?? 0,
       occupancy: m?.occupancy ?? 'owner_occupied',
@@ -103,25 +105,6 @@ export function useMonthlyFees(units: ExtendedUnit[]): number | null {
     null as number | null,
   );
   return ask ? total : sumFees(units);
-}
-
-/** Contractors of the active building. */
-export function useContractors() {
-  const buildingId = useSession((s) => s.buildingId);
-  return useSharedQuery(
-    ['contractors', buildingId],
-    async () => {
-      if (!supabase) return demo().then((d) => d.contractors());
-      const { data } = await supabase
-        .from('memberships')
-        .select('user_id, profiles(name)')
-        .eq('building_id', buildingId)
-        .eq('role', 'Contractor');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return (data ?? []).map((m: any) => ({ id: m.user_id as string, name: (m.profiles?.name as string) || 'مقاول' }));
-    },
-    [] as { id: string; name: string }[],
-  );
 }
 
 export function useTransactions(filters?: Filters) {

@@ -23,6 +23,20 @@ const useVersion = create<{ v: number; tick: number }>()(() => ({ v: 0, tick: 0 
 export const invalidate = () => useVersion.setState((s) => ({ v: s.v + 1 }));
 export const redraw = () => useVersion.setState((s) => ({ tick: s.tick + 1 }));
 
+/** While the screen stays open: reads what it shows again every `ms`, and when the user comes back to the tab. */
+export function useAutoRefresh(ms: number) {
+  useEffect(() => {
+    if (!supabase) return;
+    const again = () => document.visibilityState === 'visible' && invalidate();
+    const timer = window.setInterval(again, ms);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [ms]);
+}
+
 /** Runs a write, then refreshes every query on screen. */
 export async function mutate<T>(fn: () => Promise<T>): Promise<T> {
   try {

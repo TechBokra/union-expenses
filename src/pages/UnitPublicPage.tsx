@@ -8,6 +8,7 @@ import {
   getUnitMetaMap,
 } from '../services/arrears';
 import { fmtDay, fmtMonth } from '../lib/dates';
+import { itemInfo } from '../services/expenseItems';
 import { money } from '../services/export';
 import { fetchUnitStatement, opsAreRemote, opsFromStatement, useBuildingOps, type UnitStatement } from '../services/unionOps';
 import {
@@ -97,6 +98,7 @@ export function UnitPublicPage() {
     transactions,
     categories,
     specialAssessments: ops.specialAssessments,
+    feeHistory: ops.feeHistory,
     targetMonth: month,
     startMonth: opsAreRemote ? ops.billingStart : getBillingStartMonth(buildingId),
   });
@@ -223,6 +225,10 @@ export function UnitPublicPage() {
               بعد التحويل يمكنك إرسال صورة الإيصال عبر واتساب لإدارة العمارة ({building.adminContact || 'رئيس الاتحاد'}) لتحديث الإيصال برقم مرجعي.
             </p>
           </div>
+        )}
+
+        {ops.itemExemptions.length > 0 && (
+          <p className="muted">الوحدة مستثناة من: {[...new Set(ops.itemExemptions.flatMap((x) => x.items))].map((i) => itemInfo(i).label).join('، ')}</p>
         )}
 
         {ops.specialAssessments.some((sa) => (sa.perUnit[unitNumber] ?? 0) > 0) && (

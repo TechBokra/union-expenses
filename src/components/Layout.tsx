@@ -16,7 +16,7 @@ import { PushInvite } from './PushSwitch';
 import { loadPush, showUnread } from '../services/push';
 import { Sheet } from './Sheet';
 
-type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law' | 'fund';
+type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law' | 'fund' | 'vote';
 
 function NavIcon({ name }: { name: IconKey }) {
   const props = {
@@ -100,6 +100,13 @@ function NavIcon({ name }: { name: IconKey }) {
           <path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" />
         </svg>
       );
+    case 'vote':
+      return (
+        <svg {...props}>
+          <path d="M4 13h16v7H4zM8 13V4h8v9M8 16.5h8" />
+          <path d="m10 8 1.5 1.5L14.5 6.5" />
+        </svg>
+      );
     case 'fund':
       return (
         <svg {...props}>
@@ -135,7 +142,8 @@ const ADMIN_LINKS: NavItem[] = [
   { to: '/', label: 'الرئيسية', enLabel: 'Home', icon: 'home', end: true },
   { to: '/payments', label: 'التحصيل', enLabel: 'Collection', icon: 'pay' },
   { to: '/transactions', label: 'المعاملات', enLabel: 'Transactions', icon: 'tx' },
-  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
+  { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
   { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
   { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
@@ -147,16 +155,17 @@ const ADMIN_LINKS: NavItem[] = [
 const MEMBER_LINKS: NavItem[] = [
   { to: '/', label: 'وحدتي', enLabel: 'My Unit', icon: 'home', end: true },
   { to: '/transactions', label: 'المصروفات', enLabel: 'Expenses', icon: 'tx' },
-  { to: '/maintenance', label: 'الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
   { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
+  { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
   { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
   { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
   { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
   COMPOUND_LINK,
 ];
 const CONTRACTOR_LINKS: NavItem[] = [
-  { to: '/', label: 'أعمالي', enLabel: 'My Jobs', icon: 'work', end: true },
-  { to: '/maintenance', label: 'بلاغات الصيانة', enLabel: 'Maintenance', icon: 'wrench' },
+  { to: '/', label: 'شغلي', enLabel: 'My Jobs', icon: 'work', end: true },
+  { to: '/dues', label: 'حسابي', enLabel: 'My Money', icon: 'pay' },
   { to: '/notifications', label: 'الإشعارات', enLabel: 'Alerts', icon: 'bell' },
 ];
 
@@ -233,14 +242,14 @@ export function Layout(): ReactNode {
         : isAuditor
           ? 'Financial Auditor (Read-only)'
           : role === 'Contractor'
-            ? 'Contractor Portal'
+            ? 'Service Provider'
             : 'Resident & Owner Portal'
       : role === 'UnionAdmin'
         ? 'إدارة الاتحاد'
         : isAuditor
           ? 'مراجع حسابات (للاطلاع)'
           : role === 'Contractor'
-            ? 'بوابة المقاول'
+            ? 'مقدم خدمة'
             : 'بوابة الساكن والمالك';
 
   const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);
