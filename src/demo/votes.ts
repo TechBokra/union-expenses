@@ -28,11 +28,16 @@ const stop = (message: string): never => {
   throw new Error(message);
 };
 
-/** Units that owed something at the end of last month. */
+/** Units that still owe something from before this month. Money paid this month settles older debt first. */
 function inArrears(d: DemoData, buildingId: string): string[] {
   const ops = getBuildingOps(buildingId);
   const [y, m] = d.month.split('-').map(Number);
   const last = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  const ownerFund = d.categories.find((c) => c.key === 'building_obligations')?.id;
+  const paidSince = (unit: string, owner: boolean) =>
+    d.transactions
+      .filter((t) => t.buildingId === buildingId && t.unitNumber === unit && t.type === 'income' && t.status === 'Paid' && t.date.slice(0, 7) > last)
+      .reduce((sum, t) => sum + ((t.categoryId === ownerFund) === owner ? t.amount : 0), 0);
   return computeUnitArrears({
     units: d.units.filter((u) => u.buildingId === buildingId).map((u) => ({ ...u, ...ops.unitMeta[u.unitNumber] })),
     transactions: d.transactions.filter((t) => t.buildingId === buildingId),
@@ -41,7 +46,7 @@ function inArrears(d: DemoData, buildingId: string): string[] {
     targetMonth: last,
     startMonth: d.startMonth,
   })
-    .rows.filter((r) => r.cumulativeArrears > 0)
+    .rows.filter((r) => r.residencyArrears > paidSince(r.unitNumber, false) || r.ownerArrears > paidSince(r.unitNumber, true))
     .map((r) => r.unitNumber);
 }
 
