@@ -123,14 +123,14 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="building" element={<InspectRoute><BuildingPage /></InspectRoute>} />
           <Route path="transactions" element={<MemberRoute><Transactions /></MemberRoute>} />
-          <Route path="fund" element={<Fund />} />
+          <Route path="fund" element={<MemberRoute><Fund /></MemberRoute>} />
           <Route path="payments" element={<InspectRoute><Payments /></InspectRoute>} />
           <Route path="maintenance" element={<MemberRoute><MaintenancePage /></MemberRoute>} />
           <Route path="dues" element={<ProviderRoute><ProviderDues /></ProviderRoute>} />
           <Route path="reports" element={<MemberRoute><Reports /></MemberRoute>} />
           <Route path="general-assembly" element={<InspectRoute><GeneralAssembly /></InspectRoute>} />
-          <Route path="portfolio" element={<Portfolio />} />
-          <Route path="compound" element={<Compound />} />
+          <Route path="portfolio" element={<MemberRoute><Portfolio /></MemberRoute>} />
+          <Route path="compound" element={<MemberRoute><Compound /></MemberRoute>} />
           <Route path="settings" element={<InspectRoute><Settings /></InspectRoute>} />
           <Route path="votes" element={<Votes />} />
           <Route path="notifications" element={<Notifications />} />

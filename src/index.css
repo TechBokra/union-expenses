@@ -76,12 +76,12 @@ button:hover:not(:disabled), a.button:hover { background: var(--surface-subtle);
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-button.primary {
+button.primary, a.button.primary {
   background: var(--accent);
   color: #ffffff;
   border-color: var(--accent);
 }
-button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:hover:not(:disabled), a.button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 button.danger { color: var(--bad); border-color: #fecaca; background: var(--panel); }
 button.danger:hover:not(:disabled) { background: var(--bad-soft); border-color: var(--bad); }
