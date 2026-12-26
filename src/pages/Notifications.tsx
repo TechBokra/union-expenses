@@ -187,7 +187,7 @@ export function Notifications() {
               <strong>{n.title}</strong>
               <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
               {n.body && <p>{n.body}</p>}
-              {n.link && !n.link.startsWith('/notifications') && <Link to={n.link}>افتح</Link>}
+              {n.link && !['/notifications', '/notifications?tab=alerts'].includes(n.link) && <Link to={n.link}>افتح</Link>}
             </article>
           ))}
           {!list.length && (
