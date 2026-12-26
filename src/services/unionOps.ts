@@ -35,9 +35,10 @@ import type {
   VaultTransfer,
   VaultType,
 } from '../types';
-import { MAINT_STATUS_LABEL } from '../types';
+import { MAINT_STATUS_LABEL, receiptLabel } from '../types';
+import { tell } from './ask';
+import { errorText } from '../lib/errors';
 
-type AppLang = 'ar' | 'en';
 
 export interface BuildingOpsData {
   financeConfig: BuildingFinanceConfig;
@@ -75,7 +76,6 @@ export interface BuildingOpsData {
 }
 
 const OPS_KEY = 'union-ops-data-v1';
-const LANG_KEY = 'union-app-lang';
 
 const DEFAULT_FINANCE_CONFIG: BuildingFinanceConfig = {
   residencyOpeningBalance: 0,
@@ -194,7 +194,7 @@ export function updateBuildingOps(
     const prev = remoteCache.get(buildingId);
     if (!prev) {
       // Without the saved records we can't tell what changed, and saving would put zeros over real figures.
-      window.alert(OPS_NOT_LOADED);
+      tell(OPS_NOT_LOADED);
       assertOpsLoaded(buildingId);
       return;
     }
@@ -590,7 +590,7 @@ function queueRemoteSave(buildingId: string, prev: BuildingOpsData, next: Buildi
     .catch((e: Error) => {
       console.error('ops save failed', e);
       const noNet = !navigator.onLine || /fetch|network|load failed/i.test(e.message);
-      window.alert(noNet ? 'النت فصل والتعديل ما اتحفظش. اتأكد من النت وحاول تاني.' : `تعذّر حفظ التعديل على السيرفر:\n${e.message}`);
+      tell(noNet ? 'النت فصل والتعديل ما اتحفظش. اتأكد من النت وحاول تاني.' : `تعذّر حفظ التعديل على السيرفر:\n${errorText(e)}`);
       bumpEpoch(buildingId);
       remoteCache.delete(buildingId);
       return false;
@@ -716,24 +716,6 @@ async function saveRemoteDiff(buildingId: string, prev: BuildingOpsData, next: B
   const logged = new Set(prev.auditLogs.map((l) => l.id));
   const lines = next.auditLogs.filter((l) => !logged.has(l.id)).map((l) => ({ ...toRow(l, ['createdAt']), building_id: buildingId }));
   if (lines.length) check(await sb.from('audit_logs').insert(lines));
-}
-
-/* ---------- Language Toggle (Optional AR / EN) ---------- */
-const getAppLang = (): AppLang => (localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ar');
-
-function setAppLang(lang: AppLang) {
-  localStorage.setItem(LANG_KEY, lang);
-  window.dispatchEvent(new Event('union-lang-changed'));
-}
-
-export function useAppLang(): [AppLang, (l: AppLang) => void] {
-  const [lang, setLangState] = useState<AppLang>(() => getAppLang());
-  useEffect(() => {
-    const sync = () => setLangState(getAppLang());
-    window.addEventListener('union-lang-changed', sync);
-    return () => window.removeEventListener('union-lang-changed', sync);
-  }, []);
-  return [lang, setAppLang];
 }
 
 /* ---------- Audit Log ---------- */
@@ -957,9 +939,9 @@ export function markPaymentRequestApproved(buildingId: string, reqId: string, re
       ...by(actor),
       action: 'اعتماد تحويل وإصدار إيصال',
       target: `شقة ${req?.unitNumber ?? ''}`,
-      details: `إيصال ${receiptNumber} بمبلغ ${req?.amount ?? 0} ج.م`,
+      details: `إيصال ${receiptLabel(receiptNumber)} بمبلغ ${req?.amount ?? 0} ج.م`,
     }),
-    (req) => ['تم اعتماد دفعتك ✅', `تم اعتماد تحويل بمبلغ ${req.amount} ج.م عن شهر ${req.month}، ورقم الإيصال ${receiptNumber}.`],
+    (req) => ['تم اعتماد دفعتك ✅', `تم اعتماد تحويل بمبلغ ${req.amount} ج.م عن شهر ${req.month}، ورقم الإيصال ${receiptLabel(receiptNumber)}.`],
   );
 }
 

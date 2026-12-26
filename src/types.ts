@@ -21,7 +21,7 @@ export const UNIT_TYPE_LABEL: Record<UnitType, string> = {
 export type PaymentMethod = 'cash' | 'instapay' | 'wallet' | 'bank_transfer';
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cash: 'كاش / نقدي',
-  instapay: 'إنستاباي (InstaPay)',
+  instapay: 'إنستاباي',
   wallet: 'محفظة إلكترونية',
   bank_transfer: 'تحويل بنكي',
 };
@@ -463,3 +463,6 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 export const STATUS_LABEL: Record<TxStatus, string> = { Paid: 'مدفوع', Unpaid: 'غير مدفوع' };
 export const TYPE_LABEL: Record<TxType, string> = { expense: 'مصروف', income: 'إيراد' };
+
+/** Receipt numbers are stored as REC-2026-0007; people see them without the English letters. */
+export const receiptLabel = (n: string) => n.replace(/^REC-/, '');

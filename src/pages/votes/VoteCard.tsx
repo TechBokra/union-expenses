@@ -4,6 +4,7 @@ import { num } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
 import { CHOICES, choiceLabel, fmtWhen, myVotingUnits, share, voteCall, type BuildingVotes, type VoteChoice, type VoteItem, type VoteResult } from '../../services/votes';
 import { useCanInspectAll, useIsAdmin } from '../../store/session';
+import { ask } from '../../services/ask';
 
 /** One vote: the question, the buttons for each of the person's units, and the result once it is closed. */
 export function VoteCard({ vote: v, data, focused }: { vote: VoteItem; data: BuildingVotes; focused?: boolean }) {
@@ -29,9 +30,9 @@ export function VoteCard({ vote: v, data, focused }: { vote: VoteItem; data: Bui
   }
   const close = () => {
     const text = decision ? 'تقفل التصويت وتطلّع النتيجة؟ بعد القفل مفيش حاجة بتتغير.' : 'تقفل الاستطلاع دلوقتي؟ بعد القفل مفيش حاجة بتتغير.';
-    if (confirm(text)) void run(() => voteCall('close_vote', { p_vote: v.id }));
+    void ask(text, () => run(() => voteCall('close_vote', { p_vote: v.id })));
   };
-  const cancel = () => confirm(`تلغي «${v.title}» من غير نتيجة؟`) && void run(() => voteCall('cancel_vote', { p_vote: v.id }));
+  const cancel = () => ask(`تلغي «${v.title}» من غير نتيجة؟`, () => run(() => voteCall('cancel_vote', { p_vote: v.id })));
 
   return (
     <article className={`panel vote ${focused ? 'focused' : ''}`} id={`vote-${v.id}`}>

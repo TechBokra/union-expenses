@@ -4,6 +4,8 @@ import { supabase } from '../data/supabase';
 import { linkOrigin } from '../demo/mode';
 import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
+import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
 
 interface Share {
   token: string;
@@ -38,14 +40,14 @@ export function ShareLinks() {
   async function create() {
     setMsg('');
     const { error } = await supabase!.from('report_shares').insert({ building_id: buildingId, from_date: from || null, to_date: to || null });
-    if (error) setMsg(error.message);
+    if (error) setMsg(errorText(error));
     setV(v + 1);
   }
   async function revoke(t: string) {
-    if (!confirm('بعد الإلغاء الرابط هيبطل يفتح عند أي حد. متابعة؟')) return;
+    if (!(await ask('بعد الإلغاء الرابط هيبطل يفتح عند أي حد. متابعة؟'))) return;
     setMsg('');
     const { error } = await supabase!.from('report_shares').update({ revoked_at: new Date().toISOString() }).eq('token', t);
-    if (error) setMsg(`الرابط لسه شغال، ما اتلغاش: ${error.message}`);
+    if (error) setMsg(`الرابط لسه شغال، ما اتلغاش: ${errorText(error)}`);
     setV(v + 1);
   }
 

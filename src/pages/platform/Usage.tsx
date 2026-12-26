@@ -46,7 +46,7 @@ export function UsageTab() {
       <div className="section-head">
         <h2>بيان حجم الاستخدام: {new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}</h2>
         <button type="button" className="no-print" onClick={() => window.print()}>
-          طباعة أو حفظ PDF
+          طباعة أو حفظ كملف
         </button>
       </div>
       <div className="cards">
@@ -75,7 +75,7 @@ export function UsageTab() {
             ['مستخدمين سجلوا دخول آخر 30 يوم', `${num(u.signed_in)} من ${num(FREE_LIMITS.monthly_users)}`],
           ]}
         />
-        <p className="muted small">دي حدود الخطة المجانية في Supabase. حجم النقل الشهري (5 جيجا) بيظهر في لوحة Supabase بس.</p>
+        <p className="muted small">دي حدود الخطة المجانية في سوبابيز. حجم النقل الشهري (5 جيجا) بيظهر في لوحة سوبابيز بس.</p>
       </div>
       <div className="panel inline">
         <h2>التسجيل شهر بشهر</h2>

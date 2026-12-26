@@ -11,6 +11,7 @@ import { useIsAdmin } from '../../store/session';
 import type { RecurringExpense } from '../../types';
 import { everyLabel, RecordRecurringSheet, RecurringSheet } from './sheets';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 export function RecurringTab({ buildingId, ops }: { buildingId: string; ops: BuildingOpsData }) {
   const isAdmin = useIsAdmin();
@@ -21,7 +22,7 @@ export function RecurringTab({ buildingId, ops }: { buildingId: string; ops: Bui
   const pending = pendingRecurring(ops.recurringExpenses, ops.txMeta, month);
 
   async function remove(r: RecurringExpense) {
-    if (!confirm(`حذف «${r.name}» من المصروفات الثابتة؟ اللي اتسجل منه قبل كده هيفضل زي ما هو.`)) return;
+    if (!(await ask(`حذف «${r.name}» من المصروفات الثابتة؟ اللي اتسجل منه قبل كده هيفضل زي ما هو.`))) return;
     setErr('');
     try {
       await deleteRecurring(buildingId, r);

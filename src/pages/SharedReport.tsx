@@ -7,6 +7,7 @@ import { money } from '../services/export';
 import { byMonthAndCategory, summarize } from '../services/reports';
 import type { Transaction } from '../types';
 import { STATUS_LABEL, TYPE_LABEL } from '../types';
+import { ThemeButton } from '../components/Theme';
 
 const CAT_NAME: Record<string, string> = {
   internal_residents: 'مصروفات داخلية للسكان',
@@ -85,8 +86,9 @@ export function SharedReport() {
         <Link to="/" className="pub-brand">
           اتحاد الشاغلين
         </Link>
+        <ThemeButton />
         <button className="no-print" onClick={() => window.print()}>
-          طباعة / حفظ PDF
+          طباعة أو حفظ كملف
         </button>
       </header>
       <main className="shared-body report">
@@ -132,7 +134,7 @@ export function SharedReport() {
             </table>
           </div>
         )}
-        <p className="muted small">صادر من تطبيق اتحاد الشاغلين · TechBokra</p>
+        <p className="muted small">صادر من تطبيق اتحاد الشاغلين · تيك بكرة</p>
       </main>
     </div>
   );

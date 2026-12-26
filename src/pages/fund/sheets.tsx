@@ -13,6 +13,7 @@ import { addCashCount, addTransfer, payBill, recordCountDifference, recordRecurr
 import { round2 } from '../../services/reports';
 import { useSession } from '../../store/session';
 import { VAULT_LABEL, VAULTS, type PaymentMethod, type RecurringExpense, type Transaction, type VaultType } from '../../types';
+import { DateInput, MonthInput } from '../../components/DateInput';
 
 /** Money moved from one place to another, for example cash put in the bank. */
 export function TransferSheet({ position, onClose }: { position: FundPosition; onClose: () => void }) {
@@ -45,7 +46,7 @@ export function TransferSheet({ position, onClose }: { position: FundPosition; o
           <PlaceSelect label="إلى" value={to} onChange={setTo} />
           <label>
             التاريخ
-            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateInput required value={date} onChange={(v) => setDate(v)} />
           </label>
           <label>
             ملاحظة (اختياري)
@@ -184,7 +185,7 @@ export function RecurringSheet({ initial, onClose }: { initial?: RecurringExpens
           </label>
           <label>
             أول شهر
-            <input type="month" required value={f.startMonth} onChange={(e) => patch({ startMonth: e.target.value })} />
+            <MonthInput required value={f.startMonth} onChange={(v) => patch({ startMonth: v })} />
           </label>
           <ProviderSelect
             label="بيتدفع لمين؟"
@@ -266,7 +267,7 @@ export function RecordRecurringSheet({ recurring, month, onClose }: { recurring:
         )}
         <label>
           التاريخ
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput required value={date} onChange={(v) => setDate(v)} />
         </label>
         <Foot err={err} busy={busy} label="تسجيل" />
       </form>

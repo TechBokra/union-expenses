@@ -9,6 +9,7 @@ import { useNow } from '../../lib/useNow';
 import { attends, CHOICES, fmtWhen, quorum, share, voteCall, type Assembly, type AssemblyUnit, type BuildingVotes, type VoteItem } from '../../services/votes';
 import { DecisionFields, NEW_DECISION } from './AssemblySheet';
 import { VoteCard } from './VoteCard';
+import { ask } from '../../services/ask';
 
 const STATUS: Record<Assembly['status'], string> = { called: 'الدعوة اتبعتت', open: 'الاجتماع شغال', ended: 'خلص', cancelled: 'اتلغى' };
 
@@ -101,7 +102,7 @@ export function AssemblyView({ assembly: a, data, isAdmin }: { assembly: Assembl
             <button type="button" className="primary" disabled={busy || now < Date.parse(a.meetsAt) || (!second && !q.met)} onClick={() => run(() => voteCall('start_assembly', { p_assembly: a.id, p_session: second ? 2 : 1 }))}>
               {second ? 'ابدأ الاجتماع التاني' : 'ابدأ الاجتماع'}
             </button>
-            <button type="button" className="link danger" disabled={busy} onClick={() => confirm('تلغي الدعوة؟ السكان هيوصلهم إشعار.') && void run(() => voteCall('cancel_assembly', { p_assembly: a.id }))}>
+            <button type="button" className="link danger" disabled={busy} onClick={() => ask('تلغي الدعوة؟ السكان هيوصلهم إشعار.', () => run(() => voteCall('cancel_assembly', { p_assembly: a.id })))}>
               إلغاء الدعوة
             </button>
           </div>
@@ -230,7 +231,10 @@ function MyProxy({ a, unit, locked, onSet }: { a: Assembly; unit: string; locked
   return (
     <label>
       مش هتقدر تحضر؟ وكّل عضو تاني يصوّت عن وحدة {unit}
-      <select value="" disabled={locked} onChange={(e) => e.target.value && confirm(`توكّل وحدة ${e.target.value} تحضر وتصوّت عن وحدة ${unit}؟`) && onSet(e.target.value)}>
+      <select value="" disabled={locked} onChange={(e) => {
+        const to = e.target.value; // the list goes back to empty while the question is open
+        if (to) void ask(`توكّل وحدة ${to} تحضر وتصوّت عن وحدة ${unit}؟`, () => onSet(to));
+      }}>
         <option value="">اختار العضو</option>
         {a.units.filter((u) => u.unit !== unit).map((u) => (
           <option key={u.unit} value={u.unit}>

@@ -38,6 +38,10 @@ import {
 } from '../types';
 import { fmtMonth, num } from '../lib/dates';
 import { localDate } from '../lib/today';
+import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
+import { MonthInput } from '../components/DateInput';
+import { receiptLabel } from '../types';
 
 type ArrearsFilter = 'all' | 'delinquent' | 'paid';
 
@@ -94,14 +98,14 @@ export function Payments() {
   const [reminderMsg, setReminderMsg] = useState('');
   async function remindLate() {
     const late = arrears.rows.filter((r) => r.cumulativeArrears > 0);
-    if (!confirm(`إرسال تذكير داخل التطبيق لـ ${late.length} وحدة عليها متأخرات؟`)) return;
+    if (!(await ask(`إرسال تذكير داخل التطبيق لـ ${late.length} وحدة عليها متأخرات؟`))) return;
     setReminding(true);
     setReminderMsg('');
     try {
       const n = await sendArrearsReminders(buildingId, late);
       setReminderMsg(`اتبعت ${num(n)} تذكير`);
     } catch (e) {
-      setReminderMsg(`تعذّر الإرسال: ${(e as Error).message}`);
+      setReminderMsg(`تعذّر الإرسال: ${errorText(e)}`);
     } finally {
       setReminding(false);
     }
@@ -138,12 +142,12 @@ export function Payments() {
       });
       setLastCreatedTx(created);
       if (!(await opsSaved(buildingId))) throw new Error('');
-      setMsg(`تم اعتماد تحويل وحدة ${req.unitNumber} وإصدار إيصال ${created.receiptNumber}`);
+      setMsg(`تم اعتماد تحويل وحدة ${req.unitNumber} وإصدار إيصال ${receiptLabel(created.receiptNumber)}`);
     } catch (err) {
       if (recorded) setErrMsg(`الدفعة اتسجلت بإيصال ${recorded}، بس التحويل لسه ظاهر إنه مستني. ما توافقش عليه تاني: ارفضه أو كلّم المدير التاني.`);
       else {
         if (claimed) await releasePaymentRequest(req.id).catch(() => undefined);
-        setErrMsg((err instanceof Error && err.message) || 'تعذّر اعتماد الطلب');
+        setErrMsg(errorText(err, 'تعذّر اعتماد الطلب'));
       }
     } finally {
       setReviewing('');
@@ -160,7 +164,7 @@ export function Payments() {
       setRejectId('');
       setRejectReason('');
     } catch (err) {
-      setErrMsg((err as Error).message);
+      setErrMsg(errorText(err));
     } finally {
       setReviewing('');
     }
@@ -187,15 +191,15 @@ export function Payments() {
         <div className="actions">
           <label>
             الشهر
-            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+            <MonthInput required value={month} onChange={setMonth} />
           </label>
           <label>
             بداية الحساب
-            <input
-              type="month"
+            <MonthInput
+              required
               value={startOverride || arrears.startMonth}
               max={month}
-              onChange={(e) => setBillingStartMonth(buildingId, e.target.value)}
+              onChange={(v) => setBillingStartMonth(buildingId, v)}
             />
           </label>
           {startOverride && (
@@ -281,7 +285,7 @@ export function Payments() {
                       {req.notes && <p className="small muted">{req.notes}</p>}
                       {req.receiptNumber && (
                         <p className="small ok">
-                          تم الاعتماد برقم إيصال: <span dir="ltr" className="mono">{req.receiptNumber}</span>
+                          تم الاعتماد برقم إيصال: <span dir="ltr" className="mono">{receiptLabel(req.receiptNumber)}</span>
                         </p>
                       )}
                       {req.rejectionReason && <p className="small bad-text">سبب الرفض: {req.rejectionReason}</p>}

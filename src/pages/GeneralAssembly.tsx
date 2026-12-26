@@ -14,6 +14,7 @@ import { CHOICES, share, useVotes } from '../services/votes';
 import { useSession } from '../store/session';
 import { BOARD_TITLE_LABEL, VAULT_LABEL } from '../types';
 import { useToday } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 /**
  * Annual general assembly report: everything the owners need to approve the year's accounts,
@@ -104,7 +105,7 @@ export function GeneralAssembly() {
     try {
       await elementToPdf(reportRef.current, `الجمعية-العمومية-${building?.name ?? 'العمارة'}-${year}.pdf`, share);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setErr('تعذّر إنشاء الملف: ' + (e as Error).message);
+      if ((e as Error).name !== 'AbortError') setErr('تعذّر إنشاء الملف: ' + errorText(e));
     } finally {
       setBusy(false);
     }
@@ -134,7 +135,7 @@ export function GeneralAssembly() {
             طباعة
           </button>
           <button type="button" disabled={busy} onClick={() => pdf(false)}>
-            {busy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}
+            {busy ? 'جارٍ التجهيز...' : 'تنزيل كملف'}
           </button>
           <button type="button" disabled={busy} onClick={() => pdf(true)}>
             مشاركة

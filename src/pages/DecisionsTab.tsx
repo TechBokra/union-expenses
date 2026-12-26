@@ -7,6 +7,8 @@ import { localDate } from '../lib/today';
 import { markMinutesSent } from '../services/decisions';
 import { addMeetingDecision, castDecisionVote, deleteMeetingDecision, useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useMyUnits, useSession } from '../store/session';
+import { ask } from '../services/ask';
+import { DateInput } from '../components/DateInput';
 
 /** Written minutes. Votes now have their own page (Votes.tsx); polls attached to older minutes still show and work here. */
 export function DecisionsTab() {
@@ -70,10 +72,9 @@ export function DecisionsTab() {
             </label>
             <label>
               تاريخ الاجتماع
-              <input
-                type="date"
+              <DateInput
                 value={decisionForm.meetingDate}
-                onChange={(e) => setDecisionForm({ ...decisionForm, meetingDate: e.target.value })}
+                onChange={(v) => setDecisionForm({ ...decisionForm, meetingDate: v })}
               />
             </label>
             <label className="span2">
@@ -123,7 +124,7 @@ export function DecisionsTab() {
                   <button
                     type="button"
                     className="link danger"
-                    onClick={() => confirm(`حذف محضر «${d.title}»؟`) && deleteMeetingDecision(buildingId, d.id)}
+                    onClick={() => ask(`حذف محضر «${d.title}»؟`, () => deleteMeetingDecision(buildingId, d.id))}
                   >
                     حذف
                   </button>
@@ -193,9 +194,9 @@ function PollResults({ yes, no, abstain, unitCount }: { yes: number; no: number;
   const outcome =
     total === 0 ? 'لم يصوّت أحد بعد' : yes > no ? 'النتيجة الحالية: أغلبية موافقة' : no > yes ? 'النتيجة الحالية: أغلبية رافضة' : 'النتيجة الحالية: تعادل';
   const rows: [string, number, string][] = [
-    ['موافق', yes, 'var(--good, #16a34a)'],
-    ['غير موافق', no, 'var(--bad, #dc2626)'],
-    ['ممتنع', abstain, '#94a3b8'],
+    ['موافق', yes, 'var(--good)'],
+    ['غير موافق', no, 'var(--bad)'],
+    ['ممتنع', abstain, 'var(--line-strong)'],
   ];
   return (
     <div style={{ margin: '0.4rem 0 0.7rem' }}>
@@ -204,7 +205,7 @@ function PollResults({ yes, no, abstain, unitCount }: { yes: number; no: number;
           <span style={{ width: '5.5rem' }} className="small">
             {label}
           </span>
-          <div style={{ flex: 1, background: '#e6eeec', borderRadius: 6, height: 10, overflow: 'hidden' }}>
+          <div style={{ flex: 1, background: 'var(--surface-subtle)', borderRadius: 6, height: 10, overflow: 'hidden' }}>
             <div style={{ width: `${pct(n)}%`, background: color, height: '100%' }} />
           </div>
           <span className="small num" style={{ width: '4.5rem', textAlign: 'end' }}>

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { api, mutate } from '../data';
 import { useBuildingPhoto } from '../hooks';
 import { useIsAdmin, useSession } from '../store/session';
+import { errorText } from '../lib/errors';
+import { FilePick } from './Choice';
 
 export function BuildingPhoto() {
   const photo = useBuildingPhoto();
@@ -13,24 +15,20 @@ export function BuildingPhoto() {
       <h3 style={{ marginTop: 0 }}>صورة العمارة</h3>
       {photo ? <img className="building-photo" src={photo} alt="صورة العمارة" /> : <p className="muted">لم تُرفع صورة بعد.</p>}
       {isAdmin && (
-        <label>
-          {photo ? 'تغيير الصورة' : 'رفع صورة'}
-          <input
-            type="file"
-            accept="image/*"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              setMsg('جارٍ الرفع...');
-              try {
-                await mutate(() => api.uploadBuildingPhoto(buildingId, f));
-                setMsg('تم');
-              } catch (err) {
-                setMsg((err as Error).message);
-              }
-            }}
-          />
-        </label>
+        <FilePick
+          label={photo ? 'تغيير الصورة' : 'رفع صورة'}
+          accept="image/*"
+          fileNames={[]}
+          onPick={async ([f]) => {
+            setMsg('جارٍ الرفع...');
+            try {
+              await mutate(() => api.uploadBuildingPhoto(buildingId, f));
+              setMsg('تم');
+            } catch (err) {
+              setMsg(errorText(err));
+            }
+          }}
+        />
       )}
       {msg && <small className={msg === 'تم' ? 'ok' : 'muted'}>{msg}</small>}
     </div>

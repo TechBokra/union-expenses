@@ -4,6 +4,7 @@ import { supabase } from '../data/supabase';
 import { useContent } from '../services/siteContent';
 import { MIN_PASSWORD } from '../lib/invites';
 import { Shell, signIn } from './Login';
+import { errorText } from '../lib/errors';
 
 /** Forgotten password: the site's staff hand out a one-time code, so no email is sent. */
 export function ResetPassword() {
@@ -20,7 +21,7 @@ export function ResetPassword() {
     setMsg('');
     const { data, error } = await supabase!.rpc('reset_password', { p_email: form.email, p_code: form.code, p_password: form.password });
     if (error || !data) {
-      setMsg(error?.message ?? 'الإيميل أو الكود غلط، أو الكود انتهى. اتأكد منهم أو اطلب كود جديد.');
+      setMsg(error ? errorText(error) : 'الإيميل أو الكود غلط، أو الكود انتهى. اتأكد منهم أو اطلب كود جديد.');
       setBusy(false);
       return;
     }

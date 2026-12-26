@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react';
 import { elementToPdf } from '../services/pdf';
+import { errorText } from '../lib/errors';
 
 /** Under a receipt or a statement: download it, send it, print it, close it. */
 export function DocActions({
@@ -27,7 +28,7 @@ export function DocActions({
     try {
       await elementToPdf(doc.current, fileName);
     } catch (e) {
-      setErr('تعذّر إنشاء الملف: ' + (e as Error).message);
+      setErr('تعذّر إنشاء الملف: ' + errorText(e));
     } finally {
       setBusy(false);
     }

@@ -24,6 +24,7 @@ import {
   type VaultType,
 } from '../../types';
 import { DecisionPicker, type AssemblyDecision } from './DecisionPicker';
+import { DateInput } from '../../components/DateInput';
 
 const NOT_SAVED = 'ما اتحفظش. حاول تاني.';
 const CATEGORIES = Object.keys(MAINT_CATEGORY_LABEL) as MaintenanceCategory[];
@@ -219,7 +220,7 @@ export function JobSheet({ initial, onClose }: { initial?: MaintenanceTicket; on
           />
           <label>
             مطلوب قبل (اختياري)
-            <input type="date" value={f.dueDate} onChange={(e) => patch({ dueDate: e.target.value })} />
+            <DateInput value={f.dueDate} onChange={(v) => patch({ dueDate: v })} />
           </label>
         </div>
         <details className="more">

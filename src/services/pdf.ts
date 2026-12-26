@@ -4,6 +4,9 @@ import { downloadBlob } from '../lib/download';
 export async function elementToPdf(el: HTMLElement, fileName: string, share = false) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')]);
   document.body.classList.add('pdf-render');
+  // Files are always light, like paper. The chart's colours are read from the page itself, so the page turns light for a moment.
+  const theme = document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.theme;
   // Long lists are drawn in parts (components/MoreRows.tsx): a file needs every row, like printing does.
   window.dispatchEvent(new Event('beforeprint'));
   try {
@@ -34,6 +37,7 @@ export async function elementToPdf(el: HTMLElement, fileName: string, share = fa
     downloadBlob(blob, fileName);
   } finally {
     window.dispatchEvent(new Event('afterprint'));
+    if (theme) document.documentElement.dataset.theme = theme;
     document.body.classList.remove('pdf-render');
   }
 }

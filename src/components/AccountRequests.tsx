@@ -53,7 +53,7 @@ export function AccountRequests({ start = 'transfer', label = 'نقل أو إي�
     const now = new Date().toISOString();
     localStorage.setItem(seenKey(uid!), now);
     setSeen(now);
-    load().catch((e: Error) => setMsg({ ok: false, text: e.message }));
+    load().catch((e: Error) => setMsg({ ok: false, text: errorText(e) }));
   }
   async function run(work: () => Promise<void>, done: string) {
     setBusy(true);

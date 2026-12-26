@@ -102,7 +102,7 @@ export function PaySheet({
       await requireOps(buildingId);
     } catch (x) {
       setBusy('');
-      return setErr((x as Error).message);
+      return setErr(errorText(x));
     }
     submitPaymentRequest(buildingId, {
       unitNumber: row.unitNumber,

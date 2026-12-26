@@ -7,6 +7,7 @@ import { useFilters } from '../store/filters';
 import { useSession } from '../store/session';
 import { ROLE_LABEL, type Role } from '../types';
 import { useToday } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 interface Row {
   building_id: string;
@@ -51,7 +52,7 @@ export function Portfolio() {
       if (!alive) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setCompoundOf(Object.fromEntries((c.data ?? []).map((b: any) => [b.id, b.compounds?.name ?? ''])));
-      if (error) setErr(error.message);
+      if (error) setErr(errorText(error));
       setRows(((data as Row[]) ?? []).map((r) => ({ ...r, opening: +r.opening, income: +r.income, expense: +r.expense, month_income: +r.month_income, month_expense: +r.month_expense, unpaid: +r.unpaid })));
     });
     return () => {

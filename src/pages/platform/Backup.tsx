@@ -4,6 +4,7 @@ import { num } from '../../lib/dates';
 import { downloadBlob } from '../../lib/download';
 import { errorText } from '../../lib/errors';
 import { backupNow, backupStatus, connectDropbox, dropboxLink, newVerifier, setBackupKey, type BackupRun, type BackupStatus } from '../../services/backup';
+import { FilePick } from '../../components/Choice';
 
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 const size = (bytes: number) => `${(bytes / 1024).toLocaleString('ar-EG', { maximumFractionDigits: 0 })} كيلو`;
@@ -25,7 +26,7 @@ export function BackupTab() {
     setMsg(null);
     try {
       await action();
-      setMsg({ ok: true, text: 'النسخة وصلت Dropbox سليمة.' });
+      setMsg({ ok: true, text: 'النسخة وصلت دروب بوكس سليمة.' });
     } catch (e) {
       setMsg({ ok: false, text: errorText(e) });
     }
@@ -41,8 +42,8 @@ export function BackupTab() {
   return (
     <>
       <div className="panel inline">
-        <h2>النسخ الاحتياطي على Dropbox</h2>
-        {!status.connected && <p>لسه مفيش نسخ احتياطي. اربط Dropbox من تحت، وأول نسخة هتتعمل على طول.</p>}
+        <h2>النسخ الاحتياطي على دروب بوكس</h2>
+        {!status.connected && <p>لسه مفيش نسخ احتياطي. اربط دروب بوكس من تحت، وأول نسخة هتتعمل على طول.</p>}
         {status.connected && (
           <>
             <p className={broken ? 'error' : 'ok'}>
@@ -56,7 +57,7 @@ export function BackupTab() {
               </button>
               {!linking && (
                 <button type="button" className="link" disabled={busy} onClick={() => setLinking(true)}>
-                  اربط Dropbox من جديد
+                  اربط دروب بوكس من جديد
                 </button>
               )}
             </div>
@@ -73,7 +74,7 @@ export function BackupTab() {
       {status.runs.length > 0 && <Runs runs={status.runs} />}
       <p className="muted small">
         النسخة فيها البيانات كلها وحسابات الدخول والصور والملفات.{' '}
-        {status.key_id ? 'مقفولة بمفتاحك، بس برضه متشاركش الفولدر مع حد.' : 'اللي بيفتح فولدر النسخ على Dropbox يقدر يشوفها، فمتشاركوش مع حد.'}
+        {status.key_id ? 'مقفولة بمفتاحك، بس برضه متشاركش الفولدر مع حد.' : 'اللي بيفتح فولدر النسخ على دروب بوكس يقدر يشوفها، فمتشاركوش مع حد.'}
       </p>
     </>
   );
@@ -115,14 +116,14 @@ function LockForm({ keyId, busy, onKey }: { keyId: string | null; busy: boolean;
       {keyId ? (
         <>
           <p className="ok">
-            النسخ مقفولة بالمفتاح <bdi dir="ltr">{keyId}</bdi>، وموجودة في فولدر <bdi dir="ltr">encrypted</bdi> على Dropbox.
+            النسخ مقفولة بالمفتاح <bdi dir="ltr">{keyId}</bdi>، وموجودة في فولدر <bdi dir="ltr">encrypted</bdi> على دروب بوكس.
           </p>
-          <p>النسخ اللي اتعملت قبل القفل لسه مفتوحة. بعد أول نسخة سليمة، امسح من Dropbox فولدرين database و files اللي بره فولدر encrypted.</p>
+          <p>النسخ اللي اتعملت قبل القفل لسه مفتوحة. بعد أول نسخة سليمة، امسح من دروب بوكس فولدرين database و files اللي بره فولدر encrypted.</p>
         </>
       ) : (
-        <p>النسخ على Dropbox مش مقفولة. اعمل مفتاح، ومن بعدها محدش يقدر يفتحها غير اللي معاه ملف المفتاح.</p>
+        <p>النسخ على دروب بوكس مش مقفولة. اعمل مفتاح، ومن بعدها محدش يقدر يفتحها غير اللي معاه ملف المفتاح.</p>
       )}
-      <p className="error">من غير ملف المفتاح مفيش طريقة تفتح النسخ، ولا حتى إحنا. احفظه في مكانين بره Dropbox، ومتبعتوش لحد.</p>
+      <p className="error">من غير ملف المفتاح مفيش طريقة تفتح النسخ، ولا حتى إحنا. احفظه في مكانين بره دروب بوكس، ومتبعتوش لحد.</p>
       {fresh ? (
         <p>
           1. نزل ملف اسمه <bdi dir="ltr">ettehad-backup-key-{fresh.id}.pem</bdi>. احفظه.{' '}
@@ -138,10 +139,10 @@ function LockForm({ keyId, busy, onKey }: { keyId: string | null; busy: boolean;
         </div>
       )}
       {(fresh || keyId) && (
-        <label>
-          {fresh ? '2. اختار الملف اللي حفظته، عشان نتأكد إنه سليم ونقفل النسخ' : 'اتأكد إن ملف المفتاح اللي معاك هو الصح'}
-          <input type="file" disabled={busy} onChange={(e) => void check(e.target.files?.[0])} />
-        </label>
+        <div className="stack">
+          <span>{fresh ? '2. اختار الملف اللي حفظته، عشان نتأكد إنه سليم ونقفل النسخ' : 'اتأكد إن ملف المفتاح اللي معاك هو الصح'}</span>
+          <FilePick label="اختار ملف المفتاح" fileNames={[]} disabled={busy} onPick={([f]) => void check(f)} />
+        </div>
       )}
       {note && (
         <p role="status" className={note.ok ? 'ok' : 'error'}>
@@ -173,9 +174,9 @@ function LinkForm({ busy, onLink }: { busy: boolean; onLink: (key: string, code:
         onLink(key, code, verifier);
       }}
     >
-      <h2>ربط Dropbox</h2>
+      <h2>ربط دروب بوكس</h2>
       <label>
-        1. الـ App key من تبويب Settings في تطبيق Dropbox
+        1. الـ App key من تبويب Settings في تطبيق دروب بوكس
         <input dir="ltr" required autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
       {key.trim() !== '' && !valid && <p className="error">الـ App key حروف إنجليزي صغيرة وأرقام بس. ومتكتبش هنا الـ App secret.</p>}
@@ -183,10 +184,10 @@ function LinkForm({ busy, onLink }: { busy: boolean; onLink: (key: string, code:
         2.{' '}
         {valid && link ? (
           <a href={link} target="_blank" rel="noreferrer">
-            افتح Dropbox ووافق
+            افتح دروب بوكس ووافق
           </a>
         ) : (
-          <span className="muted">افتح Dropbox ووافق (هيشتغل بعد ما تكتب الـ App key)</span>
+          <span className="muted">افتح دروب بوكس ووافق (هيشتغل بعد ما تكتب الـ App key)</span>
         )}
         . هيظهرلك كود، انسخه.
       </p>

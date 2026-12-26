@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../data/supabase';
+import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 interface Account {
   email: string;
@@ -25,7 +27,7 @@ export function BuildingCap() {
     setMsg(null);
     setAcc(null);
     const { data, error } = await supabase!.rpc('plan_lookup', { p_email: email });
-    if (error) return setMsg({ ok: false, text: error.message });
+    if (error) return setMsg({ ok: false, text: errorText(error) });
     const a = (data as Account[])?.[0];
     if (!a) return setMsg({ ok: false, text: 'مفيش حساب بالإيميل ده.' });
     setAcc(a);
@@ -44,7 +46,7 @@ export function BuildingCap() {
       p_notes: acc.notes,
     });
     setBusy(false);
-    if (error) return setMsg({ ok: false, text: error.message });
+    if (error) return setMsg({ ok: false, text: errorText(error) });
     setAcc({ ...acc, max_buildings: max });
     setMsg({ ok: true, text: `تم: ${acc.email} يقدر يسجل لحد ${max} عمارة.` });
   }
@@ -91,15 +93,15 @@ export function FeedbackInbox() {
   const [rows, setRows] = useState<FeedbackRow[] | null>(null);
   const [err, setErr] = useState('');
   async function remove(r: FeedbackRow) {
-    if (!confirm('تمسح الملاحظة دي نهائي؟')) return;
+    if (!(await ask('تمسح الملاحظة دي نهائي؟'))) return;
     setErr('');
     const { data, error } = await supabase!.from('feedback').delete().eq('id', r.id).select('id');
-    if (error || !data?.length) return setErr(error?.message ?? 'الملاحظة ما اتمسحتش، حاول تاني.');
+    if (error || !data?.length) return setErr(error ? errorText(error) : 'الملاحظة ما اتمسحتش، حاول تاني.');
     setRows((old) => old!.filter((x) => x.id !== r.id));
   }
   useEffect(() => {
     supabase?.rpc('feedback_list', { p_limit: 50 }).then(({ data, error }) => {
-      if (error) setErr(error.message);
+      if (error) setErr(errorText(error));
       else setRows((data ?? []) as FeedbackRow[]);
     });
   }, []);

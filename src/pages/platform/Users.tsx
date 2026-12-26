@@ -20,6 +20,7 @@ import {
 } from '../../services/platform';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../../types';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 const LOG_LABEL: Record<SiteUser['log'][number]['action'], string> = {
   move: 'نقل',
@@ -239,7 +240,7 @@ function UserSheet({ user, request, onClose, onDone }: Open & { onClose: () => v
                   type="button"
                   className="danger"
                   disabled={busy}
-                  onClick={() => confirm(`تشيل ${name} من ${p.name}؟ المدفوعات المسجلة بتفضل في العمارة.`) && run(() => removeMember(user.id, p.id))}
+                  onClick={() => ask(`تشيل ${name} من ${p.name}؟ المدفوعات المسجلة بتفضل في العمارة.`, () => run(() => removeMember(user.id, p.id)))}
                 >
                   شيله منها
                 </button>
@@ -278,7 +279,7 @@ function UserSheet({ user, request, onClose, onDone }: Open & { onClose: () => v
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (action === 'suspend') run(() => suspendUser(user.id, true, reason, request?.id));
-                  else if (confirm(`تلغي حساب ${name}؟ هيتمسح نهائي ومش هينفع يرجع.`)) run(() => deleteUser(user.id, request?.id));
+                  else void ask(`تلغي حساب ${name}؟ هيتمسح نهائي ومش هينفع يرجع.`, () => run(() => deleteUser(user.id, request?.id)));
                 }}
               >
                 <p className="muted">
@@ -327,7 +328,7 @@ function PasswordCode({ user }: { user: SiteUser }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   async function create() {
-    if (!confirm(`اتأكدت إن اللي بيطلب هو صاحب حساب ${user.email}؟ أي حد معاه الكود يقدر يدخل الحساب.`)) return;
+    if (!(await ask(`اتأكدت إن اللي بيطلب هو صاحب حساب ${user.email}؟ أي حد معاه الكود يقدر يدخل الحساب.`))) return;
     setBusy(true);
     setErr('');
     try {
