@@ -200,3 +200,6 @@ export const buildingByLink = async (link: string) =>
 export const inviteUrl = (code: string) => `${linkOrigin(location.origin)}/login?code=${code}`;
 export const buildingUrl = (link: string, inviteCode?: string) =>
   `${linkOrigin(location.origin)}/b/${link}${inviteCode ? `?code=${inviteCode}` : ''}`;
+/** What is sent on WhatsApp with an invite code. */
+export const inviteMessage = (i: { name: string; code: string }, buildingName: string, linkCode?: string | null) =>
+  `أهلاً${i.name ? ` ${i.name}` : ''}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود لمرة واحدة وشغال 30 يوم): ${linkCode ? buildingUrl(linkCode, i.code) : inviteUrl(i.code)}`;

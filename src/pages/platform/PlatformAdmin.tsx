@@ -6,6 +6,7 @@ import { supabase } from '../../data/supabase';
 import { staffAccess, type StaffAccess } from '../../services/platform';
 import { Shell, signIn } from '../Login';
 import { BackupTab } from './Backup';
+import { BuildingHelp } from './BuildingHelp';
 import { ErrorsTab } from './Errors';
 import { CityEditor, ContactEditor, FeesEditor, HomeEditor, PolicyEditor } from './ContentEditors';
 import { BuildingCap, FeedbackInbox } from './Inbox';
@@ -70,6 +71,8 @@ export function PlatformAdmin() {
 function Panel() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find(([k]) => k === params.get('tab'))?.[0] ?? 'overview';
+  /** The building staff are helping with. */
+  const helping = tab === 'places' ? params.get('b') : null;
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback((d: boolean) => setDirty(d), []);
   useEffect(() => {
@@ -99,7 +102,7 @@ function Panel() {
             type="button"
             aria-current={tab === k ? 'page' : undefined}
             onClick={() => {
-              if (k === tab || !mayLeave()) return;
+              if ((k === tab && !helping) || !mayLeave()) return;
               setParams({ tab: k });
               window.scrollTo({ top: 0 });
             }}
@@ -117,7 +120,17 @@ function Panel() {
         {tab === 'fees' && <FeesEditor onDirty={onDirty} />}
         {tab === 'policy' && <PolicyEditor onDirty={onDirty} />}
         {tab === 'contact' && <ContactEditor onDirty={onDirty} />}
-        {tab === 'places' && <PlacesTab />}
+        {tab === 'places' && !helping && <PlacesTab />}
+        {helping && (
+          <>
+            <p>
+              <Link to="/platform?tab=places" onClick={(e) => !mayLeave() && e.preventDefault()}>
+                الرجوع لكل العمارات
+              </Link>
+            </p>
+            <BuildingHelp key={helping} id={helping} onDirty={onDirty} />
+          </>
+        )}
         {tab === 'backup' && <BackupTab />}
         {tab === 'errors' && <ErrorsTab />}
         {tab === 'inbox' && (

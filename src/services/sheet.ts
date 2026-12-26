@@ -1,3 +1,4 @@
+import Papa from 'papaparse';
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 /** Arabic-Indic digits and decimal mark to ASCII, thousands separators removed. */
@@ -22,4 +23,12 @@ export async function readXlsxRows(file: File): Promise<Record<string, string>[]
   const [head, ...body] = await readSheet(file);
   const keys = (head ?? []).map((h) => String(h ?? '').trim());
   return body.map((row) => Object.fromEntries(keys.map((k, i) => [k, cellText(row[i])])));
+}
+
+/** Rows of an Excel or CSV file, keyed by the header row. */
+export async function readRows(file: File): Promise<Record<string, string>[]> {
+  if (/\.xlsx$/i.test(file.name)) return readXlsxRows(file);
+  return new Promise((done, fail) =>
+    Papa.parse<Record<string, string>>(file, { header: true, skipEmptyLines: true, complete: (r) => done(r.data), error: fail }),
+  );
 }

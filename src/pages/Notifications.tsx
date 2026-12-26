@@ -4,6 +4,7 @@ import { AdminOnly } from '../components/Can';
 import { DecisionsTab } from './DecisionsTab';
 import { api, invalidate, mutate } from '../data';
 import { supabase } from '../data/supabase';
+import { BuildingSiteWork } from '../components/SiteWork';
 import { GroupTag, UnitTarget } from '../components/UnitTarget';
 import { useAnnouncements, useNotifications, useUnits } from '../hooks';
 import { postAnnouncement } from '../services/announcements';
@@ -180,12 +181,13 @@ export function Notifications() {
 
       {tab === 'alerts' && (
         <>
+          {!isContractor && <BuildingSiteWork />}
           {list.map((n) => (
             <article key={n.id} className={`notif ${firstSeen && n.created_at > firstSeen ? 'unread' : ''}`}>
               <strong>{n.title}</strong>
               <span className="muted small num"> · {new Date(n.created_at).toLocaleString('ar-EG')}</span>
               {n.body && <p>{n.body}</p>}
-              {n.link && n.link !== '/notifications' && <Link to={n.link}>افتح</Link>}
+              {n.link && !n.link.startsWith('/notifications') && <Link to={n.link}>افتح</Link>}
             </article>
           ))}
           {!list.length && (
