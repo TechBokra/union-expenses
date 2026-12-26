@@ -4,9 +4,8 @@ import { AdminOnly } from '../components/Can';
 import { UnionPapers } from '../components/UnionPapers';
 import { api, useQuery } from '../data';
 import { useBuilding, useOccupants } from '../hooks';
-import { buildingUrl } from '../services/compounds';
+import { inviteMessage } from '../services/compounds';
 import { supabase } from '../data/supabase';
-import { linkOrigin } from '../demo/mode';
 import {
   addBoardMember,
   deleteBoardMember,
@@ -249,9 +248,7 @@ function Invites() {
     [],
   );
   const linkCode = useBuilding()?.linkCode;
-  const link = (code: string) => (linkCode ? buildingUrl(linkCode, code) : `${linkOrigin(location.origin)}/login?code=${code}`);
-  const share = (i: Invite) =>
-    `أهلاً ${i.name}، هذا كود دخولك لتطبيق اتحاد الشاغلين لعمارة «${buildingName}»: ${i.code}\nافتح الرابط وأنشئ حسابك، أو ادخل بحسابك لو عندك حساب (الكود لمرة واحدة وشغال 30 يوم): ${link(i.code)}`;
+  const share = (i: Invite) => inviteMessage(i, buildingName, linkCode);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

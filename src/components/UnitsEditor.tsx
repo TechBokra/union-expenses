@@ -5,8 +5,7 @@ import { unitsLoaded, useBuilding, useOccupants, useUnits, type ExtendedUnit } f
 import { getUnitPhones, holderPhone, saveUnitDetails, unitPublicUrl } from '../services/arrears';
 import { exportUnitsTemplateCsv, money } from '../services/export';
 import { parseUnitRows } from '../services/unitsImport';
-import { readXlsxRows } from '../services/sheet';
-import Papa from 'papaparse';
+import { readRows } from '../services/sheet';
 import { decideFees, type DecisionRef } from '../services/decisions';
 import { saveFees } from '../services/fees';
 import { needsUnion, waitingFees } from '../services/legal';
@@ -88,12 +87,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
   async function importFile(file: File) {
     setImportMsg(null);
     try {
-      const rows = /\.xlsx$/i.test(file.name)
-        ? await readXlsxRows(file)
-        : await new Promise<Record<string, string>[]>((done, fail) =>
-            Papa.parse<Record<string, string>>(file, { header: true, skipEmptyLines: true, complete: (r) => done(r.data), error: fail }),
-          );
-      const { patches, unknown } = parseUnitRows(rows, draft.map((u) => u.unitNumber));
+      const { patches, unknown } = parseUnitRows(await readRows(file), draft.map((u) => u.unitNumber));
       const filled = Object.keys(patches).length;
       setDraft(draft.map((u) => (patches[u.unitNumber] ? { ...u, ...patches[u.unitNumber] } : u)));
       setImportMsg({

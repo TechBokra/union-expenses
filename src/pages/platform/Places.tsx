@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AreaPicker } from '../../components/AreaPicker';
 import { Sheet } from '../../components/Sheet';
 import { normArea } from '../../services/city';
@@ -71,6 +72,7 @@ export function PlacesTab() {
               {p.own_hidden && <small className="warn-text">مدير العمارة مخفيها من البحث</small>}
             </div>
             <div className="actions">
+              {isBuilding && <Link to={`/platform?tab=places&b=${p.id}`}>مساعدة في الضبط</Link>}
               <button type="button" onClick={() => setEditing(p)}>
                 تعديل
               </button>

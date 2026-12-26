@@ -5,6 +5,7 @@ import { AccountRequests } from '../components/AccountRequests';
 import { Unreachable, useAuth } from '../components/AuthGate';
 import { InstallButton } from '../components/InstallButton';
 import { PushSwitch } from '../components/PushSwitch';
+import { MySiteWork } from '../components/SiteWork';
 import { ThemeChoice } from '../components/Theme';
 import { supabase } from '../data/supabase';
 import { errorText } from '../lib/errors';
@@ -29,6 +30,7 @@ export function Account() {
       <PushSwitch />
       <ThemeChoice />
       <PasswordForm email={session.user.email ?? ''} twoStep={!!session.user.factors?.some((f) => f.status === 'verified')} />
+      <MySiteWork userId={session.user.id} />
       <div className="actions">
         <InstallButton />
         <AccountRequests start="cancel" label="حذف حسابي" />
