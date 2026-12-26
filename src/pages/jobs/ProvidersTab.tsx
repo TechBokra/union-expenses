@@ -10,6 +10,7 @@ import { endProvider, makeProviderCode, moneyByProvider, useCodeMessage, useProv
 import { addServiceContact, deleteServiceContact, opsSaved, requireOps, updateServiceContact, useBuildingOps } from '../../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../../store/session';
 import { PROVIDER_KIND_LABEL, type ProviderKind, type ServiceContact } from '../../types';
+import { ask } from '../../services/ask';
 
 const KINDS = Object.keys(PROVIDER_KIND_LABEL) as ProviderKind[];
 const NOT_SAVED = 'ما اتحفظش. حاول تاني.';
@@ -97,8 +98,7 @@ export function ProvidersTab() {
                       className="link danger"
                       disabled={busy}
                       onClick={() =>
-                        confirm(`إنهاء التعامل مع «${c.name}»؟ حسابه هيتقفل عن العمارة فورًا، وشغله والمدفوعات القديمة هتفضل متسجلة.`) && void save(() => endProvider(c))
-                      }
+                        ask(`إنهاء التعامل مع «${c.name}»؟ حسابه هيتقفل عن العمارة فورًا، وشغله والمدفوعات القديمة هتفضل متسجلة.`, () => save(() => endProvider(c)))}
                     >
                       إنهاء التعامل
                     </button>
@@ -131,7 +131,7 @@ export function ProvidersTab() {
                       رجّعه
                     </button>
                     {!c.userId && !sums.has(c.id) && !ops.maintenanceTickets.some((t) => t.providerId === c.id) && (
-                      <button type="button" className="link danger" onClick={() => confirm(`حذف «${c.name}» نهائي؟`) && deleteServiceContact(buildingId, c.id)}>
+                      <button type="button" className="link danger" onClick={() => ask(`حذف «${c.name}» نهائي؟`, () => deleteServiceContact(buildingId, c.id))}>
                         حذف
                       </button>
                     )}

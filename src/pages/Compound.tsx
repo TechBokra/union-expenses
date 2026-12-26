@@ -42,6 +42,8 @@ import { appendAuditLog } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { CategoryKey } from '../types';
 import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
+import { DateInput } from '../components/DateInput';
 
 /** Runs an action, refreshes the page's data and keeps the error text to show. */
 function useAction() {
@@ -384,7 +386,7 @@ function Services({ c, services, onRecord }: { c: CompoundInfo; services: Compou
                   <button
                     type="button"
                     className="link danger"
-                    onClick={() => confirm(`حذف خدمة «${s.name}»؟ المصروفات المسجلة عليها بتفضل موجودة.`) && run(() => deleteService(s.id))}
+                    onClick={() => ask(`حذف خدمة «${s.name}»؟ المصروفات المسجلة عليها بتفضل موجودة.`, () => run(() => deleteService(s.id)))}
                   >
                     حذف
                   </button>
@@ -449,7 +451,7 @@ function Expenses({ c, services, buildings, initialService }: { c: CompoundInfo;
           </label>
           <label>
             التاريخ
-            <input required type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            <DateInput required value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
           </label>
           <label>
             التوزيع على العمارات
@@ -495,7 +497,7 @@ function Expenses({ c, services, buildings, initialService }: { c: CompoundInfo;
               </div>
               <div className="actions">
                 <strong className="num">{money(x.amount)}</strong>
-                <button type="button" className="link danger" onClick={() => confirm(`حذف «${x.description}» وأنصبة العمارات فيه؟`) && run(() => deleteExpense(x.id))}>
+                <button type="button" className="link danger" onClick={() => ask(`حذف «${x.description}» وأنصبة العمارات فيه؟`, () => run(() => deleteExpense(x.id)))}>
                   حذف
                 </button>
               </div>
@@ -676,7 +678,7 @@ function Buildings({ c, buildings }: { c: CompoundInfo; buildings: CompoundBuild
                   <button
                     type="button"
                     className="link danger"
-                    onClick={() => confirm(`إخراج «${b.name}» من الكمبوند؟ حسابات العمارة مش هتتأثر.`) && run(() => detachBuilding(b.id))}
+                    onClick={() => ask(`إخراج «${b.name}» من الكمبوند؟ حسابات العمارة مش هتتأثر.`, () => run(() => detachBuilding(b.id)))}
                   >
                     إخراج
                   </button>
@@ -834,7 +836,7 @@ function CompoundSettings({ c }: { c: CompoundInfo }) {
               {a.name || 'مدير'} {a.is_me && <small className="muted">(إنت)</small>}
             </span>
             {!a.is_me && (
-              <button type="button" className="link danger" onClick={() => confirm(`إزالة ${a.name || 'المدير'} من إدارة الكمبوند؟`) && run(() => removeCompoundAdmin(c.id, a.user_id))}>
+              <button type="button" className="link danger" onClick={() => ask(`إزالة ${a.name || 'المدير'} من إدارة الكمبوند؟`, () => run(() => removeCompoundAdmin(c.id, a.user_id)))}>
                 إزالة
               </button>
             )}
@@ -882,7 +884,7 @@ function CompoundSettings({ c }: { c: CompoundInfo }) {
           type="button"
           className="danger"
           disabled={busy}
-          onClick={() => confirm(`حذف كمبوند «${c.name}» وكل خدماته ومصروفاته نهائي؟ مش هينفع ترجع فيها.`) && run(() => deleteCompound(c.id).then(() => refreshMemberships()))}
+          onClick={() => ask(`حذف كمبوند «${c.name}» وكل خدماته ومصروفاته نهائي؟ مش هينفع ترجع فيها.`, () => run(() => deleteCompound(c.id).then(() => refreshMemberships())))}
         >
           حذف الكمبوند
         </button>

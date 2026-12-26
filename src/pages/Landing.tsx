@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { num } from '../lib/dates';
 import { InstallButton } from '../components/InstallButton';
+import { ThemeButton } from '../components/Theme';
 import { CityMap } from '../components/CityMap';
 import { CITY } from '../services/city';
 import { useCityPhotos } from '../services/cityPhotos';
@@ -29,6 +30,7 @@ export function PublicHeader() {
         <Link to="/policy">سياسة الاستخدام</Link>
         <Link to="/about">عن الأداة</Link>
       </nav>
+      <ThemeButton />
       <Link to="/login" className="pub-cta-link">
         دخول السكان
       </Link>

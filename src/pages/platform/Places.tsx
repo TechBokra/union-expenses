@@ -5,6 +5,7 @@ import { Sheet } from '../../components/Sheet';
 import { normArea } from '../../services/city';
 import { deletePlace, savePlace, setStaffHidden, sitePlaces, type Place, type PlaceForm } from '../../services/platform';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -125,7 +126,7 @@ function PlaceSheet({ kind, place, onClose, onDone }: { kind: Place['kind']; pla
     run(() => savePlace(kind, place?.id ?? null, form));
   };
   const remove = () =>
-    confirm(`تمسح «${place!.name}» نهائي؟ أعضاءها هيخرجوا منها ومش هينفع ترجعها.`) && run(() => deletePlace(place!));
+    ask(`تمسح «${place!.name}» نهائي؟ أعضاءها هيخرجوا منها ومش هينفع ترجعها.`, () => run(() => deletePlace(place!)));
 
   return (
     <Sheet title={place ? `تعديل ${place.name}` : isBuilding ? 'عمارة جديدة' : 'كمبوند جديد'} onClose={onClose}>

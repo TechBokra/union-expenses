@@ -23,6 +23,8 @@ import { errorText } from '../lib/errors';
 import { Choice } from './Choice';
 import { DecisionField, DecisionSheet } from './DecisionField';
 import { FeeGuide } from './FeeGuide';
+import { ask } from '../services/ask';
+import { FilePick } from './Choice';
 
 /** Area, unit type (apartment/shop/office), occupancy, dual fees, opening balances, and WhatsApp contacts per unit. */
 export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> }) {
@@ -95,7 +97,7 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
           (unknown.length ? ` وحدات مش موجودة في العمارة اتجاهلت: ${unknown.join('، ')}` : ''),
       });
     } catch (e) {
-      setImportMsg({ ok: false, text: `تعذّر قراءة الملف: ${(e as Error).message}` });
+      setImportMsg({ ok: false, text: `تعذّر قراءة الملف: ${errorText(e)}` });
     }
   }
 
@@ -107,9 +109,9 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
     const losing = leaving.filter((u) => tenantsOf(u.unitNumber).length);
     if (
       losing.length &&
-      !confirm(
+      !(await ask(
         `${losing.map((u) => `${tenantsOf(u.unitNumber).map((o) => o.name).join('، ')} (وحدة ${u.unitNumber})`).join('، ')}: المستأجر مش هيشوف حساب الوحدة بعد كده. مدفوعاتها القديمة مش هتتغير. تكمل؟`,
-      )
+      ))
     )
       return;
     setBusy(true);
@@ -190,21 +192,10 @@ export function UnitsEditor({ paidUnits }: { paidUnits: Set<string | undefined> 
       {isAdmin && (
         <div className="filters">
           <button type="button" onClick={() => exportUnitsTemplateCsv(draft)}>
-            تحميل جدول الوحدات (Excel)
+            تحميل جدول الوحدات (إكسل)
           </button>
-          <label style={{ width: 'auto', margin: 0 }}>
-            استيراد جدول الوحدات من ملف
-            <input
-              type="file"
-              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) importFile(f);
-                e.target.value = '';
-              }}
-            />
-          </label>
-          <span className="muted small">حمّل الجدول، املاه في Excel، وارفعه تاني. الخانات الفاضية مش بتغير حاجة.</span>
+          <FilePick label="استيراد جدول الوحدات من ملف" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" fileNames={[]} onPick={([f]) => importFile(f)} />
+          <span className="muted small">حمّل الجدول، املاه في إكسل، وارفعه تاني. الخانات الفاضية مش بتغير حاجة.</span>
           {importMsg && <span className={importMsg.ok ? 'ok' : 'error'}>{importMsg.text}</span>}
         </div>
       )}
@@ -474,7 +465,7 @@ function UnitHolder({
   const owner = (phoneValue: string) => (
     <>
       <input aria-label={`اسم مالك وحدة ${n}`} placeholder="اسم المالك" value={unit.ownerName} onChange={(e) => onChange({ ownerName: e.target.value })} />
-      <input aria-label={`واتساب مالك وحدة ${n}`} type="tel" dir="ltr" placeholder="01xxxxxxxxx" value={phoneValue} onChange={(e) => onChange({ ownerPhone: e.target.value })} />
+      <input aria-label={`واتساب مالك وحدة ${n}`} type="tel" dir="ltr" placeholder="٠١٠٠٠٠٠٠٠٠٠" value={phoneValue} onChange={(e) => onChange({ ownerPhone: e.target.value })} />
     </>
   );
   return (
@@ -489,7 +480,7 @@ function UnitHolder({
       {rented ? (
         <>
           <input aria-label={`اسم مستأجر وحدة ${n}`} placeholder="اسم المستأجر" value={unit.tenantName} onChange={(e) => onChange({ tenantName: e.target.value })} />
-          <input aria-label={`واتساب مستأجر وحدة ${n}`} type="tel" dir="ltr" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => onChange({ tenantPhone: e.target.value })} />
+          <input aria-label={`واتساب مستأجر وحدة ${n}`} type="tel" dir="ltr" placeholder="٠١٠٠٠٠٠٠٠٠٠" value={phone} onChange={(e) => onChange({ tenantPhone: e.target.value })} />
           <details className="more">
             <summary>المالك (لمساهمته بس)</summary>
             <div className="stack unit-holder">{owner(unit.ownerPhone)}</div>

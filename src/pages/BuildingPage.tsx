@@ -34,6 +34,7 @@ import {
 } from '../types';
 import { localDate, useToday } from '../lib/today';
 import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
 
 export function BuildingPage() {
   const building = useBuilding();
@@ -369,7 +370,7 @@ export function BuildingPage() {
               <input
                 dir="ltr"
                 disabled={!isAdmin}
-                placeholder="010xxxxxxxx"
+                placeholder="٠١٠٠٠٠٠٠٠٠٠"
                 value={finDraft.vodafoneCashNumber}
                 onChange={(e) => setFinDraft({ ...finDraft, vodafoneCashNumber: e.target.value })}
               />
@@ -378,7 +379,7 @@ export function BuildingPage() {
               بيانات الحساب البنكي
               <input
                 disabled={!isAdmin}
-                placeholder="اسم البنك ورقم الحساب / IBAN"
+                placeholder="اسم البنك ورقم الحساب أو الآيبان"
                 value={finDraft.bankAccountInfo}
                 onChange={(e) => setFinDraft({ ...finDraft, bankAccountInfo: e.target.value })}
               />
@@ -541,9 +542,7 @@ export function BuildingPage() {
                               type="button"
                               className="link danger"
                               onClick={() =>
-                                confirm(`إلغاء المطالبة «${sa.title}»؟`) &&
-                                deleteSpecialAssessment(buildingId, sa.id, { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' })
-                              }
+                                ask(`إلغاء المطالبة «${sa.title}»؟`, () => deleteSpecialAssessment(buildingId, sa.id, { name: actorName || 'مدير الاتحاد', role: 'مدير الاتحاد' }))}
                             >
                               إلغاء
                             </button>

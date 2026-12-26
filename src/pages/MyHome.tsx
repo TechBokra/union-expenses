@@ -22,7 +22,7 @@ import { inForce } from '../services/shares';
 import { useBuildingOps } from '../services/unionOps';
 import { UnitPicker } from '../components/UnitPicker';
 import { useMyUnits, useSession } from '../store/session';
-import { PAYMENT_METHOD_LABEL, STATUS_LABEL, UNIT_TYPE_LABEL, type Transaction } from '../types';
+import { PAYMENT_METHOD_LABEL, STATUS_LABEL, UNIT_TYPE_LABEL, type Transaction, receiptLabel } from '../types';
 
 /** Resident home: what you owe and the button to pay it come first; everything else is below. */
 export function MyHome() {
@@ -197,7 +197,7 @@ export function MyHome() {
                   {ops.txMeta[t.id]?.receiptNumber && (
                     <>
                       {' · إيصال '}
-                      <bdi>{ops.txMeta[t.id].receiptNumber}</bdi>
+                      <bdi>{receiptLabel(ops.txMeta[t.id].receiptNumber!)}</bdi>
                     </>
                   )}
                 </small>

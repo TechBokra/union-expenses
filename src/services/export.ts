@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
-import type { AuditLogEntry, Transaction } from '../types';
+import type { AuditLogEntry, Role, Transaction } from '../types';
 import type { ExtendedUnit } from '../hooks';
-import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, VAULT_LABEL } from '../types';
+import { PAYMENT_METHOD_LABEL, ROLE_LABEL, STATUS_LABEL, TYPE_LABEL, UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, VAULT_LABEL, receiptLabel } from '../types';
 import { itemInfo, itemOf } from './expenseItems';
 import { UNIT_COLUMNS } from './unitsImport';
 import { getBuildingOps } from './unionOps';
@@ -30,7 +30,7 @@ export function exportCsv(
         الشقة: t.unitNumber ?? '',
         'المبلغ (ج.م)': t.amount,
         الحالة: STATUS_LABEL[t.status],
-        'رقم الإيصال': m?.receiptNumber ?? '',
+        'رقم الإيصال': m?.receiptNumber ? receiptLabel(m.receiptNumber) : '',
         'طريقة الدفع': m?.paymentMethod ? PAYMENT_METHOD_LABEL[m.paymentMethod] : '',
         'الخزينة / الوعاء': m?.vault ? VAULT_LABEL[m.vault] : '',
         'المرجع': m?.referenceCode ?? '',
@@ -45,7 +45,7 @@ export function exportAuditLogCsv(logs: AuditLogEntry[], fileName = 'سجل-ال
     logs.map((l) => ({
       التوقيت: new Date(l.createdAt).toLocaleString('ar-EG'),
       المنفذ: l.actorName,
-      الصفة: l.actorRole,
+      الصفة: ROLE_LABEL[l.actorRole as Role] ?? l.actorRole,
       الحدث: l.action,
       الهدف: l.target,
       التفاصيل: l.details,

@@ -12,6 +12,7 @@ import type { UnionRegistry } from '../types';
 import { decisionText, DecisionSheet } from './DecisionField';
 import { Foot, useSave } from './MoneyFields';
 import { Sheet } from './Sheet';
+import { DateInput } from './DateInput';
 
 const plainYear = (y: number) => num(y).replace(/٬/g, '');
 const days = (n: number) => (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n <= 10 ? `${num(n)} أيام` : `${num(n)} يوم`);
@@ -173,7 +174,7 @@ function Registration({ buildingId, registry, onClose }: { buildingId: string; r
         </label>
         <label>
           تاريخ القيد
-          <input type="date" max={localDate()} value={f.regDate} onChange={(e) => setF({ ...f, regDate: e.target.value })} />
+          <DateInput max={localDate()} value={f.regDate} onChange={(v) => setF({ ...f, regDate: v })} />
         </label>
         <label>
           الجهة

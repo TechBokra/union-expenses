@@ -11,6 +11,7 @@ import {
   type Transaction,
   type TxMeta,
 } from '../types';
+import { receiptLabel } from '../types';
 
 interface Props {
   tx: Transaction;
@@ -25,7 +26,7 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
   const [qrUrl, setQrUrl] = useState('');
   const receiptRef = useRef<HTMLDivElement>(null);
 
-  const receiptNo = meta?.receiptNumber || `REC-${tx.date.slice(0, 4)}-${tx.id.slice(0, 6).toUpperCase()}`;
+  const receiptNo = receiptLabel(meta?.receiptNumber || `${tx.date.slice(0, 4)}-${tx.id.slice(0, 6).toUpperCase()}`);
   const methodLabel = meta?.paymentMethod ? PAYMENT_METHOD_LABEL[meta.paymentMethod] : 'كاش / نقدي';
   const vaultLabel = meta?.vault ? VAULT_LABEL[meta.vault] : 'الخزينة النقدية';
   const verifyLink =
@@ -129,7 +130,7 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
             </div>
 
             <div className="receipt-qr-box">
-              {qrUrl ? <img src={qrUrl} alt="رمز التحقق QR" width={132} height={132} /> : <span className="muted small">QR</span>}
+              {qrUrl ? <img src={qrUrl} alt="مربع كود التحقق" width={132} height={132} /> : <span className="muted small">الكود مش متاح</span>}
               <small className="muted">امسح الرمز للتحقق</small>
             </div>
           </div>
@@ -139,14 +140,14 @@ export function ReceiptModal({ tx, meta, building, categoryName, unitAccessCode,
             <strong className="num">{money(tx.amount)}</strong>
           </div>
           <p className="small muted" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-            صادر إلكترونياً من منصة اتحاد الشاغلين المجانية · TechBokra
+            صادر إلكترونياً من منصة اتحاد الشاغلين المجانية · تيك بكرة
           </p>
         </div>
 
         <DocActions
           doc={receiptRef}
           fileName={`ايصال-${receiptNo}.pdf`}
-          pdfLabel="تنزيل PDF"
+          pdfLabel="تنزيل كملف"
           whatsAppUrl={`https://wa.me/?text=${encodeURIComponent(waText)}`}
           whatsAppLabel="إرسال عبر واتساب"
           onClose={onClose}

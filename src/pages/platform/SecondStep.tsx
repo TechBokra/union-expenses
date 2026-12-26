@@ -36,7 +36,7 @@ export function SecondStep({ first, onDone }: { first: boolean; onDone: () => vo
       {first && !app && (
         <>
           <p>
-            إدارة الموقع بقت محتاجة كود من موبايلك مع كلمة المرور، عشان لو حد عرف كلمة المرور ميقدرش يدخل. نزّل على موبايلك Google Authenticator أو أي تطبيق أكواد
+            إدارة الموقع بقت محتاجة كود من موبايلك مع كلمة المرور، عشان لو حد عرف كلمة المرور ميقدرش يدخل. نزّل على موبايلك جوجل أوثنتيكيتور (Google Authenticator) أو أي تطبيق أكواد
             زيه، وبعدين كمّل.
           </p>
           <button type="button" className="primary" disabled={busy} onClick={() => run(async () => setApp(await startTotp()))}>

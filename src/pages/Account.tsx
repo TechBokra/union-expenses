@@ -6,6 +6,7 @@ import { Unreachable, useAuth } from '../components/AuthGate';
 import { InstallButton } from '../components/InstallButton';
 import { PushSwitch } from '../components/PushSwitch';
 import { MySiteWork } from '../components/SiteWork';
+import { ThemeChoice } from '../components/Theme';
 import { supabase } from '../data/supabase';
 import { errorText } from '../lib/errors';
 import { MIN_PASSWORD } from '../lib/invites';
@@ -27,6 +28,7 @@ export function Account() {
         <bdi>{session.user.email}</bdi>
       </p>
       <PushSwitch />
+      <ThemeChoice />
       <PasswordForm email={session.user.email ?? ''} twoStep={!!session.user.factors?.some((f) => f.status === 'verified')} />
       <MySiteWork userId={session.user.id} />
       <div className="actions">
@@ -62,7 +64,7 @@ function PasswordForm({ email, twoStep }: { email: string; twoStep: boolean }) {
       }
     }
     const { error } = await supabase!.auth.updateUser({ password: form.next, current_password: form.current });
-    if (error) return { ok: false, text: error.message };
+    if (error) return { ok: false, text: errorText(error) };
     const { error: othersError } = await supabase!.auth.signOut({ scope: 'others' });
     setForm(EMPTY);
     return {

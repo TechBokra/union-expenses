@@ -18,6 +18,8 @@ import {
   type Transaction,
 } from '../types';
 import { useToday } from '../lib/today';
+import { receiptLabel } from '../types';
+import { ThemeButton } from '../components/Theme';
 
 /** Public, read-only unit statement & payment instructions page (no login required, unlocked via unit accessCode). */
 export function UnitPublicPage() {
@@ -136,8 +138,9 @@ export function UnitPublicPage() {
           اتحاد الشاغلين
         </Link>
         <div className="actions no-print">
+          <ThemeButton />
           <button type="button" onClick={() => window.print()}>
-            طباعة / حفظ PDF
+            طباعة أو حفظ كملف
           </button>
           <Link to="/login" className="pub-cta-link">
             دخول الأعضاء
@@ -185,7 +188,7 @@ export function UnitPublicPage() {
             <div className="grid4 pay-channels">
               {fin.instapayHandle && (
                 <div>
-                  <span className="small muted">إنستاباي (InstaPay)</span>
+                  <span className="small muted">إنستاباي</span>
                   <div className="actions" style={{ marginTop: '0.25rem' }}>
                     <strong dir="ltr" className="mono">
                       {fin.instapayHandle}
@@ -281,7 +284,7 @@ export function UnitPublicPage() {
                     <tr key={t.id}>
                       <td className="num">{fmtDay(t.date)}</td>
                       <td dir="ltr" className="mono small">
-                        {meta?.receiptNumber ?? '—'}
+                        {meta?.receiptNumber ? receiptLabel(meta.receiptNumber) : '—'}
                       </td>
                       <td>{t.description}</td>
                       <td>{catName(t.categoryId)}</td>
@@ -291,7 +294,7 @@ export function UnitPublicPage() {
                       <td className="num">{money(t.amount)}</td>
                       <td className="no-print">
                         <button type="button" className="quick-pay-btn" onClick={() => setReceiptTx(t)}>
-                          عرض إيصال QR
+                          عرض الإيصال
                         </button>
                       </td>
                     </tr>

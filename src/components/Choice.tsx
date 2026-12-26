@@ -39,19 +39,31 @@ export function Choice<T extends string>({
 export function FilePick({
   label,
   accept,
+  disabled,
   multiple,
   fileNames,
   onPick,
 }: {
   label: string;
-  accept: string;
+  accept?: string;
+  disabled?: boolean;
   multiple?: boolean;
   fileNames: string[];
   onPick: (files: File[]) => void;
 }) {
   return (
     <label className={`file-pick ${fileNames.length ? 'on' : ''}`}>
-      <input type="file" accept={accept} multiple={multiple} onChange={(e) => onPick(Array.from(e.target.files ?? []))} />
+      <input
+        type="file"
+        accept={accept}
+        disabled={disabled}
+        multiple={multiple}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = ''; // so the same file can be picked again
+          if (files.length) onPick(files);
+        }}
+      />
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
         <circle cx="12" cy="13" r="3.5" />

@@ -16,6 +16,7 @@ import {
   type Transaction,
   type TxMeta,
 } from '../types';
+import { receiptLabel } from '../types';
 
 interface Props {
   row: UnitArrearsRow;
@@ -184,7 +185,7 @@ export function UnitStatementModal({
                       <tr key={t.id}>
                         <td className="num">{fmtDay(t.date)}</td>
                         <td dir="ltr" className="mono small">
-                          {m?.receiptNumber ?? '—'}
+                          {m?.receiptNumber ? receiptLabel(m.receiptNumber) : '—'}
                         </td>
                         <td>{t.description}</td>
                         <td>{catName(t.categoryId)}</td>
@@ -195,7 +196,7 @@ export function UnitStatementModal({
                         {onOpenReceipt && (
                           <td className="no-print">
                             <button type="button" className="link" onClick={() => onOpenReceipt(t)}>
-                              إيصال QR
+                              الإيصال
                             </button>
                           </td>
                         )}
@@ -213,7 +214,7 @@ export function UnitStatementModal({
         <DocActions
           doc={ref}
           fileName={`كشف-حساب-وحدة-${row.unitNumber}.pdf`}
-          pdfLabel="تصدير PDF"
+          pdfLabel="تنزيل كملف"
           whatsAppUrl={waUrl}
           whatsAppLabel="مشاركة الكشف على واتساب"
           onClose={onClose}

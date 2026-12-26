@@ -73,7 +73,7 @@ export interface DemoData {
 export const DEMO_COMPOUND = 'demo-compound';
 const CAT: Record<CategoryKey, string> = { internal_residents: 'cat-internal', building_obligations: 'cat-building' };
 /** Looks like a phone number and can't be dialled. */
-const NO_PHONE = '010XXXXXXXX';
+const NO_PHONE = '٠١٠٠٠٠٠٠٠٠٠';
 const MONTHS_BACK = 12;
 /** The paper that most made-up decisions point to. */
 const MINUTES = 'محضر الجمعية العمومية السنوية';
@@ -308,7 +308,7 @@ export function buildDemo(today: string) {
           unitNumber: n,
           paymentMethod: method,
           vault: (method === 'cash' ? 'cash_drawer' : 'bank_instapay') as VaultType,
-          referenceCode: method === 'cash' ? undefined : `TEST-${ago}${pad(i)}`,
+          referenceCode: method === 'cash' ? undefined : `٢٠٢٦-${ago}${pad(i)}`,
           paidByName: tenantOf(n) || ownerOf(n),
         };
         if (ago >= late.residency) {
@@ -357,7 +357,7 @@ export function buildDemo(today: string) {
         amount,
         paymentMethod,
         vault: 'bank_instapay',
-        referenceCode: `TEST-R${unit}`,
+        referenceCode: `٢٠٢٦-${unit}`,
         month: forMonth,
         notes: '',
         submittedBy: tenantOf(unit) || ownerOf(unit),

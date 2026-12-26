@@ -5,6 +5,7 @@ import { invalidate, useQuery } from '../data';
 import { useBuilding } from '../hooks';
 import { attachBuilding, buildingUrl, detachBuilding, listCompounds } from '../services/compounds';
 import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
 
 /** Building admin: the building's own link (with QR) and the compound it belongs to. Online mode only. */
 export function BuildingLinkCard() {
@@ -44,7 +45,7 @@ export function BuildingLinkCard() {
           رابط ثابت لسكان وملاك العمارة دي بس. اللي عنده حساب بيدخل منه على طول، واللي أول مرة لازم معاه كود الدعوة بتاعه.
         </p>
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          {qr && <img src={qr} alt="رمز QR لرابط العمارة" width={112} height={112} />}
+          {qr && <img src={qr} alt="مربع كود يفتح رابط العمارة" width={112} height={112} />}
           <div style={{ flex: 1, minWidth: 180 }}>
             <p dir="ltr" className="mono small" style={{ wordBreak: 'break-all', textAlign: 'right' }}>
               {link}
@@ -65,7 +66,7 @@ export function BuildingLinkCard() {
               </a>
               {qr && (
                 <a className="button" href={qr} download={`qr-${building.name}.png`}>
-                  تنزيل QR
+                  تنزيل مربع الكود
                 </a>
               )}
             </div>
@@ -86,7 +87,7 @@ export function BuildingLinkCard() {
               <button
                 type="button"
                 className="link danger"
-                onClick={() => confirm('تخرج العمارة من الكمبوند؟ حساباتها مش هتتأثر.') && run(() => detachBuilding(building.id))}
+                onClick={() => ask('تخرج العمارة من الكمبوند؟ حساباتها مش هتتأثر.', () => run(() => detachBuilding(building.id)))}
               >
                 الخروج من الكمبوند
               </button>

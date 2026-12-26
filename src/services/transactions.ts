@@ -3,7 +3,7 @@ import type { TxInput } from '../data/api';
 import { prepareAttachment } from '../lib/image';
 import { useSession } from '../store/session';
 import type { Attachment, PaymentMethod, Transaction, VaultType } from '../types';
-import { PAYMENT_METHOD_LABEL } from '../types';
+import { PAYMENT_METHOD_LABEL, receiptLabel, ROLE_LABEL } from '../types';
 import { appendAuditLog, defaultVaultForMethod, forgetTx, getBuildingOps, nextReceiptNumber, opsAreRemote, reloadOps, requireOps, setTxMeta, updateBuildingOps } from './unionOps';
 
 export type { TxInput };
@@ -11,7 +11,7 @@ export type { TxInput };
 /** Adds a line to the building's log in the signed-in person's name. */
 function log(buildingId: string, action: string, target: string, details: string) {
   const s = useSession.getState();
-  appendAuditLog(buildingId, { actorName: s.name || 'مدير الاتحاد', actorRole: s.role === 'UnionAdmin' ? 'مدير الاتحاد' : s.role, action, target, details });
+  appendAuditLog(buildingId, { actorName: s.name || 'مدير الاتحاد', actorRole: ROLE_LABEL[s.role], action, target, details });
 }
 const targetOf = (t: { unitNumber?: string; description: string }) => (t.unitNumber ? `وحدة ${t.unitNumber}` : t.description);
 
@@ -51,7 +51,7 @@ export async function addTransaction(input: TxInput, files: File[] = [], meta?: 
     tx.buildingId,
     tx.type === 'income' ? 'تسجيل إيراد / دفعة' : 'تسجيل مصروف',
     targetOf(tx),
-    `${tx.amount} ج.م · ${tx.description}${receiptNumber ? ` · ${receiptNumber}` : ''}`,
+    `${tx.amount} ج.م · ${tx.description}${receiptNumber ? ` · ${receiptLabel(receiptNumber)}` : ''}`,
   );
   return { tx, receiptNumber };
 }

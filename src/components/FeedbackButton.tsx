@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '../data/supabase';
 import { useSession } from '../store/session';
+import { errorText } from '../lib/errors';
 
 /** Sends a note straight to the TechBokra team: problems, ideas, anything unclear. */
 export function FeedbackButton() {
@@ -21,7 +22,7 @@ export function FeedbackButton() {
       .from('feedback')
       .insert({ message: text.trim().slice(0, 2000), page: pathname.slice(0, 200), building_id: buildingId || null });
     if (error) {
-      setErr(error.message);
+      setErr(errorText(error));
       setState('error');
       return;
     }
@@ -37,7 +38,7 @@ export function FeedbackButton() {
       {open && (
         <div className="modal" onClick={() => setOpen(false)}>
           <div className="panel" onClick={(e) => e.stopPropagation()}>
-            <h2>ملاحظاتك لفريق TechBokra</h2>
+            <h2>ملاحظاتك لفريق تيك بكرة</h2>
             {state === 'sent' ? (
               <>
                 <p className="ok">وصلتنا، شكراً. هنراجعها ونرد عليك لو محتاجين تفاصيل.</p>

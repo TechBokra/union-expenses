@@ -10,7 +10,6 @@ import {
   addBoardMember,
   deleteBoardMember,
   updateBoardMemberTitle,
-  useAppLang,
   useBuildingOps,
 } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
@@ -24,6 +23,7 @@ import {
   type Role,
 } from '../types';
 import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
 
 /** Service providers join from their own page, where their jobs and money are. */
 const MEMBER_ROLES: Role[] = ['UnionAdmin', 'Resident'];
@@ -51,20 +51,20 @@ function UnitsCell({ m, buildingId, canEdit, onChange, onError }: { m: Member; b
     const { error } = await supabase!
       .from('membership_units')
       .insert({ user_id: m.user_id, building_id: buildingId, unit_number: n, occupant_type: occupant });
-    if (error) return onError(error.message.includes('duplicate') ? `وحدة ${n} مضافة لـ ${name} قبل كده` : error.message);
+    if (error) return onError(error.message.includes('duplicate') ? `وحدة ${n} مضافة لـ ${name} قبل كده` : errorText(error));
     setUnit('');
     setAdding(false);
     onChange();
   }
   async function remove(n: string) {
-    if (!confirm(`فصل وحدة ${n} عن ${name}؟ حسابات الوحدة مش هتتأثر.`)) return;
+    if (!(await ask(`فصل وحدة ${n} عن ${name}؟ حسابات الوحدة مش هتتأثر.`))) return;
     const { error } = await supabase!
       .from('membership_units')
       .delete()
       .eq('user_id', m.user_id)
       .eq('building_id', buildingId)
       .eq('unit_number', n);
-    if (error) return onError(error.message);
+    if (error) return onError(errorText(error));
     onChange();
   }
 
@@ -129,19 +129,19 @@ function Members() {
   async function changeRole(m: Member, role: Role) {
     setMsg('');
     const { error } = await supabase!.from('memberships').update({ role }).eq('building_id', buildingId).eq('user_id', m.user_id);
-    if (error) setMsg(error.message);
+    if (error) setMsg(errorText(error));
     setV(v + 1);
   }
   async function toggleAuditor(m: Member, on: boolean) {
     setMsg('');
     const { error } = await supabase!.from('memberships').update({ is_auditor: on }).eq('building_id', buildingId).eq('user_id', m.user_id);
-    if (error) setMsg(error.message.includes('3') ? 'الحد الأقصى 3 مراجعين حسابات للعمارة' : error.message);
+    if (error) setMsg(error.message.includes('3') ? 'الحد الأقصى 3 مراجعين حسابات للعمارة' : errorText(error));
     setV(v + 1);
   }
   async function remove(m: Member) {
-    if (!confirm(`إزالة ${m.profiles?.name || 'العضو'} من المبنى؟`)) return;
+    if (!(await ask(`إزالة ${m.profiles?.name || 'العضو'} من المبنى؟`))) return;
     const { error } = await supabase!.from('memberships').delete().eq('building_id', buildingId).eq('user_id', m.user_id);
-    if (error) setMsg(error.message);
+    if (error) setMsg(errorText(error));
     setV(v + 1);
   }
   return (
@@ -260,15 +260,15 @@ function Invites() {
       occupant_type: form.role === 'Resident' ? form.occupant : null,
       role: form.role,
     });
-    if (error) return setMsg(error.message);
+    if (error) return setMsg(errorText(error));
     setForm({ ...form, name: '', unit: '' });
     setV(v + 1);
   }
   async function remove(code: string) {
-    if (!confirm('إلغاء هذا الكود؟')) return;
+    if (!(await ask('إلغاء هذا الكود؟'))) return;
     setMsg('');
     const { error } = await supabase!.from('invites').delete().eq('code', code);
-    if (error) setMsg(`الكود لسه شغال، ما اتلغاش: ${error.message}`);
+    if (error) setMsg(`الكود لسه شغال، ما اتلغاش: ${errorText(error)}`);
     setV(v + 1);
   }
 
@@ -441,7 +441,7 @@ function BoardStructure() {
           </label>
           <label>
             رقم الهاتف
-            <input dir="ltr" placeholder="01xxxxxxxxx" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input dir="ltr" placeholder="٠١٠٠٠٠٠٠٠٠٠" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </label>
           <button type="submit" className="primary">
             إضافة للمجلس
@@ -548,7 +548,6 @@ function DemoMembers() {
 export function Settings() {
   const isAdmin = useIsAdmin();
   const canInspect = useCanInspectAll();
-  const [lang, setLang] = useAppLang();
 
   return (
     <section>
@@ -558,14 +557,6 @@ export function Settings() {
           <p className="page-head-sub">
             هيكل مجلس الإدارة والمراجعين ودعوات السكان
           </p>
-        </div>
-        <div className="tabs" role="group" aria-label="لغة القوائم">
-          <button type="button" className={lang === 'ar' ? 'active' : ''} onClick={() => setLang('ar')}>
-            العربية
-          </button>
-          <button type="button" className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>
-            English (Labels)
-          </button>
         </div>
       </header>
       {!canInspect && <p className="muted">الإعدادات متاحة لمدير الاتحاد أو مراجع الحسابات فقط.</p>}

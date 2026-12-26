@@ -2,6 +2,7 @@ import { useCategories } from '../hooks';
 import { num } from '../lib/dates';
 import { useFilters } from '../store/filters';
 import type { TxStatus, TxType } from '../types';
+import { DateInput } from './DateInput';
 
 export function FilterBar({ showType = true }: { showType?: boolean }) {
   const { filters: f, set, clear } = useFilters();
@@ -61,11 +62,11 @@ export function FilterBar({ showType = true }: { showType?: boolean }) {
           </label>
           <label>
             من يوم
-            <input type="date" value={f.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
+            <DateInput value={f.from ?? ''} onChange={(v) => set({ from: v || undefined })} />
           </label>
           <label>
             إلى يوم
-            <input type="date" value={f.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
+            <DateInput value={f.to ?? ''} onChange={(v) => set({ to: v || undefined })} />
           </label>
         </div>
       </details>

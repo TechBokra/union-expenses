@@ -34,7 +34,7 @@ export function AssemblyPaper({ assembly: a, items, kind }: { assembly: Assembly
       <div className="actions no-print" style={{ marginBottom: '1rem' }}>
         <Link to={`/votes?a=${a.id}`}>رجوع للاجتماع</Link>
         <button type="button" className="primary" onClick={() => window.print()}>طباعة</button>
-        <button type="button" disabled={busy} onClick={() => pdf(false)}>{busy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}</button>
+        <button type="button" disabled={busy} onClick={() => pdf(false)}>{busy ? 'جارٍ التجهيز...' : 'تنزيل كملف'}</button>
         <button type="button" disabled={busy} onClick={() => pdf(true)}>مشاركة</button>
       </div>
       {err && <p className="error">{err}</p>}

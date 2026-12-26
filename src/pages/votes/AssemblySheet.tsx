@@ -7,6 +7,7 @@ import { waitingFees } from '../../services/legal';
 import { useBuildingOps } from '../../services/unionOps';
 import { voteCall, type DecisionDraft } from '../../services/votes';
 import { useSession } from '../../store/session';
+import { DateInput, TimeInput } from '../../components/DateInput';
 
 export const NEW_DECISION: DecisionDraft = { title: '', details: '', board: false, secret: false };
 const inDays = (n: number) => localDate(new Date(Date.now() + n * 86_400_000));
@@ -66,24 +67,24 @@ export function AssemblySheet({ onClose, onDone }: { onClose: () => void; onDone
         </label>
         <label>
           يوم تسليم الدعوة للأعضاء
-          <input type="date" required max={localDate()} value={f.invited} onChange={(e) => set({ invited: e.target.value })} />
+          <DateInput required max={localDate()} value={f.invited} onChange={(v) => set({ invited: v })} />
         </label>
         <div className="grid2" style={{ marginBottom: 0 }}>
           <label>
             يوم الاجتماع
-            <input type="date" required value={f.day} onChange={(e) => set({ day: e.target.value, secondDay: e.target.value })} />
+            <DateInput required value={f.day} onChange={(v) => set({ day: v, secondDay: v })} />
           </label>
           <label>
             الساعة
-            <input type="time" required value={f.time} onChange={(e) => set({ time: e.target.value })} />
+            <TimeInput required value={f.time} onChange={(v) => set({ time: v })} />
           </label>
           <label>
             الاجتماع التاني لو العدد ماكملش
-            <input type="date" required value={f.secondDay} onChange={(e) => set({ secondDay: e.target.value })} />
+            <DateInput required value={f.secondDay} onChange={(v) => set({ secondDay: v })} />
           </label>
           <label>
             الساعة
-            <input type="time" required value={f.secondTime} onChange={(e) => set({ secondTime: e.target.value })} />
+            <TimeInput required value={f.secondTime} onChange={(v) => set({ secondTime: v })} />
           </label>
         </div>
         <p className="small muted">القانون بيطلب 15 يوم على الأقل بين تسليم الدعوة والاجتماع، والاجتماع التاني بعد الأول بساعة على الأقل و15 يوم بالكتير.</p>

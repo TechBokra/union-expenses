@@ -27,6 +27,7 @@ import { useBuildingOps } from '../services/unionOps';
 import { useIsAdmin, useSession } from '../store/session';
 import { VAULT_LABEL } from '../types';
 import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
 
 /** Admin home: the daily jobs first, then what needs attention, then who paid, then the money. */
 export function Dashboard() {
@@ -269,7 +270,7 @@ export function Dashboard() {
           <AdminOnly>
             <button
               className="link danger"
-              onClick={() => confirm(`حذف إعلان «${a.title}»؟`) && mutate(() => api.deleteAnnouncement(a.id))}
+              onClick={() => ask(`حذف إعلان «${a.title}»؟`, () => mutate(() => api.deleteAnnouncement(a.id)))}
             >
               حذف
             </button>

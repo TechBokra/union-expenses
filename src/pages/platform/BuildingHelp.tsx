@@ -5,6 +5,7 @@ import { useSomeRows } from '../../components/MoreRows';
 import { SiteWorkList } from '../../components/SiteWork';
 import { fmtDay, num } from '../../lib/dates';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 import { inviteMessage } from '../../services/compounds';
 import {
   cancelInviteFor,
@@ -218,9 +219,9 @@ function Units({ b, busy, run, onDirty }: { b: HelpBuilding; busy: boolean; run:
     <div className="panel inline stack">
       <div>
         <h2>بيانات الوحدات</h2>
-        <p className="muted">لو المدير بعتلك جدول الوحدات في ملف Excel ارفعه هنا. بناخد منه المساحة والنوع والوحدة مع مين بس، ومش بناخد الاشتراكات ولا التليفونات.</p>
+        <p className="muted">لو المدير بعتلك جدول الوحدات في ملف إكسل ارفعه هنا. بناخد منه المساحة والنوع والوحدة مع مين بس، ومش بناخد الاشتراكات ولا التليفونات.</p>
       </div>
-      <FilePick label="ارفع ملف الوحدات (Excel أو CSV)" accept=".xlsx,.csv" fileNames={file ? [file] : []} onPick={([f]) => f && importFile(f)} />
+      <FilePick label="ارفع ملف الوحدات (إكسل)" accept=".xlsx,.csv" fileNames={file ? [file] : []} onPick={([f]) => f && importFile(f)} />
       {note && (
         <p className={note.ok ? 'ok' : 'error'} role="status">
           {note.text}
@@ -315,7 +316,7 @@ function Invites({ b, busy, run }: { b: HelpBuilding; busy: boolean; run: Run })
         <button
           type="button"
           disabled={busy}
-          onClick={() => confirm(`تعمل كود لكل وحدة مالهاش حساب ولا كود شغال؟ العدد: ${num(uncovered)}`) && run(() => inviteAllFor(b.id), 'الأكواد اتعملت، وهتلاقيها في القائمة.')}
+          onClick={() => ask(`تعمل كود لكل وحدة مالهاش حساب ولا كود شغال؟ العدد: ${num(uncovered)}`, () => run(() => inviteAllFor(b.id), 'الأكواد اتعملت، وهتلاقيها في القائمة.'))}
         >
           كود لكل وحدة ناقصة ({num(uncovered)})
         </button>
@@ -391,7 +392,7 @@ function Invites({ b, busy, run }: { b: HelpBuilding; busy: boolean; run: Run })
                   <a className="wa-btn" href={`https://wa.me/?text=${encodeURIComponent(text(i))}`} target="_blank" rel="noreferrer">
                     واتساب
                   </a>
-                  <button type="button" className="danger" disabled={busy} onClick={() => confirm('تلغي الكود ده؟') && run(() => cancelInviteFor(i.code), 'الكود اتلغى.')}>
+                  <button type="button" className="danger" disabled={busy} onClick={() => ask('تلغي الكود ده؟', () => run(() => cancelInviteFor(i.code), 'الكود اتلغى.'))}>
                     إلغاء
                   </button>
                 </div>

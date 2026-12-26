@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Unreachable, useAuth } from '../../components/AuthGate';
 import { CityPhotosEditor } from '../../components/CityPhotosEditor';
 import { supabase } from '../../data/supabase';
@@ -14,6 +14,8 @@ import { PlacesTab } from './Places';
 import { SecondStep } from './SecondStep';
 import { UsageTab } from './Usage';
 import { UsersTab } from './Users';
+import { ThemeButton } from '../../components/Theme';
+import { ask } from '../../services/ask';
 
 const TABS = [
   ['overview', 'حجم الاستخدام'],
@@ -73,6 +75,7 @@ function Panel() {
   const tab = TABS.find(([k]) => k === params.get('tab'))?.[0] ?? 'overview';
   /** The building staff are helping with. */
   const helping = tab === 'places' ? params.get('b') : null;
+  const navigate = useNavigate();
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback((d: boolean) => setDirty(d), []);
   useEffect(() => {
@@ -81,7 +84,8 @@ function Panel() {
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [dirty]);
-  const mayLeave = () => !dirty || confirm(LEAVE);
+  /** Goes on at once when nothing is unsaved, and asks first otherwise. */
+  const leave = (go: () => void) => (dirty ? void ask(LEAVE, go) : go());
 
   return (
     <div className="site-admin">
@@ -91,7 +95,12 @@ function Panel() {
           <h1>إدارة الموقع</h1>
           <p>المستخدمين والعمارات وكلام الموقع وصوره. بتظهر لفريق الموقع بس.</p>
         </div>
-        <Link to="/" onClick={(e) => !mayLeave() && e.preventDefault()}>
+        <ThemeButton />
+        <Link to="/" onClick={(e) => {
+            if (!dirty) return;
+            e.preventDefault();
+            leave(() => navigate('/'));
+          }}>
           الرجوع لحسابي
         </Link>
       </header>
@@ -102,9 +111,11 @@ function Panel() {
             type="button"
             aria-current={tab === k ? 'page' : undefined}
             onClick={() => {
-              if ((k === tab && !helping) || !mayLeave()) return;
-              setParams({ tab: k });
-              window.scrollTo({ top: 0 });
+              if (k === tab && !helping) return;
+              leave(() => {
+                setParams({ tab: k });
+                window.scrollTo({ top: 0 });
+              });
             }}
           >
             {label}
@@ -124,7 +135,14 @@ function Panel() {
         {helping && (
           <>
             <p>
-              <Link to="/platform?tab=places" onClick={(e) => !mayLeave() && e.preventDefault()}>
+              <Link
+                to="/platform?tab=places"
+                onClick={(e) => {
+                  if (!dirty) return;
+                  e.preventDefault();
+                  leave(() => setParams({ tab: 'places' }));
+                }}
+              >
                 الرجوع لكل العمارات
               </Link>
             </p>
