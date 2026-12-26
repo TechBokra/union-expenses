@@ -18,6 +18,7 @@ import { Choice, FilePick } from './Choice';
 import { ProviderSelect } from './ProviderSelect';
 import { Sheet } from './Sheet';
 import { errorText } from '../lib/errors';
+import { DateInput } from './DateInput';
 
 interface Props {
   initial?: Transaction;
@@ -160,7 +161,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
           ]}
         />
         <FilePick
-          label="صوّر الفاتورة أو أرفق ملف PDF"
+          label="صوّر الفاتورة أو أرفق ملفها"
           multiple
           accept="image/*,application/pdf"
           fileNames={files.map((f) => f.name)}
@@ -205,7 +206,7 @@ export function TxForm({ initial, defaultType = 'expense', onClose }: Props) {
             )}
             <label>
               التاريخ
-              <input type="date" required value={form.date} onChange={(e) => patch({ date: e.target.value })} />
+              <DateInput required value={form.date} onChange={(v) => patch({ date: v })} />
             </label>
             <label>
               طريقة الدفع

@@ -9,6 +9,7 @@ import type { ItemExemption, UnitGroup } from '../types';
 import { decisionText, DecisionSheet } from './DecisionField';
 import { ExemptionSheet } from './ExemptionSheet';
 import { GroupSheet } from './GroupSheet';
+import { ask } from '../services/ask';
 
 /** Units left out of some items, and groups of units that announcements and claims can be aimed at. */
 export function UnitSets({ units }: { units: ExtendedUnit[] }) {
@@ -27,7 +28,7 @@ export function UnitSets({ units }: { units: ExtendedUnit[] }) {
     const used = announcements.filter((a) => a.groupId === g.id).length + ops.specialAssessments.filter((a) => a.groupId === g.id).length;
     // Its announcements would have nobody to belong to, and must never turn public.
     if (used) return setMsg(`«${g.name}» عليها ${num(used)} إعلان أو مطالبة، فمينفعش تتمسح. تقدر تغيّر وحداتها أو اسمها.`);
-    if (confirm(`مسح مجموعة «${g.name}»؟`)) deleteUnitGroup(buildingId, g.id);
+    void ask(`مسح مجموعة «${g.name}»؟`, () => deleteUnitGroup(buildingId, g.id));
   }
 
   return (
@@ -61,7 +62,7 @@ export function UnitSets({ units }: { units: ExtendedUnit[] }) {
                     <button type="button" className="link" onClick={() => setExemption(x)}>
                       تعديل
                     </button>
-                    <button type="button" className="link danger" onClick={() => confirm('إلغاء الاستثناء؟ المطالبات القديمة مش هتتغير.') && deleteExemption(buildingId, x.id)}>
+                    <button type="button" className="link danger" onClick={() => ask('إلغاء الاستثناء؟ المطالبات القديمة مش هتتغير.', () => deleteExemption(buildingId, x.id))}>
                       إلغاء
                     </button>
                   </div>

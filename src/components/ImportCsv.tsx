@@ -5,6 +5,8 @@ import type { TxInput } from '../data/api';
 import { useCategories } from '../hooks';
 import { useSession } from '../store/session';
 import { normDigits, pick, readXlsxRows } from '../services/sheet';
+import { errorText } from '../lib/errors';
+import { FilePick } from './Choice';
 
 /** Sent together: each group goes in whole or not at all. */
 const CHUNK = 200;
@@ -62,7 +64,7 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
       try {
         load(await readXlsxRows(file));
       } catch (e) {
-        setMsg(`تعذّر قراءة ملف Excel: ${(e as Error).message}`);
+        setMsg(`تعذّر قراءة ملف إكسل: ${errorText(e)}`);
       }
       return;
     }
@@ -81,7 +83,7 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
       }
       setMsg(`تم استيراد ${done} معاملة`);
     } catch (e) {
-      setMsg(`توقف الاستيراد بعد ${done} معاملة: ${(e as Error).message}`);
+      setMsg(`توقف الاستيراد بعد ${done} معاملة: ${errorText(e)}`);
     } finally {
       // What went in is taken off the list, so trying again never records it twice.
       setRows(rows.slice(done));
@@ -95,9 +97,9 @@ export function ImportCsv({ onClose }: { onClose: () => void }) {
       <div className="panel" onClick={(e) => e.stopPropagation()}>
         <h2>استيراد معاملات من ملف</h2>
         <p className="muted">
-          ملف Excel ‎(.xlsx)‎ أو CSV، أول صف فيه أسماء الأعمدة: التاريخ، الوصف، النوع، الفئة، الشقة، المبلغ، الحالة. الصفوف الناقصة بتتجاهل.
+          ملف إكسل، أول صف فيه أسماء الأعمدة: التاريخ، الوصف، النوع، الفئة، الشقة، المبلغ، الحالة. الصفوف الناقصة بتتجاهل.
         </p>
-        <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && parse(e.target.files[0])} />
+        <FilePick label="اختار الملف" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" fileNames={[]} onPick={([f]) => parse(f)} />
         {rows.length > 0 && (
           <p>
             جاهز لاستيراد <strong>{rows.length}</strong> معاملة{bad ? ` (تم تجاهل ${bad} سطر ناقص)` : ''}.

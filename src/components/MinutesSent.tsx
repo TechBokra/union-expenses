@@ -3,6 +3,7 @@ import { fmtDay } from '../lib/dates';
 import { localDate } from '../lib/today';
 import { Foot, useSave } from './MoneyFields';
 import { Sheet } from './Sheet';
+import { DateInput } from './DateInput';
 
 /** Whether a copy of the minutes went to the local unit, and an admin's button to say so. The app sends nothing itself. */
 export function MinutesSent({
@@ -52,7 +53,7 @@ export function MinutesSent({
             <p className="small muted">التطبيق مش بيبعت حاجة للحي أو جهاز المدينة. دي علامة ليك إنك سلّمت صورة المحضر.</p>
             <label>
               اتبعت يوم
-              <input type="date" required min={earliest} max={localDate()} value={on} onChange={(e) => setOn(e.target.value)} />
+              <DateInput required min={earliest} max={localDate()} value={on} onChange={(v) => setOn(v)} />
             </label>
             <label>
               رقم الوارد أو اسم المستلم (اختياري)

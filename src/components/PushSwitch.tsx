@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { disablePush, enablePush, loadPush, testPush, usePush } from '../services/push';
 import { InstallButton } from './InstallButton';
+import { errorText } from '../lib/errors';
 
 const DISMISSED = 'push-invite-dismissed';
 
@@ -14,7 +15,7 @@ function useAction() {
       await action();
       if (done) setMsg({ ok: true, text: done });
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : 'حصل خطأ، حاول تاني' });
+      setMsg({ ok: false, text: errorText(e) });
     } finally {
       setBusy(false);
     }

@@ -6,7 +6,7 @@ const MAX_SIDE = 1600;
  */
 export async function shrinkImage(file: Blob): Promise<Blob> {
   const img = await createImageBitmap(file).catch(() => {
-    throw new Error('الملف ده مش صورة مدعومة. جرّب صورة JPG أو PNG.');
+    throw new Error('الملف ده مش صورة مدعومة. جرّب صورة من كاميرا الموبايل أو لقطة شاشة.');
   });
   const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
   const canvas = document.createElement('canvas');

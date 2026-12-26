@@ -7,6 +7,7 @@ import { useSession } from '../store/session';
 import { OCCUPANT_LABEL, ROLE_LABEL, type OccupantType, type Role } from '../types';
 import { errorText } from '../lib/errors';
 import { BAD_CODE, isCompoundCode, MAX_CODE, MIN_CODE, MIN_PASSWORD } from '../lib/invites';
+import { ThemeButton } from '../components/Theme';
 
 interface InviteInfo {
   building_name: string;
@@ -20,10 +21,13 @@ export function Shell({ admin, children }: { admin?: boolean; children: React.Re
   return (
     <div className={`auth ${admin ? 'auth-admin' : ''}`}>
       <div className="panel">
-        <Link to="/" className="auth-brand">
-          <img src="/logo.svg" alt="" className="auth-logo" />
-          <span>اتحاد الشاغلين</span>
-        </Link>
+        <div className="auth-brand-row">
+          <Link to="/" className="auth-brand">
+            <img src="/logo.svg" alt="" className="auth-logo" />
+            <span>اتحاد الشاغلين</span>
+          </Link>
+          <ThemeButton />
+        </div>
         {children}
       </div>
     </div>
@@ -36,7 +40,8 @@ export const WRONG_LOGIN = 'البريد أو كلمة المرور غير صح�
 export async function signIn(email: string, password: string) {
   const { error } = await supabase!.auth.signInWithPassword({ email, password });
   if (error?.code === 'user_banned') return 'الحساب ده موقوف. لو عايز تشغله تاني كلّم إدارة الموقع.';
-  return error?.message === 'Invalid login credentials' ? WRONG_LOGIN : error?.message;
+  if (error?.message === 'Invalid login credentials') return WRONG_LOGIN;
+  return error ? errorText(error) : undefined;
 }
 
 /**
@@ -93,7 +98,7 @@ export function ResidentAuthForm({
         setMsg(
           /already registered/i.test(error.message)
             ? 'الإيميل ده ليه حساب قبل كده. ادخل من «عندي حساب» والكود هيتضاف لحسابك.'
-            : error.message,
+            : errorText(error),
         );
       } else if (!data.session) setMsg('تم إنشاء الحساب. افتح الرابط اللي وصلك على الإيميل وبعدين سجّل دخول.');
     }
@@ -179,7 +184,7 @@ function InviteSummary({ info }: { info: InviteInfo }) {
 async function lookupInvite(code: string, link?: string): Promise<{ row: InviteInfo | null; error: string }> {
   if (isCompoundCode(code)) {
     const { data: name, error } = await supabase!.rpc('compound_invite_info', { p_code: code });
-    if (!name) return { row: null, error: error?.message ?? BAD_CODE };
+    if (!name) return { row: null, error: error ? errorText(error) : BAD_CODE };
     return { row: { building_name: `إدارة «${name}»`, name: '', unit_number: null, occupant_type: null, role: 'Resident' }, error: '' };
   }
   const [{ data, error }, { data: codeLink }] = await Promise.all([
@@ -187,7 +192,7 @@ async function lookupInvite(code: string, link?: string): Promise<{ row: InviteI
     supabase!.rpc('invite_link', { p_code: code }),
   ]);
   const row = (data as InviteInfo[] | null)?.[0] ?? null;
-  if (!row) return { row: null, error: error?.message ?? BAD_CODE };
+  if (!row) return { row: null, error: error ? errorText(error) : BAD_CODE };
   if (link && codeLink !== link) return { row: null, error: 'الكود ده لعمارة تانية. افتح الرابط اللي وصلك مع الكود.' };
   return { row, error: '' };
 }
@@ -345,7 +350,7 @@ export function AdminLogin() {
       });
       if (error) {
         localStorage.removeItem('pending-onboarding');
-        setMsg(error.message);
+        setMsg(errorText(error));
       } else if (!data.session) setMsg('تم إنشاء الحساب. افتح الرابط المرسل إلى بريدك الإلكتروني ثم سجّل الدخول.');
     }
     setBusy(false);

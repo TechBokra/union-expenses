@@ -27,21 +27,21 @@ export function MonthlyChart({ data }: { data: Point[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="الإيرادات والمصروفات حسب الشهر">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} stroke="#dbe5e2" strokeDasharray={t === 0 ? undefined : '3 3'} />
-            <text x={W - padSide + 14} y={y(t) + 4} fontSize="11" fill="#4b6164" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <line x1={16} x2={W - padSide + 8} y1={y(t)} y2={y(t)} className="grid" strokeDasharray={t === 0 ? undefined : '3 3'} />
+            <text x={W - padSide + 14} y={y(t) + 4} fontSize="11" className="soft" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {Math.round(t).toLocaleString('ar-EG')}
             </text>
           </g>
         ))}
         {data.map((d, i) => (
           <g key={d.month}>
-            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={Math.max(2, H - padBottom - y(d.income))} rx="3" fill="#0b6b69">
+            <rect x={x(i) + 2} y={y(d.income)} width={bw} height={Math.max(2, H - padBottom - y(d.income))} rx="3" className="income">
               <title>{`إيرادات ${d.month}: ${money(d.income)}`}</title>
             </rect>
-            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={Math.max(2, H - padBottom - y(d.expense))} rx="3" fill="#e39a2d">
+            <rect x={x(i) - bw - 2} y={y(d.expense)} width={bw} height={Math.max(2, H - padBottom - y(d.expense))} rx="3" className="expense">
               <title>{`مصروفات ${d.month}: ${money(d.expense)}`}</title>
             </rect>
-            <text x={x(i)} y={H - padBottom + 20} fontSize="12" textAnchor="middle" fill="#12292b" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <text x={x(i)} y={H - padBottom + 20} fontSize="12" textAnchor="middle" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {fmtMonth(d.month, data.length <= 6)}
             </text>
           </g>

@@ -9,6 +9,7 @@ import { useSession } from '../store/session';
 import { Choice, type ChoiceOption } from './Choice';
 import { Foot, useSave } from './MoneyFields';
 import { Sheet } from './Sheet';
+import { DateInput } from './DateInput';
 
 type Source = 'vote' | 'paper' | 'later';
 
@@ -75,7 +76,7 @@ export function DecisionField({
         <>
           <label>
             {board ? 'يوم الانتخاب' : 'يوم القرار'}
-            <input type="date" required max={localDate()} value={value?.on ?? ''} onChange={(e) => onChange({ ...value, on: e.target.value || undefined })} />
+            <DateInput required max={localDate()} value={value?.on ?? ''} onChange={(v) => onChange({ ...value, on: v || undefined })} />
           </label>
           <label>
             {board ? 'رقم المحضر (اختياري)' : 'رقم المحضر أو نص القرار'}

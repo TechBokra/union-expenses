@@ -14,6 +14,7 @@ import { useCanInspectAll, useIsAdmin } from '../../store/session';
 import { VAULT_LABEL, type ExpenseCategory, type Transaction, type VaultType } from '../../types';
 import { CountSheet, TransferSheet } from './sheets';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 const PAGE = 20;
 
@@ -45,7 +46,7 @@ export function Overview({
   const moves = fundMovements(rows, ops.txMeta, ops.financeConfig, ops.vaultTransfers, place);
 
   async function removeTransfer(id: string) {
-    if (!confirm('حذف النقل ده؟')) return;
+    if (!(await ask('حذف النقل ده؟'))) return;
     setErr('');
     try {
       await deleteTransfer(buildingId, id);

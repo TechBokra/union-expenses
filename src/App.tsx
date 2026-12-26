@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AccountBlocked } from './components/AccountBlocked';
 import { AuthSync, Onboarding, refreshMemberships, Unreachable, useAuth } from './components/AuthGate';
+import { AskHost } from './components/AskHost';
 import { DemoBar } from './components/DemoBar';
 import { Layout } from './components/Layout';
 import { APP_BASE, isDemo } from './demo/mode';
@@ -98,6 +99,7 @@ export default function App() {
       <AuthSync />
       <ContentSync />
       <VersionSync />
+      <AskHost />
       <Suspense fallback={<p className="center">جارٍ التحميل...</p>}>
       <Routes>
         <Route path="welcome" element={<Landing />} />

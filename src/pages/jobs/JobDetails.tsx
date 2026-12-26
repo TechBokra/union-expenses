@@ -12,6 +12,7 @@ import { useCanInspectAll, useIsAdmin } from '../../store/session';
 import { MAINT_CATEGORY_LABEL, MAINT_PRIORITY_LABEL, type MaintenanceTicket } from '../../types';
 import { ApprovalText, StatusTag } from './parts';
 import { AssemblySheet, JobCostSheet, JobSheet, saveTicket } from './sheets';
+import { ask } from '../../services/ask';
 
 type Step = 'edit' | 'cost' | 'assembly' | Omit<UpdateSheetProps, 'job' | 'onClose' | 'onSent'>;
 
@@ -110,7 +111,7 @@ export function JobDetails({ job, onClose }: { job: MaintenanceTicket; onClose: 
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => confirm(`نقفل «${job.title}» من غير تكلفة؟`) && save(() => saveTicket(job, { status: 'resolved' }))}
+                  onClick={() => ask(`نقفل «${job.title}» من غير تكلفة؟`, () => save(() => saveTicket(job, { status: 'resolved' })))}
                 >
                   اقفله من غير تكلفة
                 </button>
@@ -124,7 +125,7 @@ export function JobDetails({ job, onClose }: { job: MaintenanceTicket; onClose: 
                 <button
                   type="button"
                   className="link danger"
-                  onClick={() => confirm(`حذف «${job.title}» نهائي؟`) && deleteMaintenanceTicket(job.buildingId, job.id)}
+                  onClick={() => ask(`حذف «${job.title}» نهائي؟`, () => deleteMaintenanceTicket(job.buildingId, job.id))}
                 >
                   حذف
                 </button>

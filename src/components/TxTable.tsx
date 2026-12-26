@@ -7,10 +7,13 @@ import { approveExpense } from '../services/fundActions';
 import { deleteTransaction, openAttachment, togglePaid } from '../services/transactions';
 import { useBuildingOps } from '../services/unionOps';
 import { useCanInspectAll, useIsAdmin, useSession } from '../store/session';
-import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Attachment, type Transaction } from '../types';
+import { PAYMENT_METHOD_LABEL, STATUS_LABEL, TYPE_LABEL, type Attachment, type Transaction, receiptLabel } from '../types';
 import { useSomeRows } from './MoreRows';
 import { ReceiptModal } from './ReceiptModal';
 import { TxForm } from './TxForm';
+import { errorText } from '../lib/errors';
+import { ask } from '../services/ask';
+import { tell } from '../services/ask';
 
 function AttachmentLinks({ atts }: { atts?: Attachment[] }) {
   if (!atts?.length) return <span className="muted none">—</span>;
@@ -90,14 +93,14 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                     {m?.paymentMethod ? PAYMENT_METHOD_LABEL[m.paymentMethod] : 'كاش'}
                     {m?.receiptNumber && (
                       <div dir="ltr" className="mono muted" style={{ fontSize: '0.76rem' }}>
-                        {m.receiptNumber}
+                        {receiptLabel(m.receiptNumber)}
                       </div>
                     )}
                   </td>
                   <td className={`num c-amount ${t.type}`}>{money(t.amount)}</td>
                   <td className="c-status">
                     {isAdmin ? (
-                      <button className={`tag ${t.status}`} title="تغيير الحالة" onClick={() => togglePaid(t).catch((e: Error) => alert(e.message))}>
+                      <button className={`tag ${t.status}`} title="تغيير الحالة" onClick={() => togglePaid(t).catch((e: Error) => tell(errorText(e)))}>
                         {STATUS_LABEL[t.status]}
                       </button>
                     ) : (
@@ -115,7 +118,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                         </button>
                       )}
                       {isAdmin && t.type === 'expense' && !ops.approvals[t.id] && t.createdBy !== userId && (
-                        <button type="button" className="quick-pay-btn" onClick={() => approveExpense(t).catch((e: Error) => alert(e.message))}>
+                        <button type="button" className="quick-pay-btn" onClick={() => approveExpense(t).catch((e: Error) => tell(errorText(e)))}>
                           اعتماد
                         </button>
                       )}
@@ -128,9 +131,7 @@ export function TxTable({ rows }: { rows: Transaction[] }) {
                             type="button"
                             className="link danger"
                             onClick={() =>
-                              confirm(`حذف «${t.description}» ومرفقاتها؟`) &&
-                              deleteTransaction(t).catch((e: Error) => alert(e.message))
-                            }
+                              ask(`حذف «${t.description}» ومرفقاتها؟`, () => deleteTransaction(t).catch((e: Error) => tell(errorText(e))))}
                           >
                             حذف
                           </button>

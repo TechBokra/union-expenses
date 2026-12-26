@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { fetchContent, saveContent, type ContentKey } from '../../services/siteContent';
 import type { SiteContent } from '../../services/siteDefaults';
 import { errorText } from '../../lib/errors';
+import { ask } from '../../services/ask';
 
 export interface EditorProps {
   /** Tells the page there are unsaved changes, so leaving asks first. */
@@ -110,7 +111,7 @@ export function ContentForm<K extends ContentKey>({
           type="button"
           className="link danger"
           disabled={busy}
-          onClick={() => confirm('ترجّع الكلام الأصلي وتمسح كل تعديلاتك في القسم ده؟') && send(null, 'رجع الكلام الأصلي.')}
+          onClick={() => ask('ترجّع الكلام الأصلي وتمسح كل تعديلاتك في القسم ده؟', () => send(null, 'رجع الكلام الأصلي.'))}
         >
           رجّع الأصلي
         </button>

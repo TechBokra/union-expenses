@@ -4,7 +4,7 @@ import { invalidate } from '../data';
 import { supabase } from '../data/supabase';
 import { isDemo } from '../demo/mode';
 import { useBuilding, useBuildingPhoto, useNotifications } from '../hooks';
-import { useAppLang, useOpsFailed } from '../services/unionOps';
+import { useOpsFailed } from '../services/unionOps';
 import { useSession } from '../store/session';
 import type { Role } from '../types';
 import { ROLE_LABEL } from '../types';
@@ -15,6 +15,7 @@ import { InstallButton } from './InstallButton';
 import { PushInvite } from './PushSwitch';
 import { loadPush, showUnread } from '../services/push';
 import { Sheet } from './Sheet';
+import { ThemeButton } from './Theme';
 
 type IconKey = 'home' | 'building' | 'tx' | 'pay' | 'report' | 'bell' | 'users' | 'work' | 'wrench' | 'more' | 'compound' | 'law' | 'fund' | 'vote';
 
@@ -128,45 +129,44 @@ function NavIcon({ name }: { name: IconKey }) {
 interface NavItem {
   to: string;
   label: string;
-  enLabel: string;
   icon: IconKey;
   end?: boolean;
 }
 
 /** Admins always see it (to register a compound); everyone else only when the building is in one. */
-const COMPOUND_LINK: NavItem = { to: '/compound', label: 'الكمبوند', enLabel: 'Compound', icon: 'compound' };
+const COMPOUND_LINK: NavItem = { to: '/compound', label: 'الكمبوند', icon: 'compound' };
 
 // On phones the first four links sit in the bottom bar and the rest open from "المزيد", so keep the most used first.
 const TAB_COUNT = 4;
 const ADMIN_LINKS: NavItem[] = [
-  { to: '/', label: 'الرئيسية', enLabel: 'Home', icon: 'home', end: true },
-  { to: '/payments', label: 'التحصيل', enLabel: 'Collection', icon: 'pay' },
-  { to: '/transactions', label: 'المعاملات', enLabel: 'Transactions', icon: 'tx' },
-  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
-  { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
-  { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
-  { to: '/building', label: 'العمارة والوحدات', enLabel: 'Building & Units', icon: 'building' },
-  { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
-  { to: '/notifications', label: 'الإعلانات والقرارات', enLabel: 'News & Decisions', icon: 'bell' },
-  { to: '/settings', label: 'المجلس والإعدادات', enLabel: 'Board & Settings', icon: 'users' },
-  { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
+  { to: '/', label: 'الرئيسية', icon: 'home', end: true },
+  { to: '/payments', label: 'التحصيل', icon: 'pay' },
+  { to: '/transactions', label: 'المعاملات', icon: 'tx' },
+  { to: '/maintenance', label: 'الأعمال', icon: 'wrench' },
+  { to: '/votes', label: 'التصويت', icon: 'vote' },
+  { to: '/fund', label: 'الصندوق والميزانية', icon: 'fund' },
+  { to: '/building', label: 'العمارة والوحدات', icon: 'building' },
+  { to: '/reports', label: 'التقارير', icon: 'report' },
+  { to: '/notifications', label: 'الإعلانات والقرارات', icon: 'bell' },
+  { to: '/settings', label: 'المجلس والإعدادات', icon: 'users' },
+  { to: '/law', label: 'قانون الاتحاد', icon: 'law' },
   COMPOUND_LINK,
 ];
 const MEMBER_LINKS: NavItem[] = [
-  { to: '/', label: 'وحدتي', enLabel: 'My Unit', icon: 'home', end: true },
-  { to: '/transactions', label: 'المصروفات', enLabel: 'Expenses', icon: 'tx' },
-  { to: '/maintenance', label: 'الأعمال', enLabel: 'Jobs', icon: 'wrench' },
-  { to: '/notifications', label: 'الإعلانات', enLabel: 'News', icon: 'bell' },
-  { to: '/votes', label: 'التصويت', enLabel: 'Votes', icon: 'vote' },
-  { to: '/fund', label: 'الصندوق والميزانية', enLabel: 'Fund & Budget', icon: 'fund' },
-  { to: '/reports', label: 'التقارير', enLabel: 'Reports', icon: 'report' },
-  { to: '/law', label: 'قانون الاتحاد', enLabel: 'Union Law', icon: 'law' },
+  { to: '/', label: 'وحدتي', icon: 'home', end: true },
+  { to: '/transactions', label: 'المصروفات', icon: 'tx' },
+  { to: '/maintenance', label: 'الأعمال', icon: 'wrench' },
+  { to: '/notifications', label: 'الإعلانات', icon: 'bell' },
+  { to: '/votes', label: 'التصويت', icon: 'vote' },
+  { to: '/fund', label: 'الصندوق والميزانية', icon: 'fund' },
+  { to: '/reports', label: 'التقارير', icon: 'report' },
+  { to: '/law', label: 'قانون الاتحاد', icon: 'law' },
   COMPOUND_LINK,
 ];
 const CONTRACTOR_LINKS: NavItem[] = [
-  { to: '/', label: 'شغلي', enLabel: 'My Jobs', icon: 'work', end: true },
-  { to: '/dues', label: 'حسابي', enLabel: 'My Money', icon: 'pay' },
-  { to: '/notifications', label: 'الإشعارات', enLabel: 'Alerts', icon: 'bell' },
+  { to: '/', label: 'شغلي', icon: 'work', end: true },
+  { to: '/dues', label: 'حسابي', icon: 'pay' },
+  { to: '/notifications', label: 'الإشعارات', icon: 'bell' },
 ];
 
 const linksFor = (role: Role, isAuditor = false): NavItem[] =>
@@ -205,20 +205,10 @@ export function Layout(): ReactNode {
   const photo = useBuildingPhoto();
   const { role, isAuditor, name } = useSession();
   const { unread } = useNotifications();
-  const [lang, setLang] = useAppLang();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuAt, setMenuAt] = useState(''); // the page the phone menu was opened on; moving to another page hides it
   const menuOpen = menuAt === pathname;
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
-    return () => {
-      document.documentElement.lang = 'ar';
-      document.documentElement.dir = 'rtl';
-    };
-  }, [lang]);
 
   useEffect(() => {
     if (isDemo) return;
@@ -236,23 +226,14 @@ export function Layout(): ReactNode {
   const links = linksFor(role, isAuditor).filter((l) => l !== COMPOUND_LINK || showCompound);
 
   const portalSubtitle =
-    lang === 'en'
-      ? role === 'UnionAdmin'
-        ? 'Union Management'
-        : isAuditor
-          ? 'Financial Auditor (Read-only)'
-          : role === 'Contractor'
-            ? 'Service Provider'
-            : 'Resident & Owner Portal'
-      : role === 'UnionAdmin'
-        ? 'إدارة الاتحاد'
-        : isAuditor
-          ? 'مراجع حسابات (للاطلاع)'
-          : role === 'Contractor'
-            ? 'مقدم خدمة'
-            : 'بوابة الساكن والمالك';
+    role === 'UnionAdmin'
+      ? 'إدارة الاتحاد'
+      : isAuditor
+        ? 'مراجع حسابات (للاطلاع)'
+        : role === 'Contractor'
+          ? 'مقدم خدمة'
+          : 'بوابة الساكن والمالك';
 
-  const text = (l: NavItem) => (lang === 'en' ? l.enLabel : l.label);
   const badge = (l: NavItem) => l.to === '/notifications' && unread > 0 && <span className="new-badge">{unread}</span>;
   const restHasUnread = unread > 0 && links.slice(TAB_COUNT).some((l) => l.to === '/notifications');
 
@@ -293,11 +274,6 @@ export function Layout(): ReactNode {
         <FeedbackButton />
       </div>
     );
-  const langToggle = (
-    <button type="button" className="link lang-toggle" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>
-      {lang === 'ar' ? 'English' : 'عربي'}
-    </button>
-  );
 
   return (
     <div className="shell">
@@ -317,15 +293,15 @@ export function Layout(): ReactNode {
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.end}>
               <NavIcon name={l.icon} />
-              <span className="nav-label">{text(l)}</span>
+              <span className="nav-label">{l.label}</span>
               {badge(l)}
             </NavLink>
           ))}
         </nav>
         {account}
         <footer>
-          <small>من TechBokra</small>
-          {langToggle}
+          <small>من تيك بكرة</small>
+          <ThemeButton label />
         </footer>
       </aside>
 
@@ -335,6 +311,7 @@ export function Layout(): ReactNode {
           <strong>{building?.name ?? 'اتحاد الشاغلين'}</strong>
           <small>{portalSubtitle}</small>
         </div>
+        <ThemeButton />
       </header>
 
       <main>
@@ -349,7 +326,7 @@ export function Layout(): ReactNode {
         {links.slice(0, TAB_COUNT).map((l) => (
           <NavLink key={l.to} to={l.to} end={l.end}>
             <NavIcon name={l.icon} />
-            <span>{text(l)}</span>
+            <span>{l.label}</span>
             {badge(l)}
           </NavLink>
         ))}
@@ -360,26 +337,26 @@ export function Layout(): ReactNode {
           onClick={() => setMenuAt(pathname)}
         >
           <NavIcon name="more" />
-          <span>{lang === 'en' ? 'More' : 'المزيد'}</span>
+          <span>المزيد</span>
           {restHasUnread && <span className="new-badge">{unread}</span>}
         </button>
       </nav>
 
       {menuOpen && (
-        <Sheet title={lang === 'en' ? 'Menu' : 'القائمة'} onClose={() => setMenuAt('')}>
+        <Sheet title="القائمة" onClose={() => setMenuAt('')}>
           <div className="menu-sheet">
             <nav aria-label="باقي الصفحات">
               {links.slice(TAB_COUNT).map((l) => (
                 <NavLink key={l.to} to={l.to} onClick={() => setMenuAt('')}>
                   <NavIcon name={l.icon} />
-                  <span>{text(l)}</span>
+                  <span>{l.label}</span>
                   {badge(l)}
                 </NavLink>
               ))}
             </nav>
             <BuildingSwitcher />
             {account}
-            {langToggle}
+            <ThemeButton label />
           </div>
         </Sheet>
       )}

@@ -26,8 +26,9 @@ import { byMonthAndCategory, round2, summarize, summarizeAnnual, summarizePeriod
 import { useAuditLogs, useBuildingOps } from '../services/unionOps';
 import { useFilters } from '../store/filters';
 import { useIsAdmin, useSession } from '../store/session';
-import { UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, type Transaction } from '../types';
+import { ROLE_LABEL, UNIT_OCCUPANCY_LABEL, UNIT_TYPE_LABEL, type Role, type Transaction } from '../types';
 import { useToday } from '../lib/today';
+import { errorText } from '../lib/errors';
 
 type ReportTab = 'general' | 'annual' | 'debts' | 'vaults' | 'audit';
 
@@ -90,7 +91,7 @@ export function Reports() {
     try {
       await elementToPdf(reportRef.current, fileName, share);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setErrMsg('تعذّر إنشاء الملف: ' + (e as Error).message);
+      if ((e as Error).name !== 'AbortError') setErrMsg('تعذّر إنشاء الملف: ' + errorText(e));
     } finally {
       setBusy(false);
     }
@@ -134,17 +135,17 @@ export function Reports() {
         </div>
         <div className="actions no-print">
           <button className="primary" onClick={() => pdf(false)} disabled={busy}>
-            {busy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}
+            {busy ? 'جارٍ التجهيز...' : 'تنزيل كملف'}
           </button>
           <button onClick={() => exportCsv(rows, name, 'تقرير-المصروفات.csv', buildingId)} disabled={!rows.length}>
-            تصدير CSV
+            تنزيل جدول إكسل
           </button>
           <a className="wa-btn" href={whatsappUrl} target="_blank" rel="noreferrer">
             مشاركة على واتساب
           </a>
           {'share' in navigator && (
             <button onClick={() => pdf(true)} disabled={busy}>
-              مشاركة PDF
+              مشاركة الملف
             </button>
           )}
           <button onClick={exportPdf}>طباعة</button>
@@ -436,7 +437,7 @@ export function Reports() {
                   onChange={(e) => setAuditQuery(e.target.value)}
                 />
                 <button type="button" onClick={() => exportAuditLogCsv(filteredLogs)} disabled={!filteredLogs.length}>
-                  تصدير السجل CSV
+                  تنزيل السجل (إكسل)
                 </button>
               </div>
             </div>
@@ -457,7 +458,7 @@ export function Reports() {
                       <tr key={l.id}>
                         <td className="num small">{new Date(l.createdAt).toLocaleString('ar-EG')}</td>
                         <td>
-                          {l.actorName} <span className="muted small">({l.actorRole})</span>
+                          {l.actorName} <span className="muted small">({ROLE_LABEL[l.actorRole as Role] ?? l.actorRole})</span>
                         </td>
                         <td>
                           <strong>{l.action}</strong>{' '}
@@ -479,7 +480,7 @@ export function Reports() {
           </>
         )}
 
-        <p className="print-only muted small">صادر من أداة مصروفات اتحاد الشاغلين · TechBokra</p>
+        <p className="print-only muted small">صادر من أداة مصروفات اتحاد الشاغلين · تيك بكرة</p>
       </div>
 
       {statementRow && (
