@@ -44,10 +44,13 @@ function useParts(value: string, split: (v: string) => string[], join: (p: strin
   return [parts, set] as const;
 }
 
+/** Old buildings have old papers. The newest year comes first, so a long list costs nothing. */
+const FIRST_YEAR = 1950;
+
 function years(value: string, min?: string, max?: string): [string, string][] {
   const now = new Date().getFullYear();
   const own = Number(value.slice(0, 4)) || now;
-  const from = min ? Number(min.slice(0, 4)) : now - 15;
+  const from = min ? Number(min.slice(0, 4)) : FIRST_YEAR;
   const to = max ? Number(max.slice(0, 4)) : now + 5;
   return range(Math.min(from, own), Math.max(to, own))
     .reverse()
